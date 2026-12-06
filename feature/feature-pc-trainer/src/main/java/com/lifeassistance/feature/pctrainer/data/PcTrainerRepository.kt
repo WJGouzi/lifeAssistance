@@ -257,11 +257,12 @@ class PcTrainerRepository @Inject constructor(
                     dayStart = 24,
                     dayEnd = 30,
                     rangeLabel = "Day 24–30",
-                    title = "第四周 · 巅峰综合挑战",
+                    title = "第四周 · 巅峰综合与长耐力过渡",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("金字塔递增保持", ExerciseKind.PYRAMID, sets = 3, reps = 6, contractSec = 9, relaxSec = 6, posture = "站姿", cueHint = "稳住巅峰张力不借臀力"),
-                        ExerciseBlock("逆向深呼吸恢复", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 5, contractSec = 2, relaxSec = 6, posture = "仰卧", cueHint = "彻底释放盆底肌群"),
+                        ExerciseBlock("金字塔递增保持", ExerciseKind.PYRAMID, sets = 2, reps = 5, contractSec = 9, relaxSec = 10, restBetweenSetsSec = 20, posture = "站姿", cueHint = "稳住张力不借臀力"),
+                        ExerciseBlock("20s 亚极量长耐力", ExerciseKind.SLOW_HOLD, sets = 1, reps = 1, contractSec = 20, relaxSec = 25, restBetweenSetsSec = 20, posture = "站姿", cueHint = "保持 5 成力，全程均匀呼吸严禁憋气"),
+                        ExerciseBlock("逆向深呼吸恢复", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 4, contractSec = 3, relaxSec = 7, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "彻底释放盆底肌群"),
                     ),
                 ),
             ),
@@ -293,10 +294,11 @@ class PcTrainerRepository @Inject constructor(
                     dayStart = 21,
                     dayEnd = 40,
                     rangeLabel = "Day 21–40",
-                    title = "金字塔强化期",
+                    title = "30s 长耐力强化期",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("10s 巅峰耐力", ExerciseKind.PYRAMID, sets = 3, reps = 6, contractSec = 10, relaxSec = 8, posture = "站姿", cueHint = "全程小腹松软"),
+                        ExerciseBlock("10s 标准耐力组", ExerciseKind.PYRAMID, sets = 2, reps = 5, contractSec = 10, relaxSec = 11, restBetweenSetsSec = 20, posture = "站姿", cueHint = "全程小腹松软"),
+                        ExerciseBlock("30s 长时间等长收紧", ExerciseKind.SLOW_HOLD, sets = 1, reps = 2, contractSec = 30, relaxSec = 30, restBetweenSetsSec = 20, posture = "站姿", cueHint = "5 成亚极量发力，全程腹式呼吸切勿屏气"),
                     ),
                 ),
                 PlanStage(
@@ -306,8 +308,8 @@ class PcTrainerRepository @Inject constructor(
                     title = "长效维持与弹性放松",
                     posture = "站姿/仰卧",
                     exercises = listOf(
-                        ExerciseBlock("10s 维持组", ExerciseKind.SLOW_HOLD, sets = 2, reps = 6, contractSec = 10, relaxSec = 8, posture = "站姿", cueHint = "稳定维持最佳肌力"),
-                        ExerciseBlock("深度逆向放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 6, posture = "仰卧", cueHint = "维持肌群弹性与舒展"),
+                        ExerciseBlock("30s 巅峰长耐力维持", ExerciseKind.SLOW_HOLD, sets = 1, reps = 2, contractSec = 30, relaxSec = 30, restBetweenSetsSec = 20, posture = "站姿", cueHint = "稳定维持 5~6 成张力，自然呼吸"),
+                        ExerciseBlock("深度逆向放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 4, contractSec = 3, relaxSec = 7, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "维持肌群弹性与舒展"),
                     ),
                 ),
             ),
@@ -421,10 +423,10 @@ class PcTrainerRepository @Inject constructor(
 
     suspend fun updateCustomPlan(contractSec: Int, relaxSec: Int, sets: Int, reps: Int) {
         context.pcTrainerDataStore.edit {
-            it[keyCustomContract] = contractSec.coerceIn(2, 12)
-            it[keyCustomRelax] = relaxSec.coerceIn(2, 12)
+            it[keyCustomContract] = contractSec.coerceIn(2, 30)
+            it[keyCustomRelax] = relaxSec.coerceIn(2, 35)
             it[keyCustomSets] = sets.coerceIn(1, 6)
-            it[keyCustomReps] = reps.coerceIn(4, 15)
+            it[keyCustomReps] = reps.coerceIn(1, 15)
         }
     }
 

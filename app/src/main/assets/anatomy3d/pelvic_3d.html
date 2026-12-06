@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>3D 盆底矢状面解剖动效</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0B111A; font-family: -apple-system, "PingFang SC", sans-serif; }
+    #canvas-wrap { position: relative; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      background: rgba(11, 17, 26, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #E2E8F0;
+      transition: opacity 0.2s;
+    }
+    .label.emerald { border-color: rgba(16, 185, 129, 0.8); color: #34D399; }
+    .label.pink { border-color: rgba(244, 114, 182, 0.8); color: #F472B6; }
+    #hint {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      font-size: 10px;
+      color: rgba(148, 163, 184, 0.78);
+      background: rgba(15, 23, 42, 0.65);
+      padding: 3px 8px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+<div id="canvas-wrap">
+  <div id="hint">3D 可拖动旋转</div>
+  <div id="labels"></div>
+</div>
+<script src="./three.min.js"></script>
+<script>
+(function () {
+  const wrap = document.getElementById('canvas-wrap');
+  const labelsRoot = document.getElementById('labels');
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0B111A);
+
+  const camera = new THREE.PerspectiveCamera(38, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+  camera.position.set(0.3, 0.55, 5.4);
+  camera.lookAt(0, -0.1, 0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 2, 2.5));
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  wrap.insertBefore(renderer.domElement, wrap.firstChild);
+
+  // Studio medical lighting
+  scene.add(new THREE.AmbientLight(0x94A3B8, 0.85));
+  const keyLight = new THREE.DirectionalLight(0xFFFFFF, 1.15);
+  keyLight.position.set(3, 5, 4);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x38BDF8, 0.9);
+  rimLight.position.set(-4, 2, -3);
+  scene.add(rimLight);
+  const emeraldLight = new THREE.PointLight(0x10B981, 1.4, 8);
+  emeraldLight.position.set(0, -1.1, 1.2);
+  scene.add(emeraldLight);
+
+  // Root rotatable group
+  const root = new THREE.Group();
+  root.rotation.y = -0.32;
+  scene.add(root);
+
+  // Subtle anatomical floor grid
+  const grid = new THREE.GridHelper(6, 12, 0x1E293B, 0x131C2B);
+  grid.position.y = -1.65;
+  scene.add(grid);
+
+  // Materials
+  const boneMat = new THREE.MeshPhysicalMaterial({
+    color: 0x475569, roughness: 0.45, metalness: 0.1, transparent: true, opacity: 0.78
+  });
+  const bladderMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38BDF8, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.36
+  });
+  const prostateMat = new THREE.MeshPhysicalMaterial({
+    color: 0x60A5FA, roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0.72
+  });
+  const uterusMat = new THREE.MeshPhysicalMaterial({
+    color: 0xF472B6, roughness: 0.3, metalness: 0.08, transparent: true, opacity: 0.68
+  });
+  const rectumMat = new THREE.MeshPhysicalMaterial({
+    color: 0x64748B, roughness: 0.6, transparent: true, opacity: 0.42
+  });
+  const pcMat = new THREE.MeshPhysicalMaterial({
+    color: 0x10B981, emissive: 0x059669, emissiveIntensity: 0.55,
+    roughness: 0.28, metalness: 0.1, side: THREE.DoubleSide, transparent: true, opacity: 0.92
+  });
+  const calmZoneMat = new THREE.MeshBasicMaterial({
+    color: 0x38BDF8, wireframe: true, transparent: true, opacity: 0.32
+  });
+  const diaphragmMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.4,
+    roughness: 0.3, side: THREE.DoubleSide, transparent: true, opacity: 0.75
+  });
+
+  // 1. Shared 3D Pelvic Bone Ring (Pubic symphysis left + Sacrum/Coccyx right + Ilium arcs)
+  const pelvisGroup = new THREE.Group();
+  root.add(pelvisGroup);
+
+  const pubis = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.36, 8, 16), boneMat);
+  pubis.position.set(-1.35, -0.35, 0);
+  pubis.rotation.z = -0.25;
+  pelvisGroup.add(pubis);
+
+  // Curved Sacrum + Coccyx
+  const sacrumCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(1.18, 0.85, 0),
+    new THREE.Vector3(1.42, 0.25, 0),
+    new THREE.Vector3(1.32, -0.32, 0),
+    new THREE.Vector3(1.10, -0.62, 0),
+  ]);
+  const sacrum = new THREE.Mesh(new THREE.TubeGeometry(sacrumCurve, 24, 0.14, 12, false), boneMat);
+  pelvisGroup.add(sacrum);
+
+  // Subtle translucent pelvic ring arcs (front/back depth cues for 3D realism)
+  [-0.78, 0.78].forEach((zOff) => {
+    const ringCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.32, -0.30, 0),
+      new THREE.Vector3(-0.35, 0.22, zOff),
+      new THREE.Vector3(0.75, 0.42, zOff * 0.82),
+      new THREE.Vector3(1.22, 0.65, 0),
+    ]);
+    const arc = new THREE.Mesh(new THREE.TubeGeometry(ringCurve, 24, 0.055, 8, false), boneMat);
+    arc.material = boneMat.clone();
+    arc.material.opacity = 0.28;
+    pelvisGroup.add(arc);
+  });
+
+  // Rectum tube (shared posterior landmark)
+  const rectumCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.76, 0.88, 0),
+    new THREE.Vector3(0.88, 0.22, 0),
+    new THREE.Vector3(0.74, -0.45, 0),
+    new THREE.Vector3(0.82, -0.92, 0),
+  ]);
+  const rectum = new THREE.Mesh(new THREE.TubeGeometry(rectumCurve, 24, 0.17, 14, false), rectumMat);
+  root.add(rectum);
+
+  // 2. Deformable 3D PC Muscle Hammock Sling (PlaneGeometry bent into 3D hammock!)
+  const slingGeo = new THREE.PlaneGeometry(2.45, 1.15, 24, 12);
+  const slingBasePos = slingGeo.attributes.position.array.slice();
+  const slingMesh = new THREE.Mesh(slingGeo, pcMat);
+  slingMesh.rotation.x = -Math.PI / 2;
+  slingMesh.position.set(-0.12, -0.58, 0);
+  root.add(slingMesh);
+
+  function deformSling(liftAmount) {
+    const pos = slingGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const bx = slingBasePos[i * 3];
+      const by = slingBasePos[i * 3 + 1];
+      const nx = bx / 1.225; // -1..1
+      const ny = by / 0.575; // -1..1
+      const bowl = Math.max(0, 1 - nx * nx) * Math.max(0, 1 - ny * ny * 0.65);
+      // Relaxed sag = -0.36, Contracted lift = +0.22
+      const zVal = bowl * (-0.36 + liftAmount * 0.54);
+      pos.setZ(i, zVal);
+    }
+    pos.needsUpdate = true;
+    slingGeo.computeVertexNormals();
+  }
+  deformSling(0.5);
+
+  // 3D Force Vector Arrows under the PC Hammock
+  const arrowsGroup = new THREE.Group();
+  root.add(arrowsGroup);
+  const arrowMat = new THREE.MeshStandardMaterial({ color: 0x10B981, emissive: 0x10B981, emissiveIntensity: 0.7 });
+  [-0.55, -0.08, 0.38].forEach((ax) => {
+    const ag = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.36, 10), arrowMat);
+    shaft.position.y = -0.18;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.18, 12), arrowMat);
+    head.position.y = 0.05;
+    ag.add(shaft, head);
+    ag.position.set(ax, -1.12, 0);
+    arrowsGroup.add(ag);
+  });
+
+  // 3. Male-specific 3D Organs (Bladder + Prostate + Urethra)
+  const maleGroup = new THREE.Group();
+  root.add(maleGroup);
+  const maleBladder = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 20), bladderMat);
+  maleBladder.scale.set(1.12, 0.92, 0.92);
+  maleBladder.position.set(-0.22, 0.38, 0);
+  maleGroup.add(maleBladder);
+
+  const prostate = new THREE.Mesh(new THREE.SphereGeometry(0.24, 22, 18), prostateMat);
+  prostate.scale.set(1.1, 0.88, 1.0);
+  prostate.position.set(-0.18, -0.16, 0);
+  maleGroup.add(prostate);
+
+  const urethraCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.18, -0.02, 0),
+    new THREE.Vector3(-0.22, -0.42, 0),
+    new THREE.Vector3(-0.68, -0.62, 0),
+    new THREE.Vector3(-1.35, -0.78, 0),
+    new THREE.Vector3(-1.62, -1.18, 0),
+  ]);
+  const urethra = new THREE.Mesh(
+    new THREE.TubeGeometry(urethraCurve, 24, 0.042, 8, false),
+    new THREE.MeshBasicMaterial({ color: 0x7DD3FC, transparent: true, opacity: 0.85 })
+  );
+  maleGroup.add(urethra);
+
+  // 4. Female-specific 3D Organs (Bladder + Anteverted Uterus + Vaginal Canal)
+  const femaleGroup = new THREE.Group();
+  femaleGroup.visible = false;
+  root.add(femaleGroup);
+
+  const femaleBladder = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 20), bladderMat);
+  femaleBladder.scale.set(1.05, 0.88, 0.92);
+  femaleBladder.position.set(-0.64, 0.05, 0);
+  femaleGroup.add(femaleBladder);
+
+  const uterusFundus = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 20), uterusMat);
+  uterusFundus.scale.set(1.25, 0.82, 0.85);
+  uterusFundus.position.set(-0.12, 0.52, 0);
+  uterusFundus.rotation.z = -0.35;
+  femaleGroup.add(uterusFundus);
+
+  const cervixCanalCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.05, 0.36, 0),
+    new THREE.Vector3(0.12, -0.08, 0),
+    new THREE.Vector3(-0.02, -0.58, 0),
+    new THREE.Vector3(-0.12, -0.88, 0),
+  ]);
+  const vagina = new THREE.Mesh(new THREE.TubeGeometry(cervixCanalCurve, 22, 0.13, 12, false), uterusMat);
+  femaleGroup.add(vagina);
+
+  // 5. Tab 2 Isolation Zones (Abdomen & Glutes calm blue wireframes)
+  const isolationGroup = new THREE.Group();
+  isolationGroup.visible = false;
+  root.add(isolationGroup);
+  const absZone = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12), calmZoneMat);
+  absZone.position.set(-1.38, 0.72, 0);
+  const gluteZone = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 12), calmZoneMat);
+  gluteZone.position.set(1.55, -0.15, 0);
+  isolationGroup.add(absZone, gluteZone);
+
+  // 6. Tab 3 Diaphragm 3D Dome (syncs vertically with PC sling!)
+  const diaphragmGeo = new THREE.SphereGeometry(1.18, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.42);
+  const diaphragmMesh = new THREE.Mesh(diaphragmGeo, diaphragmMat);
+  diaphragmMesh.position.set(-0.08, 0.92, 0);
+  diaphragmMesh.visible = false;
+  root.add(diaphragmMesh);
+
+  // State controlled from Android Kotlin WebView
+  let currentGender = 'male'; // 'male' | 'female'
+  let currentTab = 0;         // 0 = lift, 1 = isolation, 2 = breathing
+  let trialLock = false;
+
+  // Dynamic 3D -> 2D projected labels
+  let labelDefs = [];
+  function rebuildLabels() {
+    labelsRoot.innerHTML = '';
+    if (currentTab === 1) {
+      labelDefs = [
+        { text: '小腹 · 保持松软 ✓', pos: new THREE.Vector3(-1.38, 1.32, 0), cls: '' },
+        { text: '臀部 · 严禁夹臀 ✓', pos: new THREE.Vector3(1.55, 0.52, 0), cls: '' },
+        { text: 'PC 肌 · 仅此处提拉', pos: new THREE.Vector3(-0.12, -0.78, 0.4), cls: 'emerald' },
+      ];
+    } else if (currentTab === 2) {
+      labelDefs = [
+        { text: '横膈膜（呼升吸沉）', pos: new THREE.Vector3(-0.08, 1.55, 0), cls: '' },
+        { text: 'PC 肌盆底（同步联动）', pos: new THREE.Vector3(-0.12, -0.82, 0.4), cls: 'emerald' },
+      ];
+    } else if (currentGender === 'male') {
+      labelDefs = [
+        { text: '膀胱', pos: new THREE.Vector3(-0.22, 0.92, 0), cls: '' },
+        { text: '前列腺', pos: new THREE.Vector3(-0.18, -0.12, 0.35), cls: '' },
+        { text: '耻骨', pos: new THREE.Vector3(-1.42, -0.30, 0), cls: '' },
+        { text: '尾骨', pos: new THREE.Vector3(1.38, -0.45, 0), cls: '' },
+        { text: 'PC 肌悬吊带', pos: new THREE.Vector3(-0.08, -0.85, 0.5), cls: 'emerald' },
+      ];
+    } else {
+      labelDefs = [
+        { text: '子宫', pos: new THREE.Vector3(-0.12, 0.98, 0), cls: 'pink' },
+        { text: '膀胱', pos: new THREE.Vector3(-0.82, 0.25, 0), cls: '' },
+        { text: '耻骨', pos: new THREE.Vector3(-1.42, -0.30, 0), cls: '' },
+        { text: '尾骨', pos: new THREE.Vector3(1.38, -0.45, 0), cls: '' },
+        { text: 'PC 肌悬吊带', pos: new THREE.Vector3(-0.08, -0.85, 0.5), cls: 'emerald' },
+      ];
+    }
+    labelDefs.forEach((def) => {
+      const el = document.createElement('div');
+      el.className = 'label ' + def.cls;
+      el.textContent = def.text;
+      labelsRoot.appendChild(el);
+      def.el = el;
+    });
+  }
+
+  window.setAnatomyState = function (gender, tabIndex, isTrial) {
+    currentGender = gender === 'female' ? 'female' : 'male';
+    currentTab = Number(tabIndex) || 0;
+    trialLock = Boolean(isTrial);
+    maleGroup.visible = currentGender === 'male';
+    femaleGroup.visible = currentGender === 'female';
+    isolationGroup.visible = currentTab === 1;
+    diaphragmMesh.visible = currentTab === 2;
+    arrowsGroup.visible = currentTab !== 1;
+    rebuildLabels();
+  };
+
+  window.setAnatomyState('male', 0, false);
+
+  // Touch / Mouse 3D Orbit Drag
+  let dragging = false;
+  let lastX = 0, lastY = 0;
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    root.rotation.y += dx * 0.011;
+    root.rotation.x = Math.max(-0.55, Math.min(0.65, root.rotation.x + dy * 0.008));
+  });
+  window.addEventListener('pointerup', () => { dragging = false; });
+
+  window.addEventListener('resize', () => {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  // Smooth deterministic 60fps animation loop
+  const clock = new THREE.Clock();
+  const projVec = new THREE.Vector3();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    const lift = trialLock ? 1.0 : (0.5 - 0.5 * Math.cos(t * 1.45));
+
+    // Gentle idle showcase oscillation when not dragging
+    if (!dragging) {
+      root.rotation.y = -0.32 + Math.sin(t * 0.45) * 0.14;
+    }
+
+    // Deform 3D PC hammock mesh
+    deformSling(lift);
+    pcMat.emissiveIntensity = 0.35 + lift * 0.65;
+
+    // Gentle physiological elevation of prostate / uterus with sling lift
+    prostate.position.y = -0.16 + lift * 0.14;
+    maleBladder.position.y = 0.38 + lift * 0.06;
+    uterusFundus.position.y = 0.52 + lift * 0.12;
+    femaleBladder.position.y = 0.05 + lift * 0.08;
+
+    // Upward force arrows pulse
+    arrowsGroup.position.y = lift * 0.22;
+
+    // Diaphragm piston sync for Tab 3
+    if (diaphragmMesh.visible) {
+      diaphragmMesh.position.y = 0.85 + (lift - 0.5) * 0.36;
+    }
+
+    renderer.render(scene, camera);
+
+    // Project 3D label anchors to 2D screen overlay
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    labelDefs.forEach((def) => {
+      projVec.copy(def.pos);
+      root.localToWorld(projVec);
+      projVec.project(camera);
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      def.el.style.left = sx + 'px';
+      def.el.style.top = sy + 'px';
+    });
+  }
+  animate();
+})();
+</script>
+</body>
+</html>

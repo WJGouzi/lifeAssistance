@@ -287,10 +287,17 @@ fun PcPlansScreen(
 
                         if (selectedTabId == "custom") {
                             Spacer(Modifier.height(4.dp))
-                            CustomStepperRow("收缩保持时长", "${customContract} 秒", { if (customContract > 2) customContract-- }, { if (customContract < 12) customContract++ })
-                            CustomStepperRow("彻底放松时长", "${customRelax} 秒", { if (customRelax > 2) customRelax-- }, { if (customRelax < 12) customRelax++ })
-                            CustomStepperRow("每组动作次数", "${customReps} 次", { if (customReps > 4) customReps-- }, { if (customReps < 15) customReps++ })
+                            CustomStepperRow("收缩保持时长", "${customContract} 秒", { if (customContract > 2) customContract-- }, { if (customContract < 30) customContract++ })
+                            CustomStepperRow("彻底放松时长", "${customRelax} 秒", { if (customRelax > 2) customRelax-- }, { if (customRelax < 35) customRelax++ })
+                            CustomStepperRow("每组动作次数", "${customReps} 次", { if (customReps > 1) customReps-- }, { if (customReps < 15) customReps++ })
                             CustomStepperRow("每日训练组数", "${customSets} 组", { if (customSets > 1) customSets-- }, { if (customSets < 6) customSets++ })
+                            if (customContract >= 15) {
+                                Text(
+                                    text = "⚠️ 15~30s 长耐力请保持 5 成亚极量发力、全程匀速呼吸切勿屏气，且放松时长建议 ≥ 收缩时长。",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFFF59E0B),
+                                )
+                            }
                         }
                     }
                 }
@@ -330,33 +337,64 @@ fun PcPlansScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${stage.rangeLabel} · ${stage.title}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isCurrentStage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            text = "${stage.posture} · ${stage.totalMinutesText}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    // Uncrowded 2-row stage header for vivo X200 Pro mini 347dp width
+                                    Text(
+                                        text = "${stage.rangeLabel} · ${stage.title}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCurrentStage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        ) {
+                                            Text(
+                                                text = "体位：${stage.posture}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        ) {
+                                            Text(
+                                                text = "预计 ${stage.totalMinutesText}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                            )
+                                        }
                                     }
 
                                     stage.exercises.forEachIndexed { idx, ex ->
-                                        Text(
-                                            text = "${idx + 1}. ${ex.name}（${ex.kind.label}）：${ex.sets} 组 × ${ex.reps} 次 · 收 ${ex.contractSec}s / 放 ${ex.relaxSec}s",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}. ${ex.name} · ${ex.kind.label}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                text = "${ex.sets} 组 × ${ex.reps} 次 · 夹紧 ${ex.contractSec}s / 放松 ${ex.relaxSec}s · 组休 ${ex.restBetweenSetsSec}s",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }
