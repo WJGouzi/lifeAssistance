@@ -134,8 +134,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "感知定位与轻度募集",
                     posture = "仰卧屈膝",
                     exercises = listOf(
-                        ExerciseBlock("基础慢收定位", ExerciseKind.SLOW_HOLD, sets = 2, reps = 5, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "仅用 5 成力，小腹与臀部完全松软"),
-                        ExerciseBlock("逆向凯格尔呼吸", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 4, contractSec = 3, relaxSec = 6, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时感受盆底像降落伞下沉"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 5, contractSec = 3, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "轻度 4 成力唤醒盆底感觉"),
+                        ExerciseBlock("基础慢收定位", ExerciseKind.SLOW_HOLD, sets = 3, reps = 6, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "仅用 5 成力，小腹与臀部完全松软"),
+                        ExerciseBlock("轻度快收神经募集", ExerciseKind.QUICK_PULSE, sets = 2, reps = 6, contractSec = 2, relaxSec = 3, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "快收即放，感受回弹"),
+                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 5, contractSec = 3, relaxSec = 7, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时感受盆底像降落伞下沉"),
                     ),
                 ),
                 PlanStage(
@@ -269,6 +271,59 @@ class PcTrainerRepository @Inject constructor(
             tutorials = listOf(
                 TutorialPoint("阶梯组合 (The Ladder)", "3 次快收闪击后紧接 1 次 6~8 秒长憋，全面刺激快慢肌。"),
                 TutorialPoint("腹压反射 (The Knack)", "咳嗽或搬重物前先瞬间预收 PC 肌，形成日常保护反射。"),
+            ),
+        ),
+        TrainingPlan(
+            id = "endurance_challenge",
+            tabLabel = "耐力挑战",
+            name = "耐力挑战（30s专项）",
+            totalDays = 14,
+            headline = "14 天长耐力进阶 · 从 15s 循序突破至 30s 稳定保持",
+            summaryLine = "14 天专项 · 每课 8–11 分钟 · 呼吸热身 + 15~30s 长耐力 + 快肌唤醒 + 逆向放松",
+            stages = listOf(
+                PlanStage(
+                    dayStart = 1,
+                    dayEnd = 4,
+                    rangeLabel = "Day 1–4",
+                    title = "第一阶段 · 15s 亚极量耐力建立",
+                    posture = "仰卧/坐姿",
+                    exercises = listOf(
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 2, reps = 5, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "预热盆底肌群，保持自然腹式呼吸"),
+                        ExerciseBlock("15s 持续耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 15, relaxSec = 20, restBetweenSetsSec = 20, posture = "坐姿", cueHint = "保持 5 成亚极量发力，严禁屏气"),
+                        ExerciseBlock("快收弹性恢复", ExerciseKind.QUICK_PULSE, sets = 2, reps = 6, contractSec = 2, relaxSec = 3, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "恢复快肌灵敏度"),
+                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 5, contractSec = 3, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "充分释放长时间收缩后的张力"),
+                    ),
+                ),
+                PlanStage(
+                    dayStart = 5,
+                    dayEnd = 9,
+                    rangeLabel = "Day 5–9",
+                    title = "第二阶段 · 20s 抗重力耐力进阶",
+                    posture = "坐姿/站姿",
+                    exercises = listOf(
+                        ExerciseBlock("阶梯预热组", ExerciseKind.LADDER, sets = 2, reps = 6, contractSec = 5, relaxSec = 6, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "平稳过渡到长保持状态"),
+                        ExerciseBlock("20s 持续耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 20, relaxSec = 25, restBetweenSetsSec = 20, posture = "站姿", cueHint = "5~6 成力稳住，听语音伴随匀速呼吸"),
+                        ExerciseBlock("快收闪击组", ExerciseKind.QUICK_PULSE, sets = 2, reps = 8, contractSec = 2, relaxSec = 3, restBetweenSetsSec = 15, posture = "站姿", cueHint = "避免盆底僵硬，激活爆发弹性"),
+                        ExerciseBlock("深度逆向放松", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 5, contractSec = 3, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "彻底下沉舒展"),
+                    ),
+                ),
+                PlanStage(
+                    dayStart = 10,
+                    dayEnd = 14,
+                    rangeLabel = "Day 10–14",
+                    title = "第三阶段 · 30s 巅峰长耐力突破",
+                    posture = "站姿",
+                    exercises = listOf(
+                        ExerciseBlock("标准耐力热身", ExerciseKind.SLOW_HOLD, sets = 2, reps = 5, contractSec = 6, relaxSec = 7, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "激活慢缩肌纤维"),
+                        ExerciseBlock("30s 巅峰等长耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 30, relaxSec = 30, restBetweenSetsSec = 25, posture = "站姿", cueHint = "5 成亚极量稳住全程，保持平稳腹式呼吸切勿屏气"),
+                        ExerciseBlock("快收神经收尾", ExerciseKind.QUICK_PULSE, sets = 2, reps = 6, contractSec = 2, relaxSec = 3, restBetweenSetsSec = 15, posture = "站姿", cueHint = "保持肌肉控制灵敏度"),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 4, contractSec = 3, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "30s 耐力后必做，彻底防止盆底高张力"),
+                    ),
+                ),
+            ),
+            tutorials = listOf(
+                TutorialPoint("亚极量 5 成力原则", "15s–30s 长耐力切忌 100% 死命夹紧，应控制在 50%–60% 温和张力并全程保持自然腹式呼吸。"),
+                TutorialPoint("强制等时放松与逆向收尾", "每次 30s 保持后必须配足 30s 彻底放松，并在课尾完成逆向凯格尔，杜绝盆底肌过紧。"),
             ),
         ),
         TrainingPlan(

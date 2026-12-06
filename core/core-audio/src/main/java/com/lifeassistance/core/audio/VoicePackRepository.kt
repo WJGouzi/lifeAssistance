@@ -39,21 +39,21 @@ data class VoicePack(
     val description: String = "",
     val sampleUrl: String? = null,
     val downloadUrl: String? = null,
-    val sizeMb: Float = 0.14f,
+    val sizeMb: Float = 0.29f,
     val isBuiltIn: Boolean = false,
     val isDownloaded: Boolean = false,
-    val previewLine: String = "吸气准备，用力夹紧上提，三、二、一，彻底放松。",
+    val previewLine: String = "",
 )
 
 @Serializable
 data class VoiceManifest(
-    val version: Int = 3,
+    val version: Int = 4,
     val packs: List<VoicePack> = emptyList(),
 )
 
 data class ManifestStatus(
     val online: Boolean = true,
-    val sourceLabel: String = "GitHub · manifest v3",
+    val sourceLabel: String = "GitHub · manifest v4",
     val count: Int = 8,
 )
 
@@ -61,8 +61,8 @@ data class ManifestStatus(
 class VoicePackRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val keySelectedVoiceId = stringPreferencesKey("selected_voice_pack_id")
-    private val keyDownloadedIds = stringSetPreferencesKey("downloaded_voice_pack_ids")
+    private val keySelectedVoiceId = stringPreferencesKey("selected_voice_pack_id_v4")
+    private val keyDownloadedIds = stringSetPreferencesKey("downloaded_voice_pack_ids_v4")
 
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient = OkHttpClient.Builder()
@@ -78,100 +78,110 @@ class VoicePackRepository @Inject constructor(
         "$cdnBase/manifest.json",
     )
 
-    // 100% Female Chinese Neural Voice Packs (Zero male voices)
+    // 100% ALL-FEMALE v4 interactive persona voice packs
     private val defaultPacks = listOf(
         VoicePack(
-            id = "yujie_v1",
+            id = "yujie_v4",
             emoji = "💋",
             name = "御姐风",
             title = "御姐风 · 成熟磁性",
-            styleTag = "强节奏女声 · 真人神经音色",
-            description = "内置离线 · 强节奏女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/yujie_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/yujie_v1.zip",
+            styleTag = "酷飒掌控女声 · 角色专属交互",
+            description = "289 KB · 酷飒掌控女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/yujie_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/yujie_v4.zip",
             isBuiltIn = true,
             isDownloaded = true,
         ),
         VoicePack(
-            id = "chunyu_v1",
+            id = "chunyu_v4",
             emoji = "🌸",
             name = "纯欲风",
             title = "纯欲风 · 温柔贴耳",
-            styleTag = "轻柔女声 · 真人神经音色",
-            description = "轻柔女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/chunyu_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/chunyu_v1.zip",
+            styleTag = "轻柔挑逗女声 · 角色专属交互",
+            description = "307 KB · 轻柔挑逗女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/chunyu_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/chunyu_v4.zip",
         ),
         VoicePack(
-            id = "energetic_v1",
+            id = "energetic_f_v4",
             emoji = "🔥",
             name = "活力女私教",
             title = "活力女私教 · 清亮元气",
-            styleTag = "元气女私教 · 真人神经音色",
-            description = "元气女私教 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/energetic_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/energetic_v1.zip",
+            styleTag = "热血元气女声 · 角色专属交互",
+            description = "272 KB · 热血元气女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/energetic_f_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/energetic_f_v4.zip",
         ),
         VoicePack(
-            id = "midnight_v1",
+            id = "midnight_v4",
             emoji = "🌙",
             name = "深夜助眠风",
             title = "深夜助眠风 · 气声低语",
-            styleTag = "舒缓女声 · 真人神经音色",
-            description = "舒缓女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/midnight_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/midnight_v1.zip",
+            styleTag = "舒缓治愈女声 · 角色专属交互",
+            description = "411 KB · 舒缓治愈女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/midnight_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/midnight_v4.zip",
         ),
         VoicePack(
-            id = "taiwan_soft_v1",
+            id = "taiwan_soft_v4",
             emoji = "🧋",
             name = "软糯台腔",
             title = "软糯台腔 · 甜美陪伴",
-            styleTag = "甜美台腔女声 · 真人神经音色",
-            description = "甜美台腔女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/taiwan_soft_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/taiwan_soft_v1.zip",
+            styleTag = "甜美夸夸女声 · 角色专属交互",
+            description = "299 KB · 甜美夸夸女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/taiwan_soft_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/taiwan_soft_v4.zip",
         ),
         VoicePack(
-            id = "cantonese_v1",
+            id = "cantonese_v4",
             emoji = "🌿",
             name = "温柔粤语",
             title = "温柔粤语 · 港风私教",
-            styleTag = "温柔粤语女声 · 真人神经音色",
-            description = "温柔粤语女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/cantonese_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/cantonese_v1.zip",
+            styleTag = "温柔粤语女声 · 角色专属交互",
+            description = "277 KB · 温柔粤语女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/cantonese_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/cantonese_v4.zip",
         ),
         VoicePack(
-            id = "hk_sunny_v1",
+            id = "hk_sunny_v4",
             emoji = "✨",
             name = "港风甜系",
             title = "港风甜系 · 轻快陪伴",
-            styleTag = "清甜港风女声 · 真人神经音色",
-            description = "清甜港风女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/hk_sunny_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/hk_sunny_v1.zip",
+            styleTag = "清甜港风女声 · 角色专属交互",
+            description = "305 KB · 清甜港风女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/hk_sunny_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/hk_sunny_v4.zip",
         ),
         VoicePack(
-            id = "shaanxi_warm_v1",
+            id = "shaanxi_warm_v4",
             emoji = "🎀",
             name = "邻家学姐",
             title = "邻家学姐 · 亲切自然",
-            styleTag = "亲切女声 · 真人神经音色",
-            description = "亲切女声 · 真人神经音色",
-            sampleUrl = "$rawBase/packs/shaanxi_warm_v1/preview.mp3",
-            downloadUrl = "$rawBase/packs/shaanxi_warm_v1.zip",
+            styleTag = "知心学姐女声 · 角色专属交互",
+            description = "312 KB · 知心学姐女声 · 角色专属交互",
+            sampleUrl = "$rawBase/packs/shaanxi_warm_v4/preview.mp3",
+            downloadUrl = "$rawBase/packs/shaanxi_warm_v4.zip",
         ),
     )
 
+    init {
+        // Remove any legacy v1/v2/v3 extracted packs so old male audio can never be played
+        val root = File(context.filesDir, "voice_packs")
+        root.listFiles()?.forEach { dir ->
+            if (!dir.name.endsWith("_v4") && !dir.name.startsWith("local_")) {
+                dir.deleteRecursively()
+            }
+        }
+    }
+
     private val _rawPacks = MutableStateFlow(defaultPacks)
     private val _manifestStatus = MutableStateFlow(
-        ManifestStatus(online = true, sourceLabel = "GitHub · manifest v3", count = defaultPacks.size)
+        ManifestStatus(online = true, sourceLabel = "GitHub · manifest v4", count = defaultPacks.size)
     )
     val manifestStatus: StateFlow<ManifestStatus> = _manifestStatus.asStateFlow()
 
     val downloadedIds: Flow<Set<String>> = context.voiceDataStore.data.map { prefs ->
-        prefs[keyDownloadedIds] ?: setOf("yujie_v1")
+        prefs[keyDownloadedIds] ?: setOf("yujie_v4")
     }
 
     val packs: Flow<List<VoicePack>> = combine(_rawPacks, downloadedIds) { list, downloaded ->
@@ -183,8 +193,8 @@ class VoicePackRepository @Inject constructor(
     }
 
     val selectedVoiceId: Flow<String> = context.voiceDataStore.data.map { prefs ->
-        val id = prefs[keySelectedVoiceId] ?: "yujie_v1"
-        if (_rawPacks.value.any { it.id == id }) id else "yujie_v1"
+        val id = prefs[keySelectedVoiceId] ?: "yujie_v4"
+        if (_rawPacks.value.any { it.id == id }) id else "yujie_v4"
     }
 
     suspend fun selectVoicePack(packId: String) {
@@ -200,8 +210,8 @@ class VoicePackRepository @Inject constructor(
         val url = pack.downloadUrl ?: return@withContext Result.failure(IllegalStateException("无下载地址"))
         val urlsToTry = listOf(
             url,
-            url.replace(cdnBase, rawBase),
             url.replace(rawBase, cdnBase),
+            url.replace(cdnBase, rawBase),
         ).distinct()
 
         runCatching {
@@ -250,7 +260,7 @@ class VoicePackRepository @Inject constructor(
             onProgress(1f)
 
             context.voiceDataStore.edit { prefs ->
-                val current = (prefs[keyDownloadedIds] ?: setOf("yujie_v1")).toMutableSet()
+                val current = (prefs[keyDownloadedIds] ?: setOf("yujie_v4")).toMutableSet()
                 current.add(pack.id)
                 prefs[keyDownloadedIds] = current
             }
@@ -290,7 +300,7 @@ class VoicePackRepository @Inject constructor(
             _rawPacks.value = _rawPacks.value + customPack
             context.voiceDataStore.edit { prefs ->
                 prefs[keySelectedVoiceId] = newId
-                val current = (prefs[keyDownloadedIds] ?: setOf("yujie_v1")).toMutableSet()
+                val current = (prefs[keyDownloadedIds] ?: setOf("yujie_v4")).toMutableSet()
                 current.add(newId)
                 prefs[keyDownloadedIds] = current
             }
@@ -313,10 +323,10 @@ class VoicePackRepository @Inject constructor(
                 }
             }.getOrNull()
 
-            if (fetched != null && fetched.version >= 3 && fetched.packs.isNotEmpty()) {
+            if (fetched != null && fetched.version >= 4 && fetched.packs.isNotEmpty()) {
                 val customLocals = _rawPacks.value.filter { it.id.startsWith("local_") }
                 _rawPacks.value = fetched.packs + customLocals
-                val source = if (url.contains("jsdelivr")) "GitHub CDN · manifest v3" else "GitHub · manifest v3"
+                val source = if (url.contains("jsdelivr")) "GitHub CDN · manifest v4" else "GitHub · manifest v4"
                 val status = ManifestStatus(online = true, sourceLabel = source, count = fetched.packs.size)
                 _manifestStatus.value = status
                 return@withContext Result.success(status)
@@ -325,7 +335,7 @@ class VoicePackRepository @Inject constructor(
 
         val fallback = ManifestStatus(
             online = false,
-            sourceLabel = "本地内置女声清单（离线可用）",
+            sourceLabel = "本地内置女声清单（v4）",
             count = _rawPacks.value.size,
         )
         _manifestStatus.value = fallback

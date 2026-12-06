@@ -184,8 +184,12 @@ fun PcTrainingActiveScreen(
         @Suppress("DEPRECATION")
         val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
-        // 1. Run 3-2-1 intro countdown if still in INTRO_COUNTDOWN
+        // 1. Persona opening greeting + synchronized 3-2-1 intro countdown
         if (phase == TrainingPhase.INTRO_COUNTDOWN) {
+            if (introStep == 3) {
+                viewModel.voicePlayer.playCue(VoiceCue.SESSION_START, state.voicePackId)
+                delay(2400L)
+            }
             while (introStep >= 1) {
                 val cue = when (introStep) {
                     3 -> VoiceCue.COUNTDOWN_3
@@ -201,13 +205,18 @@ fun PcTrainingActiveScreen(
             phaseTotalMs = firstEx.contractSec * 1000
             remainingMs = phaseTotalMs
             phase = TrainingPhase.CONTRACT
-            val startCue = if (firstEx.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+            val startCue = when {
+                firstEx.contractSec >= 15 -> VoiceCue.LONG_HOLD_START
+                firstEx.kind == ExerciseKind.QUICK_PULSE -> VoiceCue.QUICK_CONTRACT
+                else -> VoiceCue.CONTRACT
+            }
             viewModel.voicePlayer.playCue(startCue, state.voicePackId)
             vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
         }
 
-        // 2. Monotonic wall-clock tick loop (exact 1.000x speed across all reps, sets, rests, and exercises!)
+        // 2. Monotonic wall-clock tick loop with interactive persona coaching cues woven in!
         var lastTick = SystemClock.elapsedRealtime()
+        var midHoldSpoken = false
         while (phase != TrainingPhase.COMPLETED) {
             delay(50L)
             val now = SystemClock.elapsedRealtime()
@@ -215,7 +224,15 @@ fun PcTrainingActiveScreen(
             lastTick = now
             remainingMs = (remainingMs - delta).coerceAtLeast(0)
 
+            // Interactive mid-hold anti-quit encouragement on holds >= 6s (e.g. 6s, 10s, 20s, 30s!)
+            val activeEx = exercises.getOrElse(exerciseIdx) { exercises.first() }
+            if (phase == TrainingPhase.CONTRACT && !midHoldSpoken && activeEx.contractSec >= 6 && remainingMs <= phaseTotalMs / 2) {
+                midHoldSpoken = true
+                viewModel.voicePlayer.playCue(VoiceCue.HOLD_MID, state.voicePackId)
+            }
+
             if (remainingMs == 0) {
+                midHoldSpoken = false
                 val ex = exercises.getOrElse(exerciseIdx) { exercises.first() }
                 when (phase) {
                     TrainingPhase.CONTRACT -> {
@@ -223,7 +240,14 @@ fun PcTrainingActiveScreen(
                         remainingMs = phaseTotalMs
                         phase = TrainingPhase.RELAX
                         vibrator?.vibrate(VibrationEffect.createOneShot(80, 90))
-                        viewModel.voicePlayer.playCue(VoiceCue.RELAX, state.voicePackId)
+                        // Weave interactive anti-compensation & halfway cues into relax windows
+                        val relaxCue = when {
+                            currentRep == 3 && ex.relaxSec >= 5 -> VoiceCue.ANTI_COMP
+                            currentRep == (ex.reps / 2) && ex.reps >= 6 && ex.relaxSec >= 5 -> VoiceCue.HALFWAY
+                            currentRep == ex.reps - 1 && ex.relaxSec >= 5 -> VoiceCue.LAST_REP
+                            else -> VoiceCue.RELAX
+                        }
+                        viewModel.voicePlayer.playCue(relaxCue, state.voicePackId)
                     }
 
                     TrainingPhase.RELAX -> {
@@ -233,7 +257,11 @@ fun PcTrainingActiveScreen(
                             remainingMs = phaseTotalMs
                             phase = TrainingPhase.CONTRACT
                             vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
-                            val cue = if (ex.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+                            val cue = when {
+                                ex.contractSec >= 15 -> VoiceCue.LONG_HOLD_START
+                                ex.kind == ExerciseKind.QUICK_PULSE -> VoiceCue.QUICK_CONTRACT
+                                else -> VoiceCue.CONTRACT
+                            }
                             viewModel.voicePlayer.playCue(cue, state.voicePackId)
                         } else if (currentSet < ex.sets) {
                             currentSet += 1
@@ -267,7 +295,11 @@ fun PcTrainingActiveScreen(
                         remainingMs = phaseTotalMs
                         phase = TrainingPhase.CONTRACT
                         vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
-                        val cue = if (nextEx.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+                        val cue = when {
+                            nextEx.contractSec >= 15 -> VoiceCue.LONG_HOLD_START
+                            nextEx.kind == ExerciseKind.QUICK_PULSE -> VoiceCue.QUICK_CONTRACT
+                            else -> VoiceCue.CONTRACT
+                        }
                         viewModel.voicePlayer.playCue(cue, state.voicePackId)
                     }
 
