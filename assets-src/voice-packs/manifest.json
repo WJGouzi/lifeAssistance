@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06",
+  "packs": [
+    {
+      "id": "yujie_v1",
+      "emoji": "💋",
+      "name": "御姐风",
+      "title": "御姐风 · 成熟磁性",
+      "styleTag": "强节奏倒计时 · 无AI味",
+      "description": "8.4 MB · 强节奏倒计时 · 无AI味",
+      "sizeMb": 8.4,
+      "isBuiltIn": true,
+      "isDownloaded": true,
+      "previewLine": "吸气准备，跟我一起用力夹紧上提，三、二、一，彻底放松。"
+    },
+    {
+      "id": "chunyu_v1",
+      "emoji": "🌸",
+      "name": "纯欲风",
+      "title": "纯欲风 · 温柔贴耳",
+      "styleTag": "轻柔呼吸引导 · 无AI味",
+      "description": "9.1 MB · 轻柔呼吸引导 · 无AI味",
+      "sizeMb": 9.1,
+      "isBuiltIn": false,
+      "isDownloaded": false,
+      "previewLine": "慢慢吸气，把注意力放回核心，轻轻夹紧保持住，再温柔放松。"
+    },
+    {
+      "id": "energetic_v1",
+      "emoji": "🔥",
+      "name": "活力私教风",
+      "title": "活力私教风 · 清亮干练",
+      "styleTag": "高频激励口令 · 无AI味",
+      "description": "7.8 MB · 高频激励口令 · 无AI味",
+      "sizeMb": 7.8,
+      "isBuiltIn": false,
+      "isDownloaded": false,
+      "previewLine": "准备好了吗？呼气用力收紧，稳住核心别借力，漂亮，彻底放松！"
+    },
+    {
+      "id": "midnight_v1",
+      "emoji": "🌙",
+      "name": "深夜助眠风",
+      "title": "深夜助眠风 · 气声低语",
+      "styleTag": "舒缓放松节奏 · 无AI味",
+      "description": "8.9 MB · 舒缓放松节奏 · 无AI味",
+      "sizeMb": 8.9,
+      "isBuiltIn": false,
+      "isDownloaded": false,
+      "previewLine": "放慢呼吸节奏，轻轻收紧三秒，然后随着呼气把全身压力彻底放空。"
+    }
+  ]
+}
