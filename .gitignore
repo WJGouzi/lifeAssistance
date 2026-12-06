@@ -1,0 +1,36 @@
+# Gradle & Build
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Android / Local Config & Secrets (Strictly ignored per GIT_WORKFLOW.md)
+local.properties
+*.jks
+*.keystore
+signing.properties
+secrets.properties
+nas_config.json
+google-services.json
+
+# Build Artifacts
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# IDE & OS
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+**/.DS_Store
+captures/
+.cxx/
+.externalNativeBuild/
+.navigation/
+.kotlin/
