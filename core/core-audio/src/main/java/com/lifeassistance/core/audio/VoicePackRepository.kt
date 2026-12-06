@@ -70,7 +70,7 @@ class VoicePackRepository @Inject constructor(
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    private val cdnBase = "https://cdn.jsdelivr.net/gh/WJGouzi/lifeAssistance@main/assets-src/voice-packs"
+    private val cdnBase = "https://cdn.jsdelivr.net/gh/WJGouzi/lifeAssistance@e0940b2/assets-src/voice-packs"
 
     private val manifestMirrors = listOf(
         "$cdnBase/manifest.json",
@@ -313,10 +313,10 @@ class VoicePackRepository @Inject constructor(
                 }
             }.getOrNull()
 
-            if (fetched != null && fetched.packs.isNotEmpty()) {
+            if (fetched != null && fetched.version >= 2 && fetched.packs.size >= defaultPacks.size) {
                 val customLocals = _rawPacks.value.filter { it.id.startsWith("local_") }
                 _rawPacks.value = fetched.packs + customLocals
-                val source = if (url.contains("jsdelivr")) "GitHub CDN · manifest.json" else "GitHub · manifest.json"
+                val source = if (url.contains("jsdelivr")) "GitHub CDN · manifest v2" else "GitHub · manifest v2"
                 val status = ManifestStatus(online = true, sourceLabel = source, count = fetched.packs.size)
                 _manifestStatus.value = status
                 return@withContext Result.success(status)

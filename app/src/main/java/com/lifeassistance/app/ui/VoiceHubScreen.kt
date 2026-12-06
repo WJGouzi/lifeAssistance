@@ -242,7 +242,7 @@ fun VoiceHubScreen(
                     searchQuery = it
                     visibleCount = 4
                 },
-                placeholder = { Text("搜索真人音色（如御姐、粤语、男私教、助眠）", fontSize = 12.sp) },
+                placeholder = { Text("搜索真人音色（御姐 / 粤语 / 私教）", fontSize = 12.sp, maxLines = 1) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
