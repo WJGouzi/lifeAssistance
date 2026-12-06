@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -67,11 +68,11 @@ class PcPlansViewModel @Inject constructor(
         initialValue = PcTrainerState(),
     )
 
-    suspend fun savePlan(planId: String, contractSec: Int, relaxSec: Int, sets: Int) {
+    suspend fun savePlan(planId: String, contractSec: Int, relaxSec: Int, sets: Int, reps: Int) {
         if (planId == "custom") {
-            repository.updateCustomPlan(contractSec, relaxSec, sets)
+            repository.updateCustomPlan(contractSec, relaxSec, sets, reps)
         }
-        repository.setActivePlan(planId)
+        repository.selectPlan(planId)
     }
 }
 
@@ -83,19 +84,42 @@ fun PcPlansScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
-    var selectedPlanId by remember(state.activePlanId) { mutableStateOf(state.activePlanId) }
+    var selectedTabId by remember(state.activePlanId) {
+        mutableStateOf(state.activePlanId ?: viewModel.repository.allPlans.first().id)
+    }
     var customContract by remember(state.customContractSec) { mutableIntStateOf(state.customContractSec) }
     var customRelax by remember(state.customRelaxSec) { mutableIntStateOf(state.customRelaxSec) }
     var customSets by remember(state.customSets) { mutableIntStateOf(state.customSets) }
+    var customReps by remember(state.customReps) { mutableIntStateOf(state.customReps) }
 
-    val activePreviewPlan = viewModel.repository.resolvePlan(
+    val previewPlan = viewModel.repository.resolvePlan(
         state = state.copy(
             customContractSec = customContract,
             customRelaxSec = customRelax,
             customSets = customSets,
+            customReps = customReps,
         ),
-        planId = selectedPlanId,
+        planId = selectedTabId,
     )
+
+    val isCurrentActivePlan = state.activePlanId == previewPlan.id
+    val trainedDays = if (isCurrentActivePlan) {
+        state.trainedDaysCount.coerceAtMost(previewPlan.totalDays)
+    } else {
+        0
+    }
+    val progressRatio = if (previewPlan.totalDays > 0) {
+        trainedDays.toFloat() / previewPlan.totalDays.toFloat()
+    } else {
+        0f
+    }
+    val progressPercent = (progressRatio * 100).toInt()
+    val statusLabel = when {
+        !isCurrentActivePlan -> "未开始"
+        trainedDays == 0 -> "已选择 · 0/${previewPlan.totalDays} 天"
+        trainedDays >= previewPlan.totalDays -> "已完成 · ${previewPlan.totalDays}/${previewPlan.totalDays} 天"
+        else -> "进行中 · $trainedDays/${previewPlan.totalDays} 天"
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -113,9 +137,9 @@ fun PcPlansScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Top bar matching 02b_plans_tutorials.png
+                // Top bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -138,7 +162,7 @@ fun PcPlansScreen(
                         }
                     }
                     Text(
-                        text = "训练计划与推荐教程",
+                        text = "训练计划与完整课表",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -152,30 +176,31 @@ fun PcPlansScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     viewModel.repository.allPlans.forEach { plan ->
-                        val selected = plan.id == selectedPlanId
+                        val selected = plan.id == selectedTabId
+                        val isActive = plan.id == state.activePlanId
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                if (selected || isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { selectedPlanId = plan.id },
+                                .clickable { selectedTabId = plan.id },
                         ) {
                             Text(
-                                text = plan.tabLabel,
+                                text = if (isActive) "✓ ${plan.tabLabel}" else plan.tabLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                             )
                         }
                     }
                 }
 
-                // Plan progress & load card matching 02b_plans_tutorials.png
+                // Plan summary & REAL progress card (shows 未开始 when not selected!)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -183,8 +208,8 @@ fun PcPlansScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(15.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -192,18 +217,33 @@ fun PcPlansScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "🔥 ${activePreviewPlan.badgeTitle}",
+                                text = "🔥 ${previewPlan.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Text(
-                                text = "${activePreviewPlan.progressPercent}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isCurrentActivePlan) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ) {
+                                Text(
+                                    text = "$statusLabel · $progressPercent%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isCurrentActivePlan) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
                         }
 
+                        // Real progress bar (0% when未开始)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -211,55 +251,51 @@ fun PcPlansScreen(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(activePreviewPlan.progressPercent / 100f)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0xFF38BDF8), MaterialTheme.colorScheme.primary)
-                                        )
-                                    ),
-                            )
+                            if (progressRatio > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progressRatio.coerceIn(0.03f, 1f))
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0xFF38BDF8), MaterialTheme.colorScheme.primary)
+                                            )
+                                        ),
+                                )
+                            }
                         }
 
                         Text(
-                            text = activePreviewPlan.headline,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = previewPlan.headline,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = activePreviewPlan.detailLine,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = previewPlan.summaryLine,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        if (selectedPlanId == "custom") {
+                        if (isCurrentActivePlan && !state.lastRpeLabel.isNullOrBlank()) {
+                            Text(
+                                text = "⚡ RPE 联动：${state.lastRpeLabel}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        if (selectedTabId == "custom") {
                             Spacer(Modifier.height(4.dp))
-                            CustomStepperRow(
-                                label = "收缩保持时长",
-                                valueText = "${customContract} 秒",
-                                onMinus = { if (customContract > 2) customContract-- },
-                                onPlus = { if (customContract < 12) customContract++ },
-                            )
-                            CustomStepperRow(
-                                label = "彻底放松时长",
-                                valueText = "${customRelax} 秒",
-                                onMinus = { if (customRelax > 2) customRelax-- },
-                                onPlus = { if (customRelax < 12) customRelax++ },
-                            )
-                            CustomStepperRow(
-                                label = "每日训练组数",
-                                valueText = "${customSets} 组",
-                                onMinus = { if (customSets > 1) customSets-- },
-                                onPlus = { if (customSets < 6) customSets++ },
-                            )
+                            CustomStepperRow("收缩保持时长", "${customContract} 秒", { if (customContract > 2) customContract-- }, { if (customContract < 12) customContract++ })
+                            CustomStepperRow("彻底放松时长", "${customRelax} 秒", { if (customRelax > 2) customRelax-- }, { if (customRelax < 12) customRelax++ })
+                            CustomStepperRow("每组动作次数", "${customReps} 次", { if (customReps > 4) customReps-- }, { if (customReps < 15) customReps++ })
+                            CustomStepperRow("每日训练组数", "${customSets} 组", { if (customSets > 1) customSets-- }, { if (customSets < 6) customSets++ })
                         }
                     }
                 }
 
-                // Scientific recommended tutorial card matching 02b_plans_tutorials.png
+                // Full phase-by-phase / day-by-day curriculum card (3.1 & 3.7)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -267,15 +303,84 @@ fun PcPlansScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(15.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "📅 完整训练课表规划（共 ${previewPlan.totalDays} 天）",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+
+                        val currentDay = if (isCurrentActivePlan) (trainedDays + 1).coerceIn(1, previewPlan.totalDays) else -1
+
+                        previewPlan.stages.forEach { stage ->
+                            val isCurrentStage = currentDay in stage.dayStart..stage.dayEnd
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isCurrentStage) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isCurrentStage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${stage.rangeLabel} · ${stage.title}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isCurrentStage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "${stage.posture} · ${stage.totalMinutesText}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                    stage.exercises.forEachIndexed { idx, ex ->
+                                        Text(
+                                            text = "${idx + 1}. ${ex.name}（${ex.kind.label}）：${ex.sets} 组 × ${ex.reps} 次 · 收 ${ex.contractSec}s / 放 ${ex.relaxSec}s",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Scientific recommended tutorial card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(15.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
                             text = "📚 本阶段科学推荐教程",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                        activePreviewPlan.tutorials.forEach { point ->
+                        previewPlan.tutorials.forEach { point ->
                             Text(
                                 text = buildAnnotatedString {
                                     withStyle(
@@ -290,34 +395,53 @@ fun PcPlansScreen(
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 22.sp,
+                                lineHeight = 21.sp,
                             )
                         }
                     }
                 }
+
+                Spacer(Modifier.height(6.dp))
             }
 
-            // Bottom primary CTA matching 02b_plans_tutorials.png
+            // Bottom button: disabled "已选择训练计划" if already selected, otherwise enabled "✓ 设为当前训练计划"
+            val canSaveCustomUpdate = isCurrentActivePlan && selectedTabId == "custom" && (
+                customContract != state.customContractSec ||
+                    customRelax != state.customRelaxSec ||
+                    customSets != state.customSets ||
+                    customReps != state.customReps
+                )
+
             Button(
+                enabled = !isCurrentActivePlan || canSaveCustomUpdate,
                 onClick = {
                     scope.launch {
                         viewModel.savePlan(
-                            planId = selectedPlanId,
+                            planId = selectedTabId,
                             contractSec = customContract,
                             relaxSec = customRelax,
                             sets = customSets,
+                            reps = customReps,
                         )
                         onBack()
                     }
                 },
+                colors = ButtonDefaults.buttonColors(
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = 10.dp)
                     .height(50.dp),
             ) {
                 Text(
-                    text = "✓ 设为当前训练计划",
+                    text = when {
+                        canSaveCustomUpdate -> "✓ 保存自定义参数"
+                        isCurrentActivePlan -> "已选择训练计划"
+                        else -> "✓ 设为当前训练计划"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )

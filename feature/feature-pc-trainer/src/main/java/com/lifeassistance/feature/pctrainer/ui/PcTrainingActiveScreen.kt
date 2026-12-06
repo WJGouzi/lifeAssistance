@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HeadsetOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -70,9 +68,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lifeassistance.core.audio.HeadsetMonitor
 import com.lifeassistance.core.audio.HeadsetState
+import com.lifeassistance.core.audio.VoiceCue
 import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.core.audio.VoicePreviewPlayer
+import com.lifeassistance.feature.pctrainer.data.ExerciseKind
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
+import com.lifeassistance.feature.pctrainer.data.PlanStage
 import com.lifeassistance.feature.pctrainer.data.TrainingPlan
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -85,7 +86,8 @@ import javax.inject.Inject
 
 data class TrainingUiState(
     val plan: TrainingPlan,
-    val headsetState: HeadsetState = HeadsetState.Connected("蓝牙耳机", com.lifeassistance.core.audio.HeadsetType.BLUETOOTH),
+    val stage: PlanStage,
+    val headsetState: HeadsetState = HeadsetState.Disconnected,
     val voicePackId: String = "yujie_v1",
 )
 
@@ -96,20 +98,26 @@ class PcTrainingViewModel @Inject constructor(
     voicePackRepository: VoicePackRepository,
     val voicePlayer: VoicePreviewPlayer,
 ) : ViewModel() {
+    private val fallbackPlan = repository.allPlans.first()
+    private val fallbackStage = fallbackPlan.stages.first()
+
     val uiState = combine(
         repository.state,
         headsetMonitor.state,
         voicePackRepository.selectedVoiceId,
     ) { pcState, headset, voiceId ->
+        val plan = repository.resolvePlan(pcState, pcState.activePlanId ?: fallbackPlan.id)
+        val stage = repository.resolveTodayStage(pcState, plan)
         TrainingUiState(
-            plan = repository.resolvePlan(pcState),
+            plan = plan,
+            stage = stage,
             headsetState = headset,
             voicePackId = voiceId,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = TrainingUiState(plan = repository.allPlans[2]),
+        initialValue = TrainingUiState(plan = fallbackPlan, stage = fallbackStage),
     )
 
     suspend fun finishSession(rpeLevel: Int) {
@@ -127,20 +135,28 @@ fun PcTrainingActiveScreen(
     val scope = rememberCoroutineScope()
 
     val plan = state.plan
+    val stage = state.stage
+    val exercises = stage.exercises
+
+    // 3-2-1 intro countdown (3, 2, 1, then 0 = active training)
+    var introCountdown by remember { mutableIntStateOf(3) }
+
+    var exerciseIdx by remember { mutableIntStateOf(0) }
+    val currentExercise = exercises.getOrElse(exerciseIdx) { exercises.first() }
+
     var isPaused by remember { mutableStateOf(false) }
     var isContracting by remember { mutableStateOf(true) }
     var currentSet by remember { mutableIntStateOf(1) }
     var currentRep by remember { mutableIntStateOf(1) }
-    var remainingMs by remember(plan.contractSec) { mutableIntStateOf(plan.contractSec * 1000) }
-    var simulatedDisconnect by remember { mutableStateOf(false) }
+    var remainingMs by remember(currentExercise) { mutableIntStateOf(currentExercise.contractSec * 1000) }
 
     var showStopConfirm by remember { mutableStateOf(false) }
     var showRpeDialog by remember { mutableStateOf(false) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
 
-    val isHeadsetDisconnected = state.headsetState is HeadsetState.Disconnected || simulatedDisconnect
+    val isHeadsetDisconnected = state.headsetState is HeadsetState.Disconnected
 
-    // 0ms immediate mute + freeze on headset disconnect
+    // 0ms immediate mute on real headset disconnect
     LaunchedEffect(isHeadsetDisconnected) {
         if (isHeadsetDisconnected) {
             viewModel.voicePlayer.stop()
@@ -151,9 +167,41 @@ fun PcTrainingActiveScreen(
         onDispose { viewModel.voicePlayer.stop() }
     }
 
-    // Main training cadence loop
-    LaunchedEffect(isPaused, isHeadsetDisconnected, showStopConfirm, showRpeDialog, plan.id) {
-        if (isPaused || isHeadsetDisconnected || showStopConfirm || showRpeDialog) return@LaunchedEffect
+    // 3.5: 3-2-1 intro countdown with synchronized neural human voice cues
+    LaunchedEffect(introCountdown, isHeadsetDisconnected, showStopConfirm) {
+        if (introCountdown <= 0 || isHeadsetDisconnected || showStopConfirm) return@LaunchedEffect
+        val cue = when (introCountdown) {
+            3 -> VoiceCue.COUNTDOWN_3
+            2 -> VoiceCue.COUNTDOWN_2
+            else -> VoiceCue.COUNTDOWN_1
+        }
+        viewModel.voicePlayer.playCue(cue, state.voicePackId)
+        delay(1000L)
+        if (introCountdown == 1) {
+            introCountdown = 0
+            val startCue = if (currentExercise.kind == ExerciseKind.QUICK_PULSE) {
+                VoiceCue.QUICK_CONTRACT
+            } else {
+                VoiceCue.CONTRACT
+            }
+            viewModel.voicePlayer.playCue(startCue, state.voicePackId)
+        } else {
+            introCountdown -= 1
+        }
+    }
+
+    // 3.7 & 3.8: Main training execution engine bound 100% to today's PlanStage & ExerciseBlocks
+    LaunchedEffect(
+        introCountdown,
+        isPaused,
+        isHeadsetDisconnected,
+        showStopConfirm,
+        showRpeDialog,
+        exerciseIdx,
+    ) {
+        if (introCountdown > 0 || isPaused || isHeadsetDisconnected || showStopConfirm || showRpeDialog) {
+            return@LaunchedEffect
+        }
         @Suppress("DEPRECATION")
         val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
@@ -161,35 +209,62 @@ fun PcTrainingActiveScreen(
             delay(100L)
             remainingMs -= 100
             if (remainingMs <= 0) {
+                val ex = exercises.getOrElse(exerciseIdx) { exercises.first() }
                 if (isContracting) {
                     isContracting = false
-                    remainingMs = plan.relaxSec * 1000
+                    remainingMs = ex.relaxSec * 1000
                     vibrator?.vibrate(VibrationEffect.createOneShot(80, 90))
-                    viewModel.voicePlayer.speakCue("彻底放松", state.voicePackId)
+                    viewModel.voicePlayer.playCue(VoiceCue.RELAX, state.voicePackId)
                 } else {
-                    if (currentRep < plan.repsPerSet) {
+                    if (currentRep < ex.reps) {
                         currentRep += 1
-                    } else if (currentSet < plan.totalSets) {
+                        isContracting = true
+                        remainingMs = ex.contractSec * 1000
+                        vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
+                        val cue = if (ex.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+                        viewModel.voicePlayer.playCue(cue, state.voicePackId)
+                    } else if (currentSet < ex.sets) {
                         currentSet += 1
                         currentRep = 1
+                        isContracting = true
+                        remainingMs = ex.contractSec * 1000
+                        vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
+                        viewModel.voicePlayer.playCue(VoiceCue.CONTRACT, state.voicePackId)
+                    } else if (exerciseIdx < exercises.lastIndex) {
+                        // Advance to the next ExerciseBlock in today's stage!
+                        exerciseIdx += 1
+                        val nextEx = exercises[exerciseIdx]
+                        currentSet = 1
+                        currentRep = 1
+                        isContracting = true
+                        remainingMs = nextEx.contractSec * 1000
+                        vibrator?.vibrate(VibrationEffect.createOneShot(60, 220))
+                        viewModel.voicePlayer.playCue(VoiceCue.READY, state.voicePackId)
                     } else {
+                        // Entire daily curriculum finished automatically -> pop RPE feedback!
+                        vibrator?.vibrate(VibrationEffect.createOneShot(120, 180))
+                        viewModel.voicePlayer.playCue(VoiceCue.COMPLETE, state.voicePackId)
                         showRpeDialog = true
                         break
                     }
-                    isContracting = true
-                    remainingMs = plan.contractSec * 1000
-                    vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
-                    viewModel.voicePlayer.speakCue("用力夹紧上提", state.voicePackId)
                 }
             }
         }
     }
 
-    val phaseDurationMs = (if (isContracting) plan.contractSec else plan.relaxSec) * 1000
-    val ringProgress = (1f - remainingMs.toFloat() / phaseDurationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val phaseDurationMs = (if (isContracting) currentExercise.contractSec else currentExercise.relaxSec) * 1000
+    val ringProgress = if (introCountdown > 0) {
+        (4 - introCountdown) / 3f
+    } else {
+        (1f - remainingMs.toFloat() / phaseDurationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
     val primary = MaterialTheme.colorScheme.primary
     val accentCyan = Color(0xFF38BDF8)
-    val activeColor = if (isContracting) primary else accentCyan
+    val activeColor = when {
+        introCountdown > 0 -> Color(0xFFF59E0B)
+        isContracting -> primary
+        else -> accentCyan
+    }
 
     val barTransition = rememberInfiniteTransition(label = "eq")
     val barPulse by barTransition.animateFloat(
@@ -220,75 +295,61 @@ fun PcTrainingActiveScreen(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Top bar matching 04_training_active.png (NO voice switcher during training)
+                // Top bar (3.6: NO simulated headset disconnect button; NO voice switcher)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF2B141A),
-                            border = BorderStroke(1.dp, Color(0xFF7F1D1D)),
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { showStopConfirm = true },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "退出",
-                                    tint = Color(0xFFF87171),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = plan.shortCode.replace(" · ", " "),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    // Headset disconnect protection indicator / quick test trigger
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        color = Color(0xFF2B141A),
+                        border = BorderStroke(1.dp, Color(0xFF7F1D1D)),
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { simulatedDisconnect = true },
+                            .clickable { showStopConfirm = true },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.HeadsetOff,
-                                contentDescription = "断连保护测试",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "退出",
+                                tint = Color(0xFFF87171),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
                     }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${plan.name} · ${stage.rangeLabel}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "动作 ${exerciseIdx + 1}/${exercises.size} · ${currentExercise.name}（${currentExercise.posture}）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
 
-                // Set & Rep indicator + circular timer ring
+                // Center timer ring (3-2-1 intro OR active exercise cadence)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(
-                        text = "第 $currentSet / ${plan.totalSets} 组 · 第 $currentRep 次${if (isContracting) "收缩" else "放松"}",
+                        text = if (introCountdown > 0) {
+                            "调整体位（${currentExercise.posture}）· 准备开始"
+                        } else {
+                            "第 $currentSet / ${currentExercise.sets} 组 · 第 $currentRep / ${currentExercise.reps} 次${if (isContracting) "收缩" else "放松"}"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     Box(
-                        modifier = Modifier.size(210.dp),
+                        modifier = Modifier.size(214.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -313,47 +374,64 @@ fun PcTrainingActiveScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text(
-                                text = if (isContracting) "▲ 用力夹紧上提" else "▼ 彻底放松下沉",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = activeColor,
-                            )
-                            Text(
-                                text = String.format(Locale.US, "00:%04.1f", remainingMs / 1000f),
-                                style = TextStyle(
-                                    fontSize = 36.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                            )
-                            // 5 animated breath equalizer bars
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.height(22.dp),
-                            ) {
-                                listOf(0.55f, 0.85f, 1.0f, 0.85f, 0.55f).forEachIndexed { idx, factor ->
-                                    val heightFraction = if (isPaused) {
-                                        0.3f
-                                    } else {
-                                        (factor * (if (idx % 2 == 0) barPulse else 1.25f - barPulse)).coerceIn(0.3f, 1f)
+                            if (introCountdown > 0) {
+                                Text(
+                                    text = "倒计时准备",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = activeColor,
+                                )
+                                Text(
+                                    text = "$introCountdown",
+                                    style = TextStyle(
+                                        fontSize = 64.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                )
+                            } else {
+                                Text(
+                                    text = if (isContracting) "▲ 用力夹紧上提" else "▼ 彻底放松下沉",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = activeColor,
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "00:%04.1f", remainingMs / 1000f),
+                                    style = TextStyle(
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.height(22.dp),
+                                ) {
+                                    listOf(0.55f, 0.85f, 1.0f, 0.85f, 0.55f).forEachIndexed { idx, factor ->
+                                        val heightFraction = if (isPaused) {
+                                            0.3f
+                                        } else {
+                                            (factor * (if (idx % 2 == 0) barPulse else 1.25f - barPulse)).coerceIn(0.3f, 1f)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .fillMaxHeight(heightFraction)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(activeColor),
+                                        )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .fillMaxHeight(heightFraction)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(activeColor),
-                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Middle cards: 10-rep sequence + real-time direction & anti-compensation card
+                // Middle cards: bound directly to currentExercise reps & cueHint
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -373,13 +451,17 @@ fun PcTrainingActiveScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "本组动作序列 (${plan.repsPerSet} 次)",
+                                    text = "${currentExercise.name} (${currentExercise.reps} 次)",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = accentCyan,
                                 )
                                 Text(
-                                    text = if (isContracting) "下一拍：彻底放松 ${plan.relaxSec}s" else "下一拍：用力夹紧 ${plan.contractSec}s",
+                                    text = if (isContracting) {
+                                        "下一拍：放松 ${currentExercise.relaxSec}s"
+                                    } else {
+                                        "下一拍：收缩 ${currentExercise.contractSec}s"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -388,8 +470,9 @@ fun PcTrainingActiveScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                for (i in 1..plan.repsPerSet) {
+                                for (i in 1..currentExercise.reps) {
                                     val segColor = when {
+                                        introCountdown > 0 -> MaterialTheme.colorScheme.surfaceVariant
                                         i < currentRep -> primary
                                         i == currentRep -> accentCyan
                                         else -> MaterialTheme.colorScheme.surfaceVariant
@@ -439,7 +522,7 @@ fun PcTrainingActiveScreen(
                                     color = activeColor,
                                 )
                                 Text(
-                                    text = "纠偏：小腹与臀部保持完全松软",
+                                    text = "要领：${currentExercise.cueHint}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -448,23 +531,22 @@ fun PcTrainingActiveScreen(
                     }
                 }
 
-                // Bottom 3-button bar matching 04_training_active.png
+                // Bottom 2-button bar (3.8: NO manual "完成" button — auto-completes at end of plan!)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Long-press 1.2s to stop with charging fill bar
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(50.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF28151B))
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onPress = {
                                         val job = scope.launch {
-                                            val totalSteps = 24 // 24 * 50ms = 1200ms
+                                            val totalSteps = 24 // 1200ms
                                             for (s in 1..totalSteps) {
                                                 delay(50L)
                                                 holdProgress = s / totalSteps.toFloat()
@@ -498,7 +580,7 @@ fun PcTrainingActiveScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = if (holdProgress > 0f) "蓄力终止..." else "长按终止",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFFF87171),
                                 )
@@ -507,42 +589,29 @@ fun PcTrainingActiveScreen(
                     }
 
                     Button(
+                        enabled = introCountdown == 0,
                         onClick = { isPaused = !isPaused },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
-                            .weight(1.15f)
-                            .height(48.dp),
+                            .weight(1.3f)
+                            .height(50.dp),
                     ) {
                         Text(
-                            text = if (isPaused) "▶ 继续" else "⏸ 暂停",
+                            text = if (isPaused) "▶ 继续训练" else "⏸ 暂停",
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                    }
-
-                    Button(
-                        onClick = { showRpeDialog = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(0.95f)
-                            .height(48.dp),
-                    ) {
-                        Text("完成", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        // Anti-awkwardness disconnect overlay
+        // Real hardware headset disconnect protection overlay
         if (isHeadsetDisconnected) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f)),
+                    .background(Color.Black.copy(alpha = 0.74f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
@@ -568,19 +637,12 @@ fun PcTrainingActiveScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "为防止外放社死，计时器与语音已 0ms 冻结。重新连接耳机后即可恢复训练。",
+                            text = "为防止外放社死，计时器与语音已 0ms 冻结。重新连接蓝牙或有线耳机后将自动恢复。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (simulatedDisconnect) {
-                                Button(onClick = { simulatedDisconnect = false }) {
-                                    Text("恢复模拟连接")
-                                }
-                            }
-                            TextButton(onClick = onExit) {
-                                Text("退出训练")
-                            }
+                        TextButton(onClick = onExit) {
+                            Text("退出训练")
                         }
                     }
                 }
@@ -592,7 +654,9 @@ fun PcTrainingActiveScreen(
         AlertDialog(
             onDismissRequest = { showStopConfirm = false },
             title = { Text("确认终止本次训练？") },
-            text = { Text("当前进度为第 $currentSet/${plan.totalSets} 组，终止后本次训练记录将不会计入完成。") },
+            text = {
+                Text("当前进度：${currentExercise.name} 第 $currentSet/${currentExercise.sets} 组。提前终止不会计入今日打卡。")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -611,17 +675,18 @@ fun PcTrainingActiveScreen(
         )
     }
 
+    // Auto-triggered RPE feedback dialog linked directly to plan progression & calendar!
     if (showRpeDialog) {
         AlertDialog(
-            onDismissRequest = { showRpeDialog = false },
-            title = { Text("🎉 训练完成 · 体感反馈") },
+            onDismissRequest = {},
+            title = { Text("🎉 今日课表已圆满完成") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("请选择本次训练的体感强度，系统将自动微调下次负荷：")
+                    Text("已自动记录今日打卡（日历标绿）。请选择本次体感，系统将自动联动调整下次计划强度：")
                     listOf(
-                        0 to "😌 太轻松（下次适当加量 +1s）",
-                        1 to "👍 刚刚好（保持当前科学节奏）",
-                        2 to "🥵 有点吃力（下次自动降载保护）",
+                        0 to "😌 太轻松（下次耐力组自动 +1s）",
+                        1 to "👍 刚刚好（保持当前科学负荷）",
+                        2 to "🥵 有点吃力（下次耐力组自动 -1s）",
                     ).forEach { (level, label) ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),

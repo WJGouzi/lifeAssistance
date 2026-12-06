@@ -1,8 +1,10 @@
 package com.lifeassistance.feature.pctrainer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +21,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,8 +40,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,19 +66,26 @@ import com.lifeassistance.core.audio.HeadsetState
 import com.lifeassistance.core.audio.VoicePack
 import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
+import com.lifeassistance.feature.pctrainer.data.PcTrainerState
+import com.lifeassistance.feature.pctrainer.data.PlanStage
 import com.lifeassistance.feature.pctrainer.data.TrainingPlan
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 
 data class PcHomeUiState(
     val headsetState: HeadsetState = HeadsetState.Disconnected,
     val activeVoice: VoicePack? = null,
     val allVoices: List<VoicePack> = emptyList(),
+    val pcState: PcTrainerState = PcTrainerState(),
     val activePlan: TrainingPlan? = null,
+    val todayStage: PlanStage? = null,
 )
 
 @HiltViewModel
@@ -81,16 +100,20 @@ class PcTrainerHomeViewModel @Inject constructor(
         voicePackRepository.selectedVoiceId,
         pcTrainerRepository.state,
     ) { headset, packs, selectedId, pcState ->
+        val plan = pcState.activePlanId?.let { pcTrainerRepository.resolvePlan(pcState, it) }
+        val todayStage = plan?.let { pcTrainerRepository.resolveTodayStage(pcState, it) }
         PcHomeUiState(
             headsetState = headset,
             activeVoice = packs.firstOrNull { it.id == selectedId } ?: packs.firstOrNull(),
             allVoices = packs,
-            activePlan = pcTrainerRepository.resolvePlan(pcState),
+            pcState = pcState,
+            activePlan = plan,
+            todayStage = todayStage,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PcHomeUiState(activePlan = pcTrainerRepository.allPlans[2]),
+        initialValue = PcHomeUiState(),
     )
 
     fun selectVoice(packId: String) {
@@ -109,8 +132,14 @@ fun PcTrainerHomeScreen(
     viewModel: PcTrainerHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showStartConfirmDialog by remember { mutableStateOf(false) }
     var showHeadsetGateDialog by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
+    var showCalendarSheet by remember { mutableStateOf(false) }
+    var startHoldProgress by remember { mutableFloatStateOf(0f) }
 
     // Auto-unlock and start training the moment a headset connects while the gate dialog is open
     LaunchedEffect(state.headsetState, showHeadsetGateDialog) {
@@ -121,10 +150,13 @@ fun PcTrainerHomeScreen(
     }
 
     val plan = state.activePlan
+    val todayStage = state.todayStage
     val connected = state.headsetState as? HeadsetState.Connected
     val primary = MaterialTheme.colorScheme.primary
+    val trainedDays = if (plan != null) state.pcState.trainedDaysCount.coerceAtMost(plan.totalDays) else 0
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Column(
@@ -136,7 +168,7 @@ fun PcTrainerHomeScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Top bar matching 02_pc_home.png
+            // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -205,7 +237,7 @@ fun PcTrainerHomeScreen(
                 }
             }
 
-            // Main hero glass container matching 02_pc_home.png
+            // Main hero glass container
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -232,7 +264,7 @@ fun PcTrainerHomeScreen(
                         verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        // Top info header: plan pill + voice selector pill + schedule line
+                        // Top info header: Plan badge (opens Training Calendar Sheet per 3.3!) + Voice selector
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -248,10 +280,14 @@ fun PcTrainerHomeScreen(
                                     border = BorderStroke(1.dp, primary.copy(alpha = 0.7f)),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .clickable(onClick = onOpenPlans),
+                                        .clickable { showCalendarSheet = true },
                                 ) {
                                     Text(
-                                        text = "🔥 ${plan?.badgeTitle ?: "1个月挑战 · Day 8/30"}",
+                                        text = if (plan != null) {
+                                            "🔥 ${plan.name} · $trainedDays/${plan.totalDays}天 ▾"
+                                        } else {
+                                            "📅 尚未选择计划 · 查看记录 ▾"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -276,61 +312,107 @@ fun PcTrainerHomeScreen(
                             }
 
                             Text(
-                                text = plan?.scheduleSummary
-                                    ?: "今日课表：快收闪击 + 慢收长憋 · 4 组 (约 6 分 20 秒)",
+                                text = if (plan != null && todayStage != null) {
+                                    "今日课表（${todayStage.rangeLabel}）：${todayStage.title} · ${todayStage.exercises.size} 项动作 (${todayStage.totalMinutesText})"
+                                } else {
+                                    "请先点击右上角「📅 切换计划」选择适合你的科学训练计划"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
-                        // Central glowing circular Start button matching 02_pc_home.png
+                        // Central glowing circular Start button: LONG-PRESS (0.8s) + CONFIRM (per 3.4!)
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(204.dp)
-                                .shadow(
-                                    elevation = 28.dp,
-                                    shape = CircleShape,
-                                    ambientColor = primary,
-                                    spotColor = primary,
-                                )
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            primary,
-                                            primary.copy(alpha = 0.84f),
+                            modifier = Modifier.size(216.dp),
+                        ) {
+                            // Outer charging ring when holding
+                            if (startHoldProgress > 0f) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawArc(
+                                        color = Color.White,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f * startHoldProgress,
+                                        useCenter = false,
+                                        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                                    )
+                                }
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(200.dp)
+                                    .shadow(
+                                        elevation = 26.dp,
+                                        shape = CircleShape,
+                                        ambientColor = primary,
+                                        spotColor = primary,
+                                    )
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                primary,
+                                                primary.copy(alpha = 0.84f),
+                                            )
                                         )
                                     )
-                                )
-                                .clickable {
-                                    if (connected != null) {
-                                        onStartTraining()
-                                    } else {
-                                        showHeadsetGateDialog = true
-                                    }
-                                },
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(44.dp),
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "开始今日训练",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "需佩戴耳机",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
-                                )
+                                    .pointerInput(plan?.id) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                if (plan == null) {
+                                                    onOpenPlans()
+                                                } else {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("请长按圆环蓄力后确认开始今日训练")
+                                                    }
+                                                }
+                                            },
+                                            onPress = {
+                                                if (plan == null) return@detectTapGestures
+                                                val job = scope.launch {
+                                                    val steps = 16 // 16 * 50ms = 800ms
+                                                    for (s in 1..steps) {
+                                                        delay(50L)
+                                                        startHoldProgress = s / steps.toFloat()
+                                                    }
+                                                    showStartConfirmDialog = true
+                                                    startHoldProgress = 0f
+                                                }
+                                                tryAwaitRelease()
+                                                job.cancel()
+                                                startHoldProgress = 0f
+                                            },
+                                        )
+                                    },
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(44.dp),
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = when {
+                                            plan == null -> "先选择计划"
+                                            startHoldProgress > 0f -> "松手取消 · 蓄力中"
+                                            else -> "长按开始训练"
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = if (plan == null) "点击前往计划页" else "需佩戴耳机 · 长按确认",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
+                                    )
+                                }
                             }
                         }
 
@@ -405,7 +487,20 @@ fun PcTrainerHomeScreen(
         }
     }
 
-    // Half-screen bottom voice picker sheet (only available on PC Home, never during training)
+    // 3.3 Training Calendar ModalBottomSheet (green dot = trained, orange dot = missed)
+    if (showCalendarSheet) {
+        TrainingCalendarSheet(
+            pcState = state.pcState,
+            plan = plan,
+            onDismiss = { showCalendarSheet = false },
+            onJumpToPlans = {
+                showCalendarSheet = false
+                onOpenPlans()
+            },
+        )
+    }
+
+    // Half-screen bottom voice picker sheet
     if (showVoiceSheet) {
         ModalBottomSheet(
             onDismissRequest = { showVoiceSheet = false },
@@ -425,12 +520,11 @@ fun PcTrainerHomeScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "训练开始后为防止分心将锁定音色，可在系统设置下载更多语音包",
+                    text = "训练开始后为防止分心将锁定音色，仅显示已缓存的真人神经音色",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(2.dp))
-                state.allVoices.forEach { pack ->
+                state.allVoices.filter { it.isDownloaded }.forEach { pack ->
                     val selected = pack.id == state.activeVoice?.id
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -479,13 +573,47 @@ fun PcTrainerHomeScreen(
         }
     }
 
+    // 3.4 Start Training Confirmation Dialog
+    if (showStartConfirmDialog && plan != null && todayStage != null) {
+        AlertDialog(
+            onDismissRequest = { showStartConfirmDialog = false },
+            title = { Text("确认开始今日训练？") },
+            text = {
+                Text(
+                    "计划：${plan.name}（${todayStage.rangeLabel} · ${todayStage.title}）\n" +
+                        "体位：${todayStage.posture} · 预计 ${todayStage.totalMinutesText}\n" +
+                        "进入后将进行 3-2-1 真人语音倒计时引导。"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showStartConfirmDialog = false
+                        if (connected != null) {
+                            onStartTraining()
+                        } else {
+                            showHeadsetGateDialog = true
+                        }
+                    },
+                ) {
+                    Text("确认开始", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStartConfirmDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+
     // Real-time headset gate modal
     if (showHeadsetGateDialog) {
         AlertDialog(
             onDismissRequest = { showHeadsetGateDialog = false },
             title = { Text("🎧 需先佩戴耳机") },
             text = {
-                Text("为防止训练语音外放社死，系统正在实时监听蓝牙/有线耳机连接。连上耳机瞬间将自动解锁并开始训练。")
+                Text("为防止训练语音外放社死，系统正在实时监听蓝牙/有线耳机连接。连上耳机瞬间将自动解锁并进入 3-2-1 倒计时。")
             },
             confirmButton = {
                 TextButton(onClick = { showHeadsetGateDialog = false }) {
@@ -493,5 +621,192 @@ fun PcTrainerHomeScreen(
                 }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrainingCalendarSheet(
+    pcState: PcTrainerState,
+    plan: TrainingPlan?,
+    onDismiss: () -> Unit,
+    onJumpToPlans: () -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    val planStartDate = remember(pcState.planStartDateIso) {
+        pcState.planStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+    var displayMonth by remember { mutableStateOf(YearMonth.from(today)) }
+    var selectedDate by remember { mutableStateOf(today) }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val missedOrange = Color(0xFFF59E0B)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "📅 训练打卡日历",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                TextButton(onClick = onJumpToPlans) {
+                    Text(if (plan == null) "去选择计划 ›" else "查看完整课表 ›")
+                }
+            }
+
+            // Month switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { displayMonth = displayMonth.minusMonths(1) }) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "上个月")
+                }
+                Text(
+                    text = "${displayMonth.year} 年 ${displayMonth.monthValue} 月",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                IconButton(onClick = { displayMonth = displayMonth.plusMonths(1) }) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "下个月")
+                }
+            }
+
+            // Weekday header
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach { d ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = d,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // Calendar grid
+            val firstDay = displayMonth.atDay(1)
+            val leadingBlanks = firstDay.dayOfWeek.value - 1
+            val daysInMonth = displayMonth.lengthOfMonth()
+            val totalCells = ((leadingBlanks + daysInMonth + 6) / 7) * 7
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (row in 0 until totalCells / 7) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (col in 0 until 7) {
+                            val cellIndex = row * 7 + col
+                            val dayNum = cellIndex - leadingBlanks + 1
+                            if (dayNum !in 1..daysInMonth) {
+                                Box(modifier = Modifier.weight(1f).height(42.dp))
+                            } else {
+                                val date = displayMonth.atDay(dayNum)
+                                val iso = date.toString()
+                                val isCompleted = iso in pcState.completedDatesIso
+                                val isMissed = !isCompleted &&
+                                    !date.isAfter(today) &&
+                                    planStartDate != null &&
+                                    !date.isBefore(planStartDate)
+                                val isSelected = date == selectedDate
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSelected) primary.copy(alpha = 0.18f) else Color.Transparent
+                                        )
+                                        .clickable { selectedDate = date },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = "$dayNum",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (date == today || isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (date.isAfter(today)) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isCompleted -> primary
+                                                    isMissed -> missedOrange
+                                                    else -> Color.Transparent
+                                                }
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Legend + selected date status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(primary))
+                        Text("已完成训练", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(missedOrange))
+                        Text("缺练记录", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                val selectedIso = selectedDate.toString()
+                val statusText = when {
+                    selectedIso in pcState.completedDatesIso -> "${selectedDate.monthValue}/${selectedDate.dayOfMonth} 已完成"
+                    selectedDate.isAfter(today) -> "${selectedDate.monthValue}/${selectedDate.dayOfMonth} 未来日程"
+                    planStartDate != null && !selectedDate.isBefore(planStartDate) -> "${selectedDate.monthValue}/${selectedDate.dayOfMonth} 缺练"
+                    else -> "${selectedDate.monthValue}/${selectedDate.dayOfMonth} 未开始计划"
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primary,
+                )
+            }
+        }
     }
 }

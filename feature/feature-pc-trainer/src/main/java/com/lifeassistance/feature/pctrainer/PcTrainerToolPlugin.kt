@@ -43,14 +43,26 @@ class PcTrainerToolPlugin @Inject constructor(
     override val order: Int = 10
 
     override fun observeDailySummary(): Flow<ToolDailySummary> = repository.state.map { s ->
-        val plan = repository.resolvePlan(s)
-        ToolDailySummary(
-            toolId = id,
-            badgeText = plan.shortCode,
-            maskedBadgeText = "日常习惯 · 进行中",
-            completedCount = plan.progressPercent,
-            targetCount = 100,
-        )
+        val planId = s.activePlanId
+        if (planId == null) {
+            ToolDailySummary(
+                toolId = id,
+                badgeText = "未选择计划",
+                maskedBadgeText = "待设定习惯",
+                completedCount = 0,
+                targetCount = 1,
+            )
+        } else {
+            val plan = repository.resolvePlan(s, planId)
+            val trained = s.trainedDaysCount.coerceAtMost(plan.totalDays)
+            ToolDailySummary(
+                toolId = id,
+                badgeText = "${plan.name} · ${trained}/${plan.totalDays}天",
+                maskedBadgeText = "习惯进度 ${trained}/${plan.totalDays}",
+                completedCount = trained,
+                targetCount = plan.totalDays,
+            )
+        }
     }
 
     override fun registerNavGraph(
