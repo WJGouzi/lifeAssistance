@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HeadsetOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,6 +82,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
+
+private enum class TrainingPhase {
+    INTRO_COUNTDOWN,
+    CONTRACT,
+    RELAX,
+    INTER_SET_REST,
+}
 
 data class TrainingUiState(
     val plan: TrainingPlan,
@@ -138,17 +144,17 @@ fun PcTrainingActiveScreen(
     val stage = state.stage
     val exercises = stage.exercises
 
-    // 3-2-1 intro countdown (3, 2, 1, then 0 = active training)
-    var introCountdown by remember { mutableIntStateOf(3) }
+    var phase by remember { mutableStateOf(TrainingPhase.INTRO_COUNTDOWN) }
+    var introStep by remember { mutableIntStateOf(3) }
 
     var exerciseIdx by remember { mutableIntStateOf(0) }
     val currentExercise = exercises.getOrElse(exerciseIdx) { exercises.first() }
 
     var isPaused by remember { mutableStateOf(false) }
-    var isContracting by remember { mutableStateOf(true) }
     var currentSet by remember { mutableIntStateOf(1) }
     var currentRep by remember { mutableIntStateOf(1) }
-    var remainingMs by remember(currentExercise) { mutableIntStateOf(currentExercise.contractSec * 1000) }
+    var phaseTotalMs by remember { mutableIntStateOf(currentExercise.contractSec * 1000) }
+    var remainingMs by remember { mutableIntStateOf(currentExercise.contractSec * 1000) }
 
     var showStopConfirm by remember { mutableStateOf(false) }
     var showRpeDialog by remember { mutableStateOf(false) }
@@ -156,7 +162,6 @@ fun PcTrainingActiveScreen(
 
     val isHeadsetDisconnected = state.headsetState is HeadsetState.Disconnected
 
-    // 0ms immediate mute on real headset disconnect
     LaunchedEffect(isHeadsetDisconnected) {
         if (isHeadsetDisconnected) {
             viewModel.voicePlayer.stop()
@@ -167,39 +172,37 @@ fun PcTrainingActiveScreen(
         onDispose { viewModel.voicePlayer.stop() }
     }
 
-    // 3.5: 3-2-1 intro countdown with synchronized neural human voice cues
-    LaunchedEffect(introCountdown, isHeadsetDisconnected, showStopConfirm) {
-        if (introCountdown <= 0 || isHeadsetDisconnected || showStopConfirm) return@LaunchedEffect
-        val cue = when (introCountdown) {
-            3 -> VoiceCue.COUNTDOWN_3
-            2 -> VoiceCue.COUNTDOWN_2
-            else -> VoiceCue.COUNTDOWN_1
-        }
-        viewModel.voicePlayer.playCue(cue, state.voicePackId)
-        delay(1000L)
-        if (introCountdown == 1) {
-            introCountdown = 0
-            val startCue = if (currentExercise.kind == ExerciseKind.QUICK_PULSE) {
-                VoiceCue.QUICK_CONTRACT
-            } else {
-                VoiceCue.CONTRACT
+    // Bug #5: Strictly synchronized 3-2-1 countdown (1.2s per beat, audio fired right before visual hold)
+    LaunchedEffect(phase, isHeadsetDisconnected, showStopConfirm) {
+        if (phase != TrainingPhase.INTRO_COUNTDOWN || isHeadsetDisconnected || showStopConfirm) return@LaunchedEffect
+        @Suppress("DEPRECATION")
+        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+
+        for (beat in 3 downTo 1) {
+            introStep = beat
+            val cue = when (beat) {
+                3 -> VoiceCue.COUNTDOWN_3
+                2 -> VoiceCue.COUNTDOWN_2
+                else -> VoiceCue.COUNTDOWN_1
             }
-            viewModel.voicePlayer.playCue(startCue, state.voicePackId)
-        } else {
-            introCountdown -= 1
+            viewModel.voicePlayer.playCue(cue, state.voicePackId)
+            vibrator?.vibrate(VibrationEffect.createOneShot(30, 140))
+            delay(1200L)
         }
+
+        // Transition cleanly into Exercise 1 Rep 1 Contraction with short 0.45s "收紧" cue
+        val ex = exercises.first()
+        phaseTotalMs = ex.contractSec * 1000
+        remainingMs = phaseTotalMs
+        phase = TrainingPhase.CONTRACT
+        val startCue = if (ex.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+        viewModel.voicePlayer.playCue(startCue, state.voicePackId)
+        vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
     }
 
-    // 3.7 & 3.8: Main training execution engine bound 100% to today's PlanStage & ExerciseBlocks
-    LaunchedEffect(
-        introCountdown,
-        isPaused,
-        isHeadsetDisconnected,
-        showStopConfirm,
-        showRpeDialog,
-        exerciseIdx,
-    ) {
-        if (introCountdown > 0 || isPaused || isHeadsetDisconnected || showStopConfirm || showRpeDialog) {
+    // Main humanized training cadence loop with real inter-set & inter-exercise rest!
+    LaunchedEffect(phase, isPaused, isHeadsetDisconnected, showStopConfirm, showRpeDialog, exerciseIdx) {
+        if (phase == TrainingPhase.INTRO_COUNTDOWN || isPaused || isHeadsetDisconnected || showStopConfirm || showRpeDialog) {
             return@LaunchedEffect
         }
         @Suppress("DEPRECATION")
@@ -210,60 +213,81 @@ fun PcTrainingActiveScreen(
             remainingMs -= 100
             if (remainingMs <= 0) {
                 val ex = exercises.getOrElse(exerciseIdx) { exercises.first() }
-                if (isContracting) {
-                    isContracting = false
-                    remainingMs = ex.relaxSec * 1000
-                    vibrator?.vibrate(VibrationEffect.createOneShot(80, 90))
-                    viewModel.voicePlayer.playCue(VoiceCue.RELAX, state.voicePackId)
-                } else {
-                    if (currentRep < ex.reps) {
-                        currentRep += 1
-                        isContracting = true
-                        remainingMs = ex.contractSec * 1000
-                        vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
-                        val cue = if (ex.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
-                        viewModel.voicePlayer.playCue(cue, state.voicePackId)
-                    } else if (currentSet < ex.sets) {
-                        currentSet += 1
-                        currentRep = 1
-                        isContracting = true
-                        remainingMs = ex.contractSec * 1000
-                        vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
-                        viewModel.voicePlayer.playCue(VoiceCue.CONTRACT, state.voicePackId)
-                    } else if (exerciseIdx < exercises.lastIndex) {
-                        // Advance to the next ExerciseBlock in today's stage!
-                        exerciseIdx += 1
-                        val nextEx = exercises[exerciseIdx]
-                        currentSet = 1
-                        currentRep = 1
-                        isContracting = true
-                        remainingMs = nextEx.contractSec * 1000
-                        vibrator?.vibrate(VibrationEffect.createOneShot(60, 220))
-                        viewModel.voicePlayer.playCue(VoiceCue.READY, state.voicePackId)
-                    } else {
-                        // Entire daily curriculum finished automatically -> pop RPE feedback!
-                        vibrator?.vibrate(VibrationEffect.createOneShot(120, 180))
-                        viewModel.voicePlayer.playCue(VoiceCue.COMPLETE, state.voicePackId)
-                        showRpeDialog = true
-                        break
+                when (phase) {
+                    TrainingPhase.CONTRACT -> {
+                        phaseTotalMs = ex.relaxSec * 1000
+                        remainingMs = phaseTotalMs
+                        phase = TrainingPhase.RELAX
+                        vibrator?.vibrate(VibrationEffect.createOneShot(80, 90))
+                        viewModel.voicePlayer.playCue(VoiceCue.RELAX, state.voicePackId)
                     }
+
+                    TrainingPhase.RELAX -> {
+                        if (currentRep < ex.reps) {
+                            currentRep += 1
+                            phaseTotalMs = ex.contractSec * 1000
+                            remainingMs = phaseTotalMs
+                            phase = TrainingPhase.CONTRACT
+                            vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
+                            val cue = if (ex.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+                            viewModel.voicePlayer.playCue(cue, state.voicePackId)
+                        } else if (currentSet < ex.sets) {
+                            // Real inter-set recovery rest (15s/20s)!
+                            currentSet += 1
+                            currentRep = 1
+                            phaseTotalMs = ex.restBetweenSetsSec * 1000
+                            remainingMs = phaseTotalMs
+                            phase = TrainingPhase.INTER_SET_REST
+                            vibrator?.vibrate(VibrationEffect.createOneShot(60, 120))
+                            viewModel.voicePlayer.playCue(VoiceCue.REST, state.voicePackId)
+                        } else if (exerciseIdx < exercises.lastIndex) {
+                            // Inter-exercise recovery & posture transition (20s)
+                            exerciseIdx += 1
+                            currentSet = 1
+                            currentRep = 1
+                            phaseTotalMs = 20_000
+                            remainingMs = phaseTotalMs
+                            phase = TrainingPhase.INTER_SET_REST
+                            vibrator?.vibrate(VibrationEffect.createOneShot(60, 140))
+                            viewModel.voicePlayer.playCue(VoiceCue.REST, state.voicePackId)
+                        } else {
+                            // Auto-complete full daily curriculum -> pop RPE feedback!
+                            vibrator?.vibrate(VibrationEffect.createOneShot(120, 180))
+                            viewModel.voicePlayer.playCue(VoiceCue.COMPLETE, state.voicePackId)
+                            showRpeDialog = true
+                            break
+                        }
+                    }
+
+                    TrainingPhase.INTER_SET_REST -> {
+                        val nextEx = exercises.getOrElse(exerciseIdx) { exercises.first() }
+                        phaseTotalMs = nextEx.contractSec * 1000
+                        remainingMs = phaseTotalMs
+                        phase = TrainingPhase.CONTRACT
+                        vibrator?.vibrate(VibrationEffect.createOneShot(45, 220))
+                        val cue = if (nextEx.kind == ExerciseKind.QUICK_PULSE) VoiceCue.QUICK_CONTRACT else VoiceCue.CONTRACT
+                        viewModel.voicePlayer.playCue(cue, state.voicePackId)
+                    }
+
+                    TrainingPhase.INTRO_COUNTDOWN -> Unit
                 }
             }
         }
     }
 
-    val phaseDurationMs = (if (isContracting) currentExercise.contractSec else currentExercise.relaxSec) * 1000
-    val ringProgress = if (introCountdown > 0) {
-        (4 - introCountdown) / 3f
-    } else {
-        (1f - remainingMs.toFloat() / phaseDurationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val ringProgress = when (phase) {
+        TrainingPhase.INTRO_COUNTDOWN -> (4 - introStep) / 3f
+        else -> (1f - remainingMs.toFloat() / phaseTotalMs.coerceAtLeast(1)).coerceIn(0f, 1f)
     }
+
     val primary = MaterialTheme.colorScheme.primary
     val accentCyan = Color(0xFF38BDF8)
-    val activeColor = when {
-        introCountdown > 0 -> Color(0xFFF59E0B)
-        isContracting -> primary
-        else -> accentCyan
+    val restAmber = Color(0xFFF59E0B)
+    val activeColor = when (phase) {
+        TrainingPhase.INTRO_COUNTDOWN -> restAmber
+        TrainingPhase.CONTRACT -> primary
+        TrainingPhase.RELAX -> accentCyan
+        TrainingPhase.INTER_SET_REST -> restAmber
     }
 
     val barTransition = rememberInfiniteTransition(label = "eq")
@@ -291,58 +315,39 @@ fun PcTrainingActiveScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(bottom = innerPadding.calculateBottomPadding())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Top bar (3.6: NO simulated headset disconnect button; NO voice switcher)
-                Row(
+                // Bug #6: Top-left exit button completely REMOVED (bottom long-press stop handles exit safely)
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF2B141A),
-                        border = BorderStroke(1.dp, Color(0xFF7F1D1D)),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { showStopConfirm = true },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "退出",
-                                tint = Color(0xFFF87171),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${plan.name} · ${stage.rangeLabel}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "动作 ${exerciseIdx + 1}/${exercises.size} · ${currentExercise.name}（${currentExercise.posture}）",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Text(
+                        text = "${plan.name} · ${stage.rangeLabel}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "动作 ${exerciseIdx + 1}/${exercises.size} · ${currentExercise.name}（${currentExercise.posture}）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primary,
+                    )
                 }
 
-                // Center timer ring (3-2-1 intro OR active exercise cadence)
+                // Center timer ring
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(
-                        text = if (introCountdown > 0) {
-                            "调整体位（${currentExercise.posture}）· 准备开始"
-                        } else {
-                            "第 $currentSet / ${currentExercise.sets} 组 · 第 $currentRep / ${currentExercise.reps} 次${if (isContracting) "收缩" else "放松"}"
+                        text = when (phase) {
+                            TrainingPhase.INTRO_COUNTDOWN -> "调整体位（${currentExercise.posture}）· 准备开始"
+                            TrainingPhase.INTER_SET_REST -> "组间恢复 · 即将开始第 $currentSet / ${currentExercise.sets} 组"
+                            TrainingPhase.CONTRACT -> "第 $currentSet / ${currentExercise.sets} 组 · 第 $currentRep / ${currentExercise.reps} 次收缩"
+                            TrainingPhase.RELAX -> "第 $currentSet / ${currentExercise.sets} 组 · 第 $currentRep / ${currentExercise.reps} 次放松"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -374,7 +379,7 @@ fun PcTrainingActiveScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (introCountdown > 0) {
+                            if (phase == TrainingPhase.INTRO_COUNTDOWN) {
                                 Text(
                                     text = "倒计时准备",
                                     style = MaterialTheme.typography.labelMedium,
@@ -382,7 +387,7 @@ fun PcTrainingActiveScreen(
                                     color = activeColor,
                                 )
                                 Text(
-                                    text = "$introCountdown",
+                                    text = "$introStep",
                                     style = TextStyle(
                                         fontSize = 64.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -392,7 +397,11 @@ fun PcTrainingActiveScreen(
                                 )
                             } else {
                                 Text(
-                                    text = if (isContracting) "▲ 用力夹紧上提" else "▼ 彻底放松下沉",
+                                    text = when (phase) {
+                                        TrainingPhase.CONTRACT -> "▲ 用力夹紧上提"
+                                        TrainingPhase.RELAX -> "▼ 彻底放松下沉"
+                                        else -> "🌿 组间深呼吸恢复"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = activeColor,
@@ -431,7 +440,7 @@ fun PcTrainingActiveScreen(
                     }
                 }
 
-                // Middle cards: bound directly to currentExercise reps & cueHint
+                // Middle cards: action sequence + cue hint
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -457,10 +466,10 @@ fun PcTrainingActiveScreen(
                                     color = accentCyan,
                                 )
                                 Text(
-                                    text = if (isContracting) {
-                                        "下一拍：放松 ${currentExercise.relaxSec}s"
-                                    } else {
-                                        "下一拍：收缩 ${currentExercise.contractSec}s"
+                                    text = when (phase) {
+                                        TrainingPhase.CONTRACT -> "下一拍：放松 ${currentExercise.relaxSec}s"
+                                        TrainingPhase.INTER_SET_REST -> "恢复后：收缩 ${currentExercise.contractSec}s"
+                                        else -> "下一拍：收缩 ${currentExercise.contractSec}s"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -472,7 +481,8 @@ fun PcTrainingActiveScreen(
                             ) {
                                 for (i in 1..currentExercise.reps) {
                                     val segColor = when {
-                                        introCountdown > 0 -> MaterialTheme.colorScheme.surfaceVariant
+                                        phase == TrainingPhase.INTRO_COUNTDOWN || phase == TrainingPhase.INTER_SET_REST ->
+                                            MaterialTheme.colorScheme.surfaceVariant
                                         i < currentRep -> primary
                                         i == currentRep -> accentCyan
                                         else -> MaterialTheme.colorScheme.surfaceVariant
@@ -508,7 +518,11 @@ fun PcTrainingActiveScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = if (isContracting) "▲" else "▼",
+                                        text = when (phase) {
+                                            TrainingPhase.CONTRACT -> "▲"
+                                            TrainingPhase.RELAX -> "▼"
+                                            else -> "🌿"
+                                        },
                                         fontSize = 16.sp,
                                         color = Color.White,
                                     )
@@ -516,7 +530,12 @@ fun PcTrainingActiveScreen(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = if (isContracting) "呼气 · PC 肌向上悬吊夹紧" else "吸气 · 盆底彻底下沉放松",
+                                    text = when (phase) {
+                                        TrainingPhase.CONTRACT -> "呼气 · PC 肌向上悬吊夹紧"
+                                        TrainingPhase.RELAX -> "吸气 · 盆底彻底下沉放松"
+                                        TrainingPhase.INTER_SET_REST -> "组间休息 · 均匀腹式呼吸"
+                                        TrainingPhase.INTRO_COUNTDOWN -> "准备 · 放松双肩与小腹"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = activeColor,
@@ -531,7 +550,7 @@ fun PcTrainingActiveScreen(
                     }
                 }
 
-                // Bottom 2-button bar (3.8: NO manual "完成" button — auto-completes at end of plan!)
+                // Bottom 2-button bar (long-press stop + pause/resume)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -589,7 +608,7 @@ fun PcTrainingActiveScreen(
                     }
 
                     Button(
-                        enabled = introCountdown == 0,
+                        enabled = phase != TrainingPhase.INTRO_COUNTDOWN,
                         onClick = { isPaused = !isPaused },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -675,7 +694,6 @@ fun PcTrainingActiveScreen(
         )
     }
 
-    // Auto-triggered RPE feedback dialog linked directly to plan progression & calendar!
     if (showRpeDialog) {
         AlertDialog(
             onDismissRequest = {},

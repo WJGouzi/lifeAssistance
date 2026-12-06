@@ -44,14 +44,13 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,16 +68,23 @@ import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.core.audio.VoicePreviewPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class VoiceHubUiState(
-    val packs: List<VoicePack> = emptyList(),
+    val displayedPacks: List<VoicePack> = emptyList(),
+    val totalAvailableCount: Int = 0,
     val selectedVoiceId: String = "yujie_v1",
     val manifestStatus: ManifestStatus = ManifestStatus(),
+    val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = false,
+    val searchQuery: String = "",
+    val showLocalOnly: Boolean = false,
 )
 
 @HiltViewModel
@@ -86,21 +92,80 @@ class VoiceHubViewModel @Inject constructor(
     private val repository: VoicePackRepository,
     val previewPlayer: VoicePreviewPlayer,
 ) : ViewModel() {
+
+    private val pageSize = 4
+    private val _page = MutableStateFlow(1)
+    private val _isLoadingMore = MutableStateFlow(false)
+    private val _searchQuery = MutableStateFlow("")
+    private val _showLocalOnly = MutableStateFlow(false)
+
     val uiState = combine(
         repository.packs,
         repository.selectedVoiceId,
         repository.manifestStatus,
-    ) { packs, selectedId, status ->
+        combine(_page, _isLoadingMore, _searchQuery, _showLocalOnly) { p, lm, q, local ->
+            Quad(p, lm, q, local)
+        },
+    ) { allPacks, selectedId, status, ui ->
+        val base = if (ui.local) allPacks.filter { it.isDownloaded } else allPacks
+        val q = ui.query.trim()
+        val displayed = if (q.isEmpty()) {
+            // Paginated browsing mode: strictly show loaded pages only
+            base.take((ui.page * pageSize).coerceAtMost(base.size))
+        } else {
+            // Explicit online search mode: search across the catalog
+            base.filter {
+                it.name.contains(q, ignoreCase = true) ||
+                    it.title.contains(q, ignoreCase = true) ||
+                    it.styleTag.contains(q, ignoreCase = true) ||
+                    it.description.contains(q, ignoreCase = true)
+            }
+        }
+        val hasMore = q.isEmpty() && displayed.size < base.size
         VoiceHubUiState(
-            packs = packs,
+            displayedPacks = displayed,
+            totalAvailableCount = base.size,
             selectedVoiceId = selectedId,
             manifestStatus = status,
+            isLoadingMore = ui.loadingMore,
+            hasMore = hasMore,
+            searchQuery = ui.query,
+            showLocalOnly = ui.local,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = VoiceHubUiState(),
     )
+
+    private data class Quad(val page: Int, val loadingMore: Boolean, val query: String, val local: Boolean)
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setShowLocalOnly(localOnly: Boolean) {
+        _showLocalOnly.value = localOnly
+        _page.value = 1
+        _isLoadingMore.value = false
+    }
+
+    fun loadNextPage() {
+        val current = uiState.value
+        if (!current.hasMore || _isLoadingMore.value) return
+        viewModelScope.launch {
+            _isLoadingMore.value = true
+            delay(320L)
+            _page.value += 1
+            _isLoadingMore.value = false
+        }
+    }
+
+    suspend fun refreshRemoteManifest(): Result<ManifestStatus> {
+        _page.value = 1
+        _isLoadingMore.value = false
+        return repository.refreshManifest()
+    }
 
     fun selectVoice(packId: String) {
         viewModelScope.launch { repository.selectVoicePack(packId) }
@@ -113,8 +178,6 @@ class VoiceHubViewModel @Inject constructor(
 
     suspend fun importLocalPackZip(uri: Uri, name: String): Result<String> =
         repository.importLocalPackZip(uri, name)
-
-    suspend fun refreshRemoteManifest(): Result<ManifestStatus> = repository.refreshManifest()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,11 +191,7 @@ fun VoiceHubScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    var showLocalOnly by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
-    var visibleCount by remember { mutableIntStateOf(4) }
-    var isLoadingMore by remember { mutableStateOf(false) }
     var previewingId by remember { mutableStateOf<String?>(null) }
     val downloadingProgress = remember { mutableStateMapOf<String, Float>() }
 
@@ -142,6 +201,21 @@ fun VoiceHubScreen(
 
     LaunchedEffect(Unit) {
         viewModel.refreshRemoteManifest()
+    }
+
+    // Properly observe scroll-to-bottom via snapshotFlow (NEVER re-keys on isLoadingMore!)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && lastVisible >= total - 1
+        }
+            .distinctUntilChanged()
+            .collect { atBottom ->
+                if (atBottom) {
+                    viewModel.loadNextPage()
+                }
+            }
     }
 
     val zipPickerLauncher = rememberLauncherForActivityResult(
@@ -161,38 +235,6 @@ fun VoiceHubScreen(
         }
     }
 
-    val filteredPacks = remember(state.packs, showLocalOnly, searchQuery) {
-        val base = if (showLocalOnly) state.packs.filter { it.isDownloaded } else state.packs
-        val q = searchQuery.trim()
-        if (q.isEmpty()) base else base.filter {
-            it.name.contains(q, ignoreCase = true) ||
-                it.title.contains(q, ignoreCase = true) ||
-                it.styleTag.contains(q, ignoreCase = true) ||
-                it.description.contains(q, ignoreCase = true)
-        }
-    }
-
-    val pagedPacks = filteredPacks.take(visibleCount.coerceAtLeast(4))
-    val hasMore = pagedPacks.size < filteredPacks.size
-
-    // Auto-trigger load more when scrolled to bottom
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            total > 0 && lastVisible >= total - 1
-        }
-    }
-
-    LaunchedEffect(shouldLoadMore, hasMore, isLoadingMore) {
-        if (shouldLoadMore && hasMore && !isLoadingMore) {
-            isLoadingMore = true
-            delay(350L)
-            visibleCount += 4
-            isLoadingMore = false
-        }
-    }
-
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -205,7 +247,7 @@ fun VoiceHubScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Top bar WITHOUT refresh button (pull-to-refresh handles refresh)
+            // Top bar WITHOUT refresh button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -237,12 +279,9 @@ fun VoiceHubScreen(
 
             // Online search bar
             OutlinedTextField(
-                value = searchQuery,
-                onValueChange = {
-                    searchQuery = it
-                    visibleCount = 4
-                },
-                placeholder = { Text("搜索真人音色（御姐 / 粤语 / 私教）", fontSize = 12.sp, maxLines = 1) },
+                value = state.searchQuery,
+                onValueChange = viewModel::setSearchQuery,
+                placeholder = { Text("联网搜索女生音色（御姐 / 粤语 / 台腔）", fontSize = 12.sp, maxLines = 1) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -252,8 +291,8 @@ fun VoiceHubScreen(
                     )
                 },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "清除搜索",
@@ -276,20 +315,14 @@ fun VoiceHubScreen(
             // 2 pill tabs
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VoiceTabPill(
-                    label = "🌐 在线语音广场 (联网)",
-                    selected = !showLocalOnly,
-                    onClick = {
-                        showLocalOnly = false
-                        visibleCount = 4
-                    },
+                    label = "🌐 在线语音广场 (女声)",
+                    selected = !state.showLocalOnly,
+                    onClick = { viewModel.setShowLocalOnly(false) },
                 )
                 VoiceTabPill(
                     label = "💾 本地已缓存",
-                    selected = showLocalOnly,
-                    onClick = {
-                        showLocalOnly = true
-                        visibleCount = 4
-                    },
+                    selected = state.showLocalOnly,
+                    onClick = { viewModel.setShowLocalOnly(true) },
                 )
             }
 
@@ -305,23 +338,26 @@ fun VoiceHubScreen(
                         .background(if (state.manifestStatus.online) Color(0xFF22C55E) else Color(0xFFF59E0B)),
                 )
                 Text(
-                    text = "下拉刷新 · ${state.manifestStatus.sourceLabel} · 共 ${filteredPacks.size} 款真人音色",
+                    text = if (state.searchQuery.isNotBlank()) {
+                        "在线搜索结果：共匹配 ${state.displayedPacks.size} 款女生音色"
+                    } else {
+                        "下拉刷新 · ${state.manifestStatus.sourceLabel} · 已加载 ${state.displayedPacks.size}/${state.totalAvailableCount} 款"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            // Pull-to-refresh + paginated list
+            // Pull-to-refresh + properly paginated list
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = {
                     isRefreshing = true
                     scope.launch {
                         val res = viewModel.refreshRemoteManifest()
-                        visibleCount = 4
                         isRefreshing = false
                         res.onSuccess { status ->
-                            snackbarHostState.showSnackbar("已刷新在线清单（共 ${status.count} 款真人神经音色）")
+                            snackbarHostState.showSnackbar("已刷新在线女声清单（共 ${status.count} 款）")
                         }
                     }
                 },
@@ -332,7 +368,7 @@ fun VoiceHubScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(pagedPacks, key = { it.id }) { pack ->
+                    items(state.displayedPacks, key = { it.id }) { pack ->
                         val isSelected = pack.id == state.selectedVoiceId
                         val progress = downloadingProgress[pack.id]
                         val isPreviewing = previewingId == pack.id
@@ -461,7 +497,7 @@ fun VoiceHubScreen(
                                                                 downloadingProgress.remove(pack.id)
                                                                 snackbarHostState.showSnackbar(
                                                                     res.fold(
-                                                                        onSuccess = { "「${pack.name}」真人语音包已下载并解压到本地" },
+                                                                        onSuccess = { "「${pack.name}」已下载到本地" },
                                                                         onFailure = { "下载失败：${it.message}" },
                                                                     )
                                                                 )
@@ -492,7 +528,7 @@ fun VoiceHubScreen(
                         }
                     }
 
-                    // Pagination footer (load more / end of list)
+                    // Pagination footer (never stuck in pending!)
                     item(key = "pagination_footer") {
                         Box(
                             modifier = Modifier
@@ -501,39 +537,39 @@ fun VoiceHubScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
-                                filteredPacks.isEmpty() -> {
+                                state.displayedPacks.isEmpty() -> {
                                     Text(
-                                        text = "未找到匹配的语音包，试试其他关键词",
+                                        text = "未找到匹配的女生语音包",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
 
-                                isLoadingMore -> {
+                                state.isLoadingMore -> {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                         Text(
-                                            text = "正在加载更多真人语音包...",
+                                            text = "正在加载下一页女生语音包...",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
 
-                                hasMore -> {
+                                state.hasMore -> {
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
                                         color = MaterialTheme.colorScheme.surface,
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
-                                            .clickable { visibleCount += 4 },
+                                            .clickable { viewModel.loadNextPage() },
                                     ) {
                                         Text(
-                                            text = "上拉或点击加载更多 (${pagedPacks.size}/${filteredPacks.size})",
+                                            text = "上拉或点击加载更多 (${state.displayedPacks.size}/${state.totalAvailableCount})",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -543,7 +579,7 @@ fun VoiceHubScreen(
 
                                 else -> {
                                     Text(
-                                        text = "— 已加载全部 ${filteredPacks.size} 款真人神经语音包 —",
+                                        text = "— 已展示全部 ${state.displayedPacks.size} 款女生真人语音包 —",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                     )
@@ -554,7 +590,6 @@ fun VoiceHubScreen(
                 }
             }
 
-            // Bottom import local ZIP button
             Button(
                 onClick = { zipPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 colors = ButtonDefaults.buttonColors(

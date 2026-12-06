@@ -323,16 +323,6 @@ fun HomeDashboardScreen(
                         },
                     )
                 }
-
-                item(key = "more_tools_slot") {
-                    MoreToolsPlaceholderCard(
-                        onClick = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("插件化扩展位：新增 feature-* 模块注册 ToolPlugin 即可自动展示")
-                            }
-                        },
-                    )
-                }
             }
         }
     }

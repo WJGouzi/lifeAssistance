@@ -33,11 +33,12 @@ data class ExerciseBlock(
     val reps: Int,
     val contractSec: Int,
     val relaxSec: Int,
+    val restBetweenSetsSec: Int = 15,
     val posture: String,
     val cueHint: String,
 ) {
     val estimatedSeconds: Int
-        get() = sets * reps * (contractSec + relaxSec)
+        get() = sets * reps * (contractSec + relaxSec) + (sets - 1).coerceAtLeast(0) * restBetweenSetsSec
 }
 
 data class PlanStage(
@@ -133,29 +134,29 @@ class PcTrainerRepository @Inject constructor(
                     title = "感知定位与轻度募集",
                     posture = "仰卧屈膝",
                     exercises = listOf(
-                        ExerciseBlock("基础慢收定位", ExerciseKind.SLOW_HOLD, sets = 2, reps = 6, contractSec = 3, relaxSec = 3, posture = "仰卧屈膝", cueHint = "仅用 5 成力，小腹与臀部完全松软"),
-                        ExerciseBlock("逆向凯格尔呼吸", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 4, contractSec = 2, relaxSec = 4, posture = "仰卧屈膝", cueHint = "吸气时感受盆底像降落伞下沉"),
+                        ExerciseBlock("基础慢收定位", ExerciseKind.SLOW_HOLD, sets = 2, reps = 5, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "仅用 5 成力，小腹与臀部完全松软"),
+                        ExerciseBlock("逆向凯格尔呼吸", ExerciseKind.REVERSE_RELAX, sets = 1, reps = 4, contractSec = 3, relaxSec = 6, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时感受盆底像降落伞下沉"),
                     ),
                 ),
                 PlanStage(
                     dayStart = 2,
                     dayEnd = 2,
                     rangeLabel = "Day 2",
-                    title = "1:1 节拍巩固",
+                    title = "稳定节拍与呼吸配合",
                     posture = "仰卧屈膝",
                     exercises = listOf(
-                        ExerciseBlock("3s 稳定慢收", ExerciseKind.SLOW_HOLD, sets = 3, reps = 6, contractSec = 3, relaxSec = 3, posture = "仰卧屈膝", cueHint = "呼气匀速上提，严禁屏气"),
+                        ExerciseBlock("4s 稳定慢收", ExerciseKind.SLOW_HOLD, sets = 3, reps = 5, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "呼气匀速上提，严禁屏气"),
                     ),
                 ),
                 PlanStage(
                     dayStart = 3,
                     dayEnd = 3,
                     rangeLabel = "Day 3",
-                    title = "慢收 + 轻快收过渡",
+                    title = "慢肌耐力 + 快肌初醒",
                     posture = "仰卧屈膝",
                     exercises = listOf(
-                        ExerciseBlock("4s 耐力慢收", ExerciseKind.SLOW_HOLD, sets = 2, reps = 6, contractSec = 4, relaxSec = 4, posture = "仰卧屈膝", cueHint = "保持阴茎根部微内收感"),
-                        ExerciseBlock("快肌初激活", ExerciseKind.QUICK_PULSE, sets = 2, reps = 6, contractSec = 1, relaxSec = 2, posture = "仰卧屈膝", cueHint = "干脆利落收紧即放"),
+                        ExerciseBlock("4s 耐力慢收", ExerciseKind.SLOW_HOLD, sets = 2, reps = 5, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "保持盆底中心孤立微动"),
+                        ExerciseBlock("快肌初激活", ExerciseKind.QUICK_PULSE, sets = 2, reps = 5, contractSec = 2, relaxSec = 3, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "干脆利落收紧后立即归零放松"),
                     ),
                 ),
             ),

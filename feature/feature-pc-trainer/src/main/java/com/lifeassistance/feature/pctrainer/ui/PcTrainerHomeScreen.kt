@@ -119,6 +119,14 @@ class PcTrainerHomeViewModel @Inject constructor(
     fun selectVoice(packId: String) {
         viewModelScope.launch { voicePackRepository.selectVoicePack(packId) }
     }
+
+    suspend fun downloadAndSelectVoice(pack: VoicePack): Result<Unit> {
+        val res = voicePackRepository.downloadVoicePack(pack) {}
+        if (res.isSuccess) {
+            voicePackRepository.selectVoicePack(pack.id)
+        }
+        return res
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -500,8 +508,9 @@ fun PcTrainerHomeScreen(
         )
     }
 
-    // Half-screen bottom voice picker sheet
+    // Half-screen bottom voice picker sheet showing ALL female voice packs (Bug #4 fix)
     if (showVoiceSheet) {
+        var downloadingVoiceId by remember { mutableStateOf<String?>(null) }
         ModalBottomSheet(
             onDismissRequest = { showVoiceSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -515,54 +524,80 @@ fun PcTrainerHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "选择训练引导音色",
+                    text = "选择训练引导音色（共 ${state.allVoices.size} 款女生音色）",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "训练开始后为防止分心将锁定音色，仅显示已缓存的真人神经音色",
+                    text = "训练开始后为防止分心将锁定音色；未缓存音色点击即可直接下载并启用",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                state.allVoices.filter { it.isDownloaded }.forEach { pack ->
-                    val selected = pack.id == state.activeVoice?.id
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) primary else MaterialTheme.colorScheme.outline,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                viewModel.selectVoice(pack.id)
-                                showVoiceSheet = false
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.allVoices.size) { index ->
+                        val pack = state.allVoices[index]
+                        val selected = pack.id == state.activeVoice?.id
+                        val isDownloading = downloadingVoiceId == pack.id
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) primary else MaterialTheme.colorScheme.outline,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = downloadingVoiceId == null) {
+                                    if (pack.isDownloaded) {
+                                        viewModel.selectVoice(pack.id)
+                                        showVoiceSheet = false
+                                    } else {
+                                        downloadingVoiceId = pack.id
+                                        scope.launch {
+                                            val res = viewModel.downloadAndSelectVoice(pack)
+                                            downloadingVoiceId = null
+                                            if (res.isSuccess) {
+                                                showVoiceSheet = false
+                                                snackbarHostState.showSnackbar("已下载并切换至「${pack.name}」")
+                                            } else {
+                                                snackbarHostState.showSnackbar("下载失败：${res.exceptionOrNull()?.message}")
+                                            }
+                                        }
+                                    }
+                                },
                         ) {
-                            Column {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${pack.emoji} ${pack.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = pack.styleTag,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Text(
-                                    text = "${pack.emoji} ${pack.title}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = pack.styleTag,
+                                    text = when {
+                                        selected -> "使用中"
+                                        isDownloading -> "下载中..."
+                                        pack.isDownloaded -> "选用"
+                                        else -> "↓ 下载并选用"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (selected) {
-                                Text(
-                                    text = "使用中",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = primary,
+                                    color = if (selected || !pack.isDownloaded) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold,
                                 )
                             }

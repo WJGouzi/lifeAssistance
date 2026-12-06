@@ -26,6 +26,7 @@ enum class VoiceCue(val fileName: String) {
     QUICK_CONTRACT("quick_contract.mp3"),
     HOLD("hold.mp3"),
     RELAX("relax.mp3"),
+    REST("rest.mp3"),
     COMPLETE("complete.mp3"),
 }
 

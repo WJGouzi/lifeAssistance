@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" width="800" height="560">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="55%" r="55%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0D1117" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="slingGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="800" height="560" rx="24" fill="url(#bgGlow)"/>
+
+  <!-- Title badge -->
+  <rect x="28" y="24" width="236" height="36" rx="18" fill="#161D26" stroke="#2B3544"/>
+  <text x="146" y="47" fill="#38BDF8" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="700" text-anchor="middle">♂ 男生版 · 盆底矢状面解剖图</text>
+
+  <!-- Subtle torso/pelvis sagittal silhouette -->
+  <path d="M 210 90 C 195 190 190 270 220 350 C 235 390 250 430 275 470" fill="none" stroke="#253041" stroke-width="3"/>
+  <path d="M 595 90 C 615 170 635 250 610 345 C 595 400 570 435 550 470" fill="none" stroke="#253041" stroke-width="3"/>
+
+  <!-- Sacrum & Coccyx (Tailbone - right) -->
+  <path d="M 550 155 C 578 210 584 265 568 320 C 560 344 548 360 538 366 C 528 360 534 332 544 300 C 554 262 548 210 528 168 Z"
+        fill="#1E293B" stroke="#64748B" stroke-width="2"/>
+
+  <!-- Pubic Bone (Sympysis - left) -->
+  <path d="M 248 292 C 264 282 282 296 278 325 C 275 346 258 358 244 352 C 232 346 234 306 248 292 Z"
+        fill="#1E293B" stroke="#64748B" stroke-width="2"/>
+
+  <!-- Bladder -->
+  <path d="M 332 165 C 392 145 456 172 458 228 C 460 264 430 288 388 292 C 344 296 306 266 308 222 C 310 190 318 170 332 165 Z"
+        fill="#38BDF8" fill-opacity="0.14" stroke="#38BDF8" stroke-width="2.5"/>
+
+  <!-- Prostate (below bladder) -->
+  <path d="M 366 292 C 396 286 424 298 424 322 C 424 344 402 356 382 354 C 362 352 350 336 352 316 C 354 302 358 294 366 292 Z"
+        fill="#38BDF8" fill-opacity="0.28" stroke="#38BDF8" stroke-width="2.5"/>
+
+  <!-- Urethra path -->
+  <path d="M 388 292 C 388 328 382 354 364 368 C 334 388 286 384 252 396 C 228 404 212 432 208 468"
+        fill="none" stroke="#7DD3FC" stroke-width="5" stroke-linecap="round" stroke-opacity="0.75"/>
+
+  <!-- Rectum (behind prostate/bladder) -->
+  <path d="M 498 155 C 514 210 518 265 504 322 C 494 362 496 392 508 418"
+        fill="none" stroke="#475569" stroke-width="22" stroke-linecap="round" stroke-opacity="0.5"/>
+  <path d="M 498 155 C 514 210 518 265 504 322 C 494 362 496 392 508 418"
+        fill="none" stroke="#64748B" stroke-width="2"/>
+
+  <!-- Relaxed baseline (dashed) -->
+  <path d="M 272 346 Q 406 420 538 362" fill="none" stroke="#475569" stroke-width="2.5" stroke-dasharray="8 8"/>
+
+  <!-- Luminous PC Muscle Hammock Sling (Contracted / Lifted) -->
+  <path d="M 272 346 Q 404 388 538 362" fill="none" stroke="#10B981" stroke-width="20" stroke-linecap="round" opacity="0.28" filter="url(#glow)"/>
+  <path d="M 272 346 Q 404 388 538 362" fill="none" stroke="url(#slingGrad)" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- 3 Upward Lifting Force Arrows -->
+  <g stroke="#10B981" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M 350 434 L 350 392 M 340 404 L 350 392 L 360 404"/>
+    <path d="M 405 442 L 405 396 M 395 408 L 405 396 L 415 408"/>
+    <path d="M 460 434 L 460 392 M 450 404 L 460 392 L 470 404"/>
+  </g>
+
+  <!-- Clean Chinese Anatomical Labels & Leader Lines -->
+  <g font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="600">
+    <!-- 膀胱 -->
+    <line x1="330" y1="196" x2="180" y2="165" stroke="#38BDF8" stroke-width="1.5"/>
+    <circle cx="330" cy="196" r="4" fill="#38BDF8"/>
+    <text x="168" y="170" fill="#E2E8F0" text-anchor="end">膀胱</text>
+
+    <!-- 前列腺 -->
+    <line x1="358" y1="318" x2="180" y2="255" stroke="#38BDF8" stroke-width="1.5"/>
+    <circle cx="358" cy="318" r="4" fill="#38BDF8"/>
+    <text x="168" y="260" fill="#38BDF8" text-anchor="end">前列腺（随提拉微上抬）</text>
+
+    <!-- 耻骨 -->
+    <line x1="242" y1="325" x2="170" y2="338" stroke="#94A3B8" stroke-width="1.5"/>
+    <circle cx="242" cy="325" r="4" fill="#94A3B8"/>
+    <text x="158" y="343" fill="#CBD5E1" text-anchor="end">耻骨（前锚点）</text>
+
+    <!-- 尾骨 -->
+    <line x1="565" y1="330" x2="645" y2="320" stroke="#94A3B8" stroke-width="1.5"/>
+    <circle cx="565" cy="330" r="4" fill="#94A3B8"/>
+    <text x="655" y="325" fill="#CBD5E1" text-anchor="start">尾骨（后锚点）</text>
+
+    <!-- 肛门/直肠 -->
+    <line x1="510" y1="245" x2="645" y2="225" stroke="#64748B" stroke-width="1.5"/>
+    <circle cx="510" cy="245" r="4" fill="#64748B"/>
+    <text x="655" y="230" fill="#94A3B8" text-anchor="start">直肠</text>
+
+    <!-- PC肌悬吊带 -->
+    <line x1="445" y1="372" x2="625" y2="418" stroke="#10B981" stroke-width="1.8"/>
+    <circle cx="445" cy="372" r="5" fill="#10B981"/>
+    <text x="635" y="420" fill="#34D399" font-weight="700" text-anchor="start">PC 肌悬吊带</text>
+    <text x="635" y="442" fill="#94A3B8" font-size="13" text-anchor="start">向内向上提拉收紧</text>
+  </g>
+
+  <!-- Bottom direction pill -->
+  <rect x="215" y="492" width="370" height="40" rx="20" fill="#10B981"/>
+  <text x="400" y="518" fill="#04140E" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="700" text-anchor="middle">▲ 发力方向：切断尿流感 · 悬吊带向上提拉 ▲</text>
+</svg>
