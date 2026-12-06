@@ -18,7 +18,7 @@ private val Context.securityDataStore: DataStore<Preferences> by preferencesData
 data class PrivacySettings(
     val lockedToolIds: Set<String> = setOf("pc_trainer"),
     val maskNotificationText: Boolean = true,
-    val maskHomeOverview: Boolean = false,
+    val maskHomeOverview: Boolean = true,
 )
 
 @Singleton
@@ -33,7 +33,7 @@ class PrivacyPreferencesRepository @Inject constructor(
         PrivacySettings(
             lockedToolIds = prefs[keyLockedTools] ?: setOf("pc_trainer"),
             maskNotificationText = prefs[keyMaskNotification] ?: true,
-            maskHomeOverview = prefs[keyMaskHomeOverview] ?: false,
+            maskHomeOverview = prefs[keyMaskHomeOverview] ?: true,
         )
     }
 

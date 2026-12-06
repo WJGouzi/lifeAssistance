@@ -11,39 +11,39 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val DarkBackground = Color(0xFF0B0F17)
-private val DarkSurface = Color(0xFF131926)
-private val DarkSurfaceVariant = Color(0xFF1B2335)
-private val DarkOutline = Color(0xFF283248)
+private val DarkBackground = Color(0xFF0D1117)
+private val DarkSurface = Color(0xFF161D26)
+private val DarkSurfaceVariant = Color(0xFF1F2937)
+private val DarkOutline = Color(0xFF2B3544)
 
-private val LightBackground = Color(0xFFF6F8FB)
+private val LightBackground = Color(0xFFF4F6FA)
 private val LightSurface = Color(0xFFFFFFFF)
-private val LightSurfaceVariant = Color(0xFFEEF2F7)
-private val LightOutline = Color(0xFFD6DEE9)
+private val LightSurfaceVariant = Color(0xFFEDF1F7)
+private val LightOutline = Color(0xFFD5DEE9)
 
 private val LifeTypography = Typography(
     headlineMedium = TextStyle(
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
+        fontSize = 23.sp,
+        lineHeight = 30.sp,
         fontWeight = FontWeight.Bold,
     ),
     titleLarge = TextStyle(
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.Bold,
     ),
     titleMedium = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
     ),
     labelMedium = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.Medium,
     ),
 )
@@ -63,14 +63,14 @@ fun LifeAssistanceTheme(
     val colorScheme = if (isDark) {
         darkColorScheme(
             primary = accent.primaryDark,
-            onPrimary = Color(0xFF06130E),
-            primaryContainer = accent.primaryDark.copy(alpha = 0.18f),
+            onPrimary = Color(0xFF051811),
+            primaryContainer = accent.primaryDark.copy(alpha = 0.16f),
             onPrimaryContainer = accent.secondaryDark,
             secondary = accent.secondaryDark,
             background = DarkBackground,
-            onBackground = Color(0xFFF1F5F9),
+            onBackground = Color(0xFFF3F6FA),
             surface = DarkSurface,
-            onSurface = Color(0xFFF1F5F9),
+            onSurface = Color(0xFFF3F6FA),
             surfaceVariant = DarkSurfaceVariant,
             onSurfaceVariant = Color(0xFF94A3B8),
             outline = DarkOutline,
