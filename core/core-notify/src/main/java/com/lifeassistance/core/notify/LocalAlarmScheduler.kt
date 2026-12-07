@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Calendar
 import javax.inject.Inject
@@ -15,16 +16,17 @@ import javax.inject.Singleton
 @Singleton
 class LocalAlarmScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val diagnostics: ReminderDiagnostics,
 ) {
     companion object {
-        const val CHANNEL_REMINDER_ID = "life_assistance_local_reminders"
+        const val CHANNEL_REMINDER_ID = "life_assistance_local_reminders_v2"
         const val CHANNEL_REMINDER_NAME = "本地习惯定时提醒"
         const val ACTION_FIRE_REMINDER = "com.lifeassistance.ACTION_FIRE_REMINDER"
         const val EXTRA_REQUEST_CODE = "extra_request_code"
         const val EXTRA_HOUR = "extra_hour"
         const val EXTRA_MINUTE = "extra_minute"
         const val EXTRA_LABEL = "extra_label"
-        const val EXTRA_IS_TEST = "extra_is_test"
+        const val EXTRA_TRIGGER_AT = "extra_trigger_at"
     }
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -36,8 +38,11 @@ class LocalAlarmScheduler @Inject constructor(
             CHANNEL_REMINDER_NAME,
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "纯本地精准定时提醒通道，支持锁屏脱敏文案"
+            description = "纯本地精准定时提醒通道，支持锁屏隐私提醒"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             enableVibration(true)
+            enableLights(true)
+            setBypassDnd(true)
         }
         manager.createNotificationChannel(channel)
     }
@@ -45,12 +50,18 @@ class LocalAlarmScheduler @Inject constructor(
     /**
      * Schedules a daily exact alarm at [hour]:[minute]. Uses a deterministic [requestCode]
      * so re-scheduling replaces any existing PendingIntent without duplicates.
+     *
+     * When [forceNextDay] is true (used when rescheduling right after an alarm fires),
+     * always schedules for tomorrow to prevent same-day re-firing if Android delivers
+     * the alarm a few milliseconds early.
      */
+    @Synchronized
     fun scheduleDailyReminder(
         requestCode: Int,
         hour: Int,
         minute: Int,
         label: String,
+        forceNextDay: Boolean = false,
     ) {
         ensureNotificationChannel()
         val now = Calendar.getInstance()
@@ -59,41 +70,29 @@ class LocalAlarmScheduler @Inject constructor(
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (!after(now)) {
+            if (forceNextDay || !after(now)) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
-        val intent = buildReceiverIntent(requestCode, hour, minute, label, isTest = false)
-        scheduleExactReminder(requestCode, target.timeInMillis, intent)
+        val triggerAtMillis = target.timeInMillis
+        val intent = buildReceiverIntent(requestCode, hour, minute, label)
+            .putExtra(EXTRA_TRIGGER_AT, triggerAtMillis)
+        val mode = scheduleAlarm(requestCode, triggerAtMillis, intent)
+        diagnostics.registered(requestCode, triggerAtMillis, mode)
     }
 
-    /**
-     * Schedules a one-shot verification push [delaySeconds] seconds from now.
-     */
-    fun scheduleTestReminder(delaySeconds: Int = 5) {
-        ensureNotificationChannel()
-        val triggerAt = System.currentTimeMillis() + delaySeconds * 1000L
-        val requestCode = 9999
-        val intent = buildReceiverIntent(
-            requestCode = requestCode,
-            hour = 0,
-            minute = 0,
-            label = "定时推送链路自检成功",
-            isTest = true,
-        )
-        scheduleExactReminder(requestCode, triggerAt, intent)
-    }
-
+    @Synchronized
     fun cancelDailyReminder(requestCode: Int) {
-        val intent = buildReceiverIntent(requestCode, 0, 0, "", isTest = false)
+        val intent = buildReceiverIntent(requestCode, 0, 0, "")
         cancelReminder(requestCode, intent)
+        diagnostics.cancelled(requestCode)
     }
 
-    fun scheduleExactReminder(
+    private fun scheduleAlarm(
         requestCode: Int,
         triggerAtMillis: Long,
         receiverIntent: Intent,
-    ) {
+    ): ReminderScheduleMode {
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             requestCode,
@@ -102,21 +101,29 @@ class LocalAlarmScheduler @Inject constructor(
         )
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
         if (canExact) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent,
-            )
-        } else {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent,
-            )
+            try {
+                // Use setAlarmClock for highest-priority, Doze-exempt exact delivery on Android / OriginOS
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                val showIntent = launchIntent?.let {
+                    PendingIntent.getActivity(
+                        context,
+                        requestCode,
+                        it,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                }
+                val clockInfo = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
+                alarmManager.setAlarmClock(clockInfo, pendingIntent)
+                return ReminderScheduleMode.EXACT
+            } catch (_: SecurityException) {
+                Log.w(ReminderDiagnostics.LOG_TAG, "exact alarm rejected request=$requestCode")
+            }
         }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        return ReminderScheduleMode.INEXACT
     }
 
-    fun cancelReminder(requestCode: Int, receiverIntent: Intent) {
+    private fun cancelReminder(requestCode: Int, receiverIntent: Intent) {
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             requestCode,
@@ -134,13 +141,11 @@ class LocalAlarmScheduler @Inject constructor(
         hour: Int,
         minute: Int,
         label: String,
-        isTest: Boolean,
     ): Intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
         action = ACTION_FIRE_REMINDER
         putExtra(EXTRA_REQUEST_CODE, requestCode)
         putExtra(EXTRA_HOUR, hour)
         putExtra(EXTRA_MINUTE, minute)
         putExtra(EXTRA_LABEL, label)
-        putExtra(EXTRA_IS_TEST, isTest)
     }
 }

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>防代偿自检 · 盆底肌三维训练</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="vendor.js"></script>
+  <script defer src="technique-data.js"></script>
+  <script defer src="technique.js"></script>
+</head>
+<body>
+  <main class="app-shell lesson" data-scene="compensation">
+    <nav class="site-nav" aria-label="训练导航">
+      <a href="index.html">训练首页</a><a href="pelvic-floor-training.html">提拉</a><a href="compensation.html" aria-current="page">防代偿</a><a href="breathing.html">呼吸</a>
+    </nav>
+    <h1>防代偿自检</h1>
+    <div class="viz-row anatomy-toolbar">
+      <div class="viz-row" role="group" aria-label="骨盆模型">
+        <button class="btn btn-primary" type="button" data-body="male" aria-pressed="true" disabled>男性</button>
+        <button class="btn" type="button" data-body="female" aria-pressed="false" disabled>女性</button>
+      </div>
+      <div class="viz-row anatomy-views" role="group" aria-label="选择对照动作">
+        <button class="btn btn-primary" type="button" data-mode="lift" aria-pressed="true" disabled>正确收提</button>
+        <button class="btn" type="button" data-mode="glute" aria-pressed="false" disabled>夹臀代偿</button>
+        <button class="btn" type="button" data-mode="thigh" aria-pressed="false" disabled>夹腿代偿</button>
+      </div>
+    </div>
+    <section class="lesson-stage" aria-label="防代偿三维视图">
+      <canvas role="img" aria-label="骨盆、盆底肌、臀大肌和大腿内收肌三维模型"></canvas>
+      <p class="lesson-status" role="status">正在加载三维模型…</p>
+      <div class="lesson-phase" hidden><span class="phase-indicator" aria-hidden="true"></span><span data-phase>放松</span></div>
+      <div class="scene-labels" aria-hidden="true"><svg></svg><div></div></div>
+    </section>
+    <p class="lesson-cue" data-cue>坐稳后让双膝自然分开，轻轻收紧盆底并向内、向上提。臀部和大腿保持放松，继续自然呼吸。</p>
+    <details>
+      <summary>训练依据与模型来源</summary>
+      <p>练习时保持呼吸，避免臀腿明显绷紧。下腹可有轻微活动。<a href="https://www.royalfree.nhs.uk/patients-and-visitors/patient-information-leaflets/pelvic-floor-exercises-male-patients" target="_blank" rel="noopener noreferrer">Royal Free London NHS</a> · <a href="https://www.northamptongeneral.nhs.uk/Publications/Leaflets/Gynaecology/What-is-the-Pelvic-Floor.aspx" target="_blank" rel="noopener noreferrer">Northampton General Hospital NHS</a></p>
+      <p>BodyParts3D, © The Database Center for Life Science licensed under <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noopener noreferrer">CC Attribution 4.0 International</a>。截取局部并简化网格，动作幅度为教学示意。</p>
+      <p>女性盆底和盆腔器官来自西波希米亚大学的女性盆底模型。女性臀大肌、长收肌来自 Andreassen 等人的 Visible Human Female 分割网格，骨骼来自 HuBMAP Human Reference Atlas。网格经配准、裁切与简化。<a href="https://zenodo.org/records/17421995" target="_blank" rel="noopener noreferrer">女性盆底模型</a> · <a href="https://digitalcommons.du.edu/visiblehuman/1/" target="_blank" rel="noopener noreferrer">Visible Human Female</a> · <a href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener noreferrer">Human Reference Atlas</a></p>
+    </details>
+  </main>
+</body>
+</html>

@@ -241,7 +241,7 @@ fun HomeDashboardScreen(
                                     .clickable(onClick = viewModel::toggleOverviewMask),
                             ) {
                                 Text(
-                                    text = if (state.privacy.maskHomeOverview) "脱敏：开启" else "脱敏：关闭",
+                                    text = if (state.privacy.maskHomeOverview) "隐私：开启" else "隐私：关闭",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

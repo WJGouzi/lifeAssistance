@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>呼吸配合 · 盆底肌三维训练</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="vendor.js"></script>
+  <script defer src="technique-data.js"></script>
+  <script defer src="technique.js"></script>
+</head>
+<body>
+  <main class="app-shell lesson" data-scene="breathing">
+    <nav class="site-nav" aria-label="训练导航">
+      <a href="index.html">训练首页</a><a href="pelvic-floor-training.html">提拉</a><a href="compensation.html">防代偿</a><a href="breathing.html" aria-current="page">呼吸</a>
+    </nav>
+    <h1>呼吸配合</h1>
+    <div class="viz-row anatomy-toolbar">
+      <div class="viz-row" role="group" aria-label="骨盆模型">
+        <button class="btn btn-primary" type="button" data-body="male" aria-pressed="true" disabled>男性</button>
+        <button class="btn" type="button" data-body="female" aria-pressed="false" disabled>女性</button>
+      </div>
+      <div class="viz-row anatomy-views" role="group" aria-label="选择呼吸示范">
+        <button class="btn btn-primary" type="button" data-mode="natural" aria-pressed="true" disabled>观察自然呼吸</button>
+        <button class="btn" type="button" data-mode="coordinated" aria-pressed="false" disabled>练习呼气轻提</button>
+      </div>
+    </div>
+    <section class="lesson-stage" aria-label="呼吸配合三维视图">
+      <canvas role="img" aria-label="膈肌与盆底肌协同运动的三维模型"></canvas>
+      <p class="lesson-status" role="status">正在加载三维模型…</p>
+      <div class="lesson-phase" hidden><span class="phase-indicator" aria-hidden="true"></span><span data-phase>吸气</span></div>
+      <div class="scene-labels" aria-hidden="true"><svg></svg><div></div></div>
+      <div class="anatomy-axes" aria-hidden="true"><span>前侧</span><span>后侧</span></div>
+    </section>
+    <p class="lesson-cue" data-cue>吸气时下肋自然展开，膈肌下降，盆底轻柔放松。</p>
+    <details>
+      <summary>训练依据与模型来源</summary>
+      <p>可先观察自然呼吸，再练习呼气时轻提、吸气时完全松开。动画采用快速演示，练习时按舒服的速度自然呼吸。<a href="https://www.ruh.nhs.uk/patients/patient_information/PHY043_breath_and_pelvic_floor_strengthening.pdf#page=1" target="_blank" rel="noopener noreferrer">Royal United Hospitals Bath NHS</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/20809211/" target="_blank" rel="noopener noreferrer">动态 MRI 研究</a></p>
+      <p>BodyParts3D, © The Database Center for Life Science licensed under <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noopener noreferrer">CC Attribution 4.0 International</a>。截取局部并简化网格，呼吸位移为教学示意。</p>
+      <p>女性盆底采用西波希米亚大学的女性盆底网格，膈肌按 HuBMAP Human Reference Atlas 女性肺底与肝上缘轮廓重建，肋骨采用 Alavi 与 Asseln 的女性 CT 分割网格。<a href="https://zenodo.org/records/17421995" target="_blank" rel="noopener noreferrer">女性盆底模型</a> · <a href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener noreferrer">Human Reference Atlas</a> · <a href="https://doi.org/10.57967/hf/10464" target="_blank" rel="noopener noreferrer">女性骨骼数据</a></p>
+    </details>
+  </main>
+</body>
+</html>

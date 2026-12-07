@@ -3,9 +3,12 @@ package com.lifeassistance.feature.pctrainer
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import com.lifeassistance.core.notify.ReminderDeliveryGuard
+import com.lifeassistance.core.toolapi.BackupContributor
 import com.lifeassistance.core.toolapi.ToolDailySummary
 import com.lifeassistance.core.toolapi.ToolIconType
 import com.lifeassistance.core.toolapi.ToolPlugin
+import com.lifeassistance.feature.pctrainer.data.PcTrainerReminderCoordinator
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.ui.PcForceTutorialScreen
 import com.lifeassistance.feature.pctrainer.ui.PcPlansScreen
@@ -107,4 +110,12 @@ abstract class PcTrainerPluginModule {
     @Binds
     @IntoSet
     abstract fun bindPcTrainerPlugin(impl: PcTrainerToolPlugin): ToolPlugin
+
+    @Binds
+    @IntoSet
+    abstract fun bindPcTrainerBackup(impl: PcTrainerRepository): BackupContributor
+
+    @Binds
+    @Singleton
+    abstract fun bindReminderDeliveryGuard(impl: PcTrainerReminderCoordinator): ReminderDeliveryGuard
 }

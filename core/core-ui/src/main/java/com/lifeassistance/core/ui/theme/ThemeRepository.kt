@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -20,13 +23,19 @@ class ThemeRepository @Inject constructor(
 ) {
     private val keyMode = stringPreferencesKey("theme_mode")
     private val keyAccent = stringPreferencesKey("accent_palette")
+    private val keyCustomAccent = intPreferencesKey("custom_accent_argb")
 
     val themeConfig: Flow<ThemeConfig> = context.themeDataStore.data.map { prefs ->
         val mode = prefs[keyMode]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.DARK
         val accent = prefs[keyAccent]?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
             ?: AccentPalette.EMERALD
-        ThemeConfig(mode = mode, accent = accent)
+        val customAccent = prefs[keyCustomAccent]?.let { Color(it) }
+        ThemeConfig(
+            mode = mode,
+            accent = if (accent == AccentPalette.CUSTOM && customAccent == null) AccentPalette.EMERALD else accent,
+            customAccent = customAccent,
+        )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -35,5 +44,12 @@ class ThemeRepository @Inject constructor(
 
     suspend fun setAccentPalette(accent: AccentPalette) {
         context.themeDataStore.edit { it[keyAccent] = accent.name }
+    }
+
+    suspend fun setCustomAccent(color: Color) {
+        context.themeDataStore.edit {
+            it[keyCustomAccent] = color.copy(alpha = 1f).toArgb()
+            it[keyAccent] = AccentPalette.CUSTOM.name
+        }
     }
 }

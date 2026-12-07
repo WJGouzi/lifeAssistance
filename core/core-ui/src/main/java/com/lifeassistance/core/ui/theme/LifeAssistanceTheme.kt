@@ -7,6 +7,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -60,13 +62,14 @@ fun LifeAssistanceTheme(
     }
 
     val accent = themeConfig.accent
+    val preset = if (accent == AccentPalette.CUSTOM) AccentPalette.EMERALD else accent
     val colorScheme = if (isDark) {
         darkColorScheme(
-            primary = accent.primaryDark,
+            primary = preset.primaryDark,
             onPrimary = Color(0xFF051811),
-            primaryContainer = accent.primaryDark.copy(alpha = 0.16f),
-            onPrimaryContainer = accent.secondaryDark,
-            secondary = accent.secondaryDark,
+            primaryContainer = preset.primaryDark.copy(alpha = 0.16f),
+            onPrimaryContainer = preset.secondaryDark,
+            secondary = preset.secondaryDark,
             background = DarkBackground,
             onBackground = Color(0xFFF3F6FA),
             surface = DarkSurface,
@@ -78,11 +81,11 @@ fun LifeAssistanceTheme(
         )
     } else {
         lightColorScheme(
-            primary = accent.primaryLight,
+            primary = preset.primaryLight,
             onPrimary = Color.White,
-            primaryContainer = accent.primaryLight.copy(alpha = 0.14f),
-            onPrimaryContainer = accent.primaryLight,
-            secondary = accent.secondaryLight,
+            primaryContainer = preset.primaryLight.copy(alpha = 0.14f),
+            onPrimaryContainer = preset.primaryLight,
+            secondary = preset.secondaryLight,
             background = LightBackground,
             onBackground = Color(0xFF0F172A),
             surface = LightSurface,
@@ -94,9 +97,49 @@ fun LifeAssistanceTheme(
         )
     }
 
+    val customColor = themeConfig.customAccent.takeIf { accent == AccentPalette.CUSTOM }
+    val appliedColorScheme = if (customColor != null) {
+        val contrastColor = if (isDark) Color.White else Color.Black
+        val primary = readableAccent(customColor, colorScheme.surfaceVariant, contrastColor)
+        val secondary = lerp(primary, contrastColor, 0.12f)
+        colorScheme.copy(
+            primary = primary,
+            onPrimary = if (primary.luminance() > 0.179f) Color.Black else Color.White,
+            primaryContainer = primary.copy(alpha = if (isDark) 0.16f else 0.14f),
+            onPrimaryContainer = secondary,
+            secondary = secondary,
+            onSecondary = if (secondary.luminance() > 0.179f) Color.Black else Color.White,
+        )
+    } else {
+        colorScheme
+    }
+
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = appliedColorScheme,
         typography = LifeTypography,
         content = content,
     )
+}
+
+private fun readableAccent(color: Color, background: Color, contrastColor: Color): Color {
+    val backgroundLuminance = background.luminance() + 0.05f
+    fun hasContrast(candidate: Color): Boolean {
+        val luminance = candidate.luminance() + 0.05f
+        return maxOf(luminance, backgroundLuminance) / minOf(luminance, backgroundLuminance) >= 4.5f
+    }
+
+    if (hasContrast(color)) return color
+
+    // Find the smallest tone adjustment that keeps accent text readable on the theme surface.
+    var lower = 0f
+    var upper = 1f
+    repeat(8) {
+        val fraction = (lower + upper) / 2f
+        if (hasContrast(lerp(color, contrastColor, fraction))) {
+            upper = fraction
+        } else {
+            lower = fraction
+        }
+    }
+    return lerp(color, contrastColor, upper)
 }

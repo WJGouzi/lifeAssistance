@@ -18,9 +18,16 @@ data class KeepAliveStatus(
     val notificationGranted: Boolean,
     val exactAlarmGranted: Boolean,
     val ignoringBatteryOptimizations: Boolean,
+    val originOsAutostartConfirmed: Boolean? = null,
+    val originOsBackgroundPowerConfirmed: Boolean? = null,
 ) {
     val allReady: Boolean
         get() = notificationGranted && exactAlarmGranted && ignoringBatteryOptimizations
+}
+
+enum class OriginOsBackgroundOption(val label: String, val settingsPath: String) {
+    AUTOSTART("自启动", "设置 → 应用与权限 → 权限管理 → 自启动"),
+    BACKGROUND_POWER("允许后台耗电", "设置 → 电池 → 后台耗电管理"),
 }
 
 /**
@@ -31,6 +38,20 @@ data class KeepAliveStatus(
 class OriginOsKeepAliveChecker @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+    private val confirmations = context.getSharedPreferences("origin_os_confirmations", Context.MODE_PRIVATE)
+
+    val isOriginOsDevice: Boolean
+        get() = listOf(Build.MANUFACTURER, Build.BRAND).any {
+            it.equals("vivo", ignoreCase = true) || it.equals("iqoo", ignoreCase = true)
+        }
+
+    private fun confirmed(option: OriginOsBackgroundOption): Boolean? =
+        if (confirmations.contains(option.name)) confirmations.getBoolean(option.name, false) else null
+
+    fun confirmOriginOsOption(option: OriginOsBackgroundOption, enabled: Boolean) {
+        confirmations.edit().putBoolean(option.name, enabled).apply()
+    }
+
     fun checkStatus(): KeepAliveStatus {
         val notificationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -55,6 +76,8 @@ class OriginOsKeepAliveChecker @Inject constructor(
             notificationGranted = notificationGranted,
             exactAlarmGranted = exactAlarmGranted,
             ignoringBatteryOptimizations = ignoringBattery,
+            originOsAutostartConfirmed = confirmed(OriginOsBackgroundOption.AUTOSTART),
+            originOsBackgroundPowerConfirmed = confirmed(OriginOsBackgroundOption.BACKGROUND_POWER),
         )
     }
 
@@ -78,4 +101,20 @@ class OriginOsKeepAliveChecker @Inject constructor(
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+
+    fun originOsSettingsIntents(option: OriginOsBackgroundOption): List<Intent> {
+        val candidates = when (option) {
+            OriginOsBackgroundOption.AUTOSTART -> listOf(
+                Intent().setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+                Intent().setClassName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+            )
+            OriginOsBackgroundOption.BACKGROUND_POWER -> listOf(
+                Intent().setClassName("com.iqoo.powersaving", "com.iqoo.powersaving.PowerSavingManagerActivity"),
+                Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS),
+            )
+        }
+        return (candidates + Intent(Settings.ACTION_SETTINGS)).map {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
 }

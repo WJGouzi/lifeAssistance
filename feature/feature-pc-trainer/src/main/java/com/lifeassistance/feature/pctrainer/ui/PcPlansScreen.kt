@@ -3,6 +3,7 @@ package com.lifeassistance.feature.pctrainer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,16 +21,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -50,9 +59,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.lifeassistance.core.ui.BackNavigationHeader
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.data.PcTrainerState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -74,6 +85,10 @@ class PcPlansViewModel @Inject constructor(
         }
         repository.selectPlan(planId)
     }
+
+    suspend fun resetActivePlanProgress() {
+        repository.resetActivePlanProgress()
+    }
 }
 
 @Composable
@@ -83,6 +98,8 @@ fun PcPlansScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
 
     var selectedTabId by remember(state.activePlanId) {
         mutableStateOf(state.activePlanId ?: viewModel.repository.allPlans.first().id)
@@ -122,6 +139,7 @@ fun PcPlansScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Column(
@@ -131,43 +149,16 @@ fun PcPlansScreen(
                 .navigationBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            BackNavigationHeader("训练计划与完整课表", onBack)
+
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Top bar
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onBack),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回",
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = "训练计划与完整课表",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
                 // 5-dimension horizontal pill tabs
                 Row(
                     modifier = Modifier
@@ -285,12 +276,24 @@ fun PcPlansScreen(
                             )
                         }
 
+                        if (isCurrentActivePlan) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                LongPressResetProgressPill(
+                                    onLongPressComplete = { showResetConfirmDialog = true },
+                                )
+                            }
+                        }
+
                         if (selectedTabId == "custom") {
                             Spacer(Modifier.height(4.dp))
                             CustomStepperRow("收缩保持时长", "${customContract} 秒", { if (customContract > 2) customContract-- }, { if (customContract < 30) customContract++ })
-                            CustomStepperRow("彻底放松时长", "${customRelax} 秒", { if (customRelax > 2) customRelax-- }, { if (customRelax < 35) customRelax++ })
-                            CustomStepperRow("每组动作次数", "${customReps} 次", { if (customReps > 1) customReps-- }, { if (customReps < 15) customReps++ })
-                            CustomStepperRow("每日训练组数", "${customSets} 组", { if (customSets > 1) customSets-- }, { if (customSets < 6) customSets++ })
+                            CustomStepperRow("彻底放松时长", "${customRelax} 秒", { if (customRelax > 2) customRelax-- }, { if (customRelax < 40) customRelax++ })
+                            CustomStepperRow("每组动作次数", "${customReps} 次", { if (customReps > 1) customReps-- }, { if (customReps < 20) customReps++ })
+                            CustomStepperRow("每日训练组数", "${customSets} 组", { if (customSets > 1) customSets-- }, { if (customSets < 8) customSets++ })
                             if (customContract >= 15) {
                                 Text(
                                     text = "⚠️ 15~30s 长耐力请保持 5 成亚极量发力、全程匀速呼吸切勿屏气，且放松时长建议 ≥ 收缩时长。",
@@ -483,6 +486,142 @@ fun PcPlansScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
+            }
+        }
+    }
+
+    if (showResetConfirmDialog && isCurrentActivePlan) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            title = { Text("确认重置训练进度？") },
+            text = {
+                Text(
+                    "将清空当前计划「${previewPlan.name}」已累计的 $trainedDays/${previewPlan.totalDays} 天进度、" +
+                        "本周期打卡记录及 RPE 自适应调整，并从第 1 天重新开始。此操作不可撤销。"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirmDialog = false
+                        scope.launch {
+                            viewModel.resetActivePlanProgress()
+                            snackbarHostState.showSnackbar("已重置「${previewPlan.name}」的训练进度")
+                        }
+                    },
+                ) {
+                    Text(
+                        text = "确认重置",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun LongPressResetProgressPill(
+    onLongPressComplete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    var triggeredByHold by remember { mutableStateOf(false) }
+    var showTapHint by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showTapHint) {
+        if (showTapHint) {
+            delay(1800L)
+            showTapHint = false
+        }
+    }
+
+    val errorColor = MaterialTheme.colorScheme.error
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showTapHint) {
+            Text(
+                text = "请长按蓄力",
+                style = MaterialTheme.typography.labelSmall,
+                color = errorColor.copy(alpha = 0.85f),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = errorColor.copy(alpha = 0.08f),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (holdProgress > 0f) errorColor else errorColor.copy(alpha = 0.35f),
+            ),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = {
+                            if (triggeredByHold) {
+                                triggeredByHold = false
+                            } else {
+                                showTapHint = true
+                            }
+                        },
+                        onPress = {
+                            triggeredByHold = false
+                            val job = scope.launch {
+                                val steps = 16 // 16 * 50ms = 800ms
+                                for (s in 1..steps) {
+                                    delay(50L)
+                                    holdProgress = s / steps.toFloat()
+                                }
+                                triggeredByHold = true
+                                holdProgress = 0f
+                                onLongPressComplete()
+                            }
+                            tryAwaitRelease()
+                            job.cancel()
+                            holdProgress = 0f
+                        },
+                    )
+                },
+        ) {
+            Box(
+                modifier = Modifier.drawBehind {
+                    if (holdProgress > 0f) {
+                        drawRect(
+                            color = errorColor.copy(alpha = 0.22f),
+                            size = size.copy(width = size.width * holdProgress),
+                        )
+                    }
+                },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        tint = errorColor,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "重置进度",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = errorColor,
+                    )
+                }
             }
         }
     }

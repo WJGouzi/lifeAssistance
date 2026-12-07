@@ -1,0 +1,233 @@
+:root {
+  color-scheme: dark;
+  font: 15px/1.56 system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-size-base: 15px;
+  --background: #101525;
+  --foreground: #e9effc;
+  --muted: #222d45;
+  --muted-foreground: #aebdd7;
+  --accent: #16394a;
+  --primary: #74f1d6;
+  --primary-foreground: #06231f;
+  --border: #2a3d5a;
+  --green: #6debc9;
+  --red: #fa99c7;
+  --blue: #9fc6fa;
+  --warning: #ffd099;
+  background: #101525;
+  color: var(--foreground);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 20% 0%, #203150, transparent 45%), #101525;
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.2; font-weight: 660; letter-spacing: .012em; }
+h1 { font-size: clamp(26px, 5vw, 39px); }
+h2 { font-size: clamp(22px, 4vw, 29px); }
+h3 { font-size: 18px; }
+a { color: #a1d6ff; text-underline-offset: .18em; }
+button { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+.app-shell { width: min(100%, 940px); margin-inline: auto; }
+.site-nav { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.05rem; margin-bottom: 17px; }
+.site-nav a { text-decoration: none; font-size: .9rem; color: var(--muted-foreground); }
+.site-nav a:hover { color: var(--foreground); text-decoration: underline; }
+.site-nav a[aria-current="page"] { color: var(--green); }
+.home-header { padding: clamp(20px, 6vw, 56px) 0 clamp(16px, 4vw, 32px); }
+.home-header p { color: var(--muted-foreground); margin-top: .7rem; }
+.module-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.module-card {
+  min-height: 142px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: .7rem;
+  padding: clamp(14px, 2.4vw, 23px);
+  color: var(--foreground);
+  text-decoration: none;
+  border: 1px solid #36516f;
+  border-radius: 15px;
+  background: linear-gradient(140deg, #1d2c4a, #151c32 80%);
+}
+.module-card:hover { border-color: #69cfc4; background: linear-gradient(140deg, #24445a, #151c32 85%); }
+.module-card p { color: var(--muted-foreground); }
+.module-arrow { align-self: end; color: var(--green); line-height: 1; }
+.archive-link { margin-top: 16px; }
+
+.viz-row { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.btn {
+  color: var(--foreground);
+  background: #1c2840;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  min-height: 37px;
+  padding: .38em .85em;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: #637e9d; }
+.btn { cursor: pointer; }
+.btn-primary { color: var(--primary-foreground); background: var(--primary); border-color: transparent; font-weight: 650; }
+.btn:disabled { opacity: .55; cursor: default; }
+.form-label { color: var(--muted-foreground); }
+.text-small { font-size: .85rem; }
+.text-muted { color: var(--muted-foreground); }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border: 0;
+}
+details { margin-top: .75rem; color: var(--muted-foreground); font-size: .88rem; }
+details summary { cursor: pointer; }
+details p { margin-block-start: .55rem; }
+
+.anatomy-toolbar { justify-content: space-between; margin-block: .7rem .65rem; }
+.anatomy-toolbar > .viz-row { flex-wrap: nowrap; }
+.anatomy-views { justify-content: flex-end; }
+.lesson { container-type: inline-size; }
+.lesson-stage {
+  position: relative;
+  isolation: isolate;
+  block-size: clamp(340px, 65cqw, 540px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 48% 57%, #153749, transparent 66%), radial-gradient(ellipse at 82% 18%, #2c1b52, transparent 62%), #090e1e;
+  border: 1px solid #263650;
+  border-radius: 13px;
+}
+.lesson-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.lesson-stage canvas:active { cursor: grabbing; }
+.lesson-status { position: absolute; inset: 46% 1rem auto; text-align: center; color: var(--muted-foreground); pointer-events: none; }
+.lesson-phase {
+  position: absolute; inset: .7rem auto auto .75rem; display: flex; align-items: center; gap: .45rem;
+  pointer-events: none; color: var(--muted-foreground); font-size: .87rem;
+  background: #0c1325; border-radius: 999px; padding: .24rem .65rem;
+}
+.phase-indicator { width: .42rem; height: .42rem; border-radius: 50%; background: #929fba; }
+.lesson-stage[data-tone="focus"] .phase-indicator { background: var(--green); box-shadow: 0 0 10px #45d4bc88; }
+.lesson-stage[data-tone="warning"] .phase-indicator { background: var(--warning); box-shadow: 0 0 10px #f2975b99; }
+.scene-labels { position: absolute; inset: 0; pointer-events: none; }
+.scene-labels svg { position: absolute; width: 100%; height: 100%; overflow: hidden; }
+.scene-labels polyline { fill: none; stroke: var(--label-color, #a9bce2); opacity: .79; stroke-width: 1; }
+.scene-labels polyline[data-context] { opacity: .52; }
+.scene-labels circle { fill: var(--label-color, #a9bce2); }
+.scene-labels span {
+  position: absolute; padding: 0 .24rem; translate: 0 -50%; white-space: nowrap;
+  color: var(--label-color, #d8e4f9); background: #0c1325e8; border-radius: 3px;
+  font-size: clamp(12px, 3.25vw, 15px); font-weight: 620;
+}
+.scene-labels span[data-context] { font-weight: 500; }
+.scene-labels span[data-direction]::after { content: " " attr(data-direction); }
+.lesson-cue { margin-block-start: .72rem; min-block-size: 4.2em; }
+.anatomy-axes { position: absolute; pointer-events: none; bottom: .6rem; left: .75rem; right: .75rem; display: flex; justify-content: space-between; color: #b4c4e0; font-size: .8rem; }
+.anatomy-axes span { background: #0c1325e8; padding-inline: .23rem; border-radius: 3px; }
+
+@media (max-width: 620px) {
+  .module-grid { grid-template-columns: 1fr; }
+  .module-card { min-height: 103px; }
+}
+@media (max-width: 430px) {
+  .anatomy-toolbar, .anatomy-toolbar > .viz-row { gap: .28rem; }
+  .anatomy-toolbar .btn { padding-inline: .45em; min-inline-size: 44px; font-size: .8rem; }
+}
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+}
+
+/* Embedded Android App mode (?embed=1) */
+html.app-embed,
+html.app-embed body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  background: #090e1e;
+}
+html.app-embed .app-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 6px;
+}
+html.app-embed #pelvic-floor-training {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+html.app-embed .site-nav,
+html.app-embed h1,
+html.app-embed h2,
+html.app-embed .training-sources,
+html.app-embed details,
+html.app-embed #pelvic-floor-training > p,
+html.app-embed .anatomy-toolbar > [aria-label="骨盆模型"] {
+  display: none !important;
+}
+html.app-embed .anatomy-toolbar {
+  margin: 0 0 8px 0;
+  justify-content: center;
+  flex-shrink: 0;
+}
+html.app-embed .anatomy-views {
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+html.app-embed .anatomy-toolbar .btn {
+  min-height: 32px;
+  min-inline-size: 0;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+html.app-embed #pelvic-floor-training .anatomy-stage,
+html.app-embed .lesson-stage {
+  flex: 1 1 auto;
+  block-size: auto;
+  min-block-size: 0;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid #1e2d47;
+}
+html.app-embed canvas {
+  touch-action: none !important;
+}
+html.app-embed .lesson-cue {
+  margin: 7px 2px 2px;
+  min-block-size: 2.8em;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #b8c8e2;
+  flex-shrink: 0;
+}
+
+/* Pure 3D motion mini floating window mode (?embed=1&mini=1) */
+html.app-mini .app-shell {
+  padding: 0;
+}
+html.app-mini .anatomy-toolbar,
+html.app-mini .anatomy-leaders,
+html.app-mini .anatomy-labels,
+html.app-mini .anatomy-status,
+html.app-mini [data-activity],
+html.app-mini .lesson-cue {
+  display: none !important;
+}
+html.app-mini #pelvic-floor-training .anatomy-stage,
+html.app-mini .lesson-stage {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+}

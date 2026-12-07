@@ -23,6 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.HeadsetOff
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,7 +57,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -92,7 +98,7 @@ data class PcHomeUiState(
 class PcTrainerHomeViewModel @Inject constructor(
     headsetMonitor: HeadsetMonitor,
     private val voicePackRepository: VoicePackRepository,
-    pcTrainerRepository: PcTrainerRepository,
+    private val pcTrainerRepository: PcTrainerRepository,
 ) : ViewModel() {
     val uiState = combine(
         headsetMonitor.state,
@@ -127,6 +133,10 @@ class PcTrainerHomeViewModel @Inject constructor(
         }
         return res
     }
+
+    suspend fun resetActivePlanProgress() {
+        pcTrainerRepository.resetActivePlanProgress()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,6 +157,7 @@ fun PcTrainerHomeScreen(
     var showHeadsetGateDialog by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showCalendarSheet by remember { mutableStateOf(false) }
+    var showResetProgressConfirmDialog by remember { mutableStateOf(false) }
     var startHoldProgress by remember { mutableFloatStateOf(0f) }
 
     // Auto-unlock and start training the moment a headset connects while the gate dialog is open
@@ -183,6 +194,7 @@ fun PcTrainerHomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -207,6 +219,8 @@ fun PcTrainerHomeScreen(
                         text = "PC 肌训练",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -236,7 +250,8 @@ fun PcTrainerHomeScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenReminders),
+                            .clickable(onClick = onOpenReminders)
+                            .semantics { contentDescription = "时间设置" },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text("⏰", fontSize = 16.sp)
@@ -424,65 +439,77 @@ fun PcTrainerHomeScreen(
                             }
                         }
 
-                        // Bottom section: headset status pill + tutorial entry pill
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        // Redesigned minimalist bottom bar: subtle headset indicator (left) + compact "零基础教学指南" pill (bottom-right)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (connected != null) {
-                                    primary.copy(alpha = 0.12f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (connected != null) primary else MaterialTheme.colorScheme.outline,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (connected != null) primary else Color(0xFFF59E0B)),
-                                    )
-                                    Spacer(Modifier.size(8.dp))
-                                    Text(
-                                        text = if (connected != null) {
-                                            "已连接${connected.type.label} · ${connected.deviceName}"
-                                        } else {
-                                            "未检测到耳机 · 请先佩戴蓝牙或有线耳机"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (connected != null) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(onClick = onOpenTutorial),
+                            // Low-profile headset connection status indicator
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(start = 2.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(vertical = 13.dp),
-                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (connected != null) {
+                                                primary.copy(alpha = 0.9f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                            }
+                                        ),
+                                )
+                                Icon(
+                                    imageVector = if (connected != null) Icons.Rounded.Headset else Icons.Rounded.HeadsetOff,
+                                    contentDescription = null,
+                                    tint = if (connected != null) {
+                                        primary.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    },
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = if (connected != null) "耳机已连接" else "未连耳机",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (connected != null) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+                                    },
+                                    maxLines = 1,
+                                )
+                            }
+
+                            // Compact bottom-right entry pill: 零基础教学指南
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(onClick = onOpenTutorial),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MenuBook,
+                                        contentDescription = null,
+                                        tint = primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
                                     Text(
-                                        text = "📖 零基础发力教学 & 解剖动画指南",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        text = "零基础教学指南",
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -504,6 +531,14 @@ fun PcTrainerHomeScreen(
             onJumpToPlans = {
                 showCalendarSheet = false
                 onOpenPlans()
+            },
+            onRequestResetProgress = if (plan != null) {
+                {
+                    showCalendarSheet = false
+                    showResetProgressConfirmDialog = true
+                }
+            } else {
+                null
             },
         )
     }
@@ -657,6 +692,42 @@ fun PcTrainerHomeScreen(
             },
         )
     }
+
+    // Secondary confirmation dialog for resetting active training plan progress
+    if (showResetProgressConfirmDialog && plan != null) {
+        AlertDialog(
+            onDismissRequest = { showResetProgressConfirmDialog = false },
+            title = { Text("确认重置训练进度？") },
+            text = {
+                Text(
+                    "将清空当前计划「${plan.name}」已累计的 $trainedDays/${plan.totalDays} 天进度、" +
+                        "本周期打卡记录及 RPE 自适应调整，并从第 1 天重新开始。此操作不可撤销。"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetProgressConfirmDialog = false
+                        scope.launch {
+                            viewModel.resetActivePlanProgress()
+                            snackbarHostState.showSnackbar("已重置「${plan.name}」的训练进度")
+                        }
+                    },
+                ) {
+                    Text(
+                        text = "确认重置",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetProgressConfirmDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -666,6 +737,7 @@ private fun TrainingCalendarSheet(
     plan: TrainingPlan?,
     onDismiss: () -> Unit,
     onJumpToPlans: () -> Unit,
+    onRequestResetProgress: (() -> Unit)? = null,
 ) {
     val today = remember { LocalDate.now() }
     val planStartDate = remember(pcState.planStartDateIso) {
@@ -841,6 +913,18 @@ private fun TrainingCalendarSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = primary,
                 )
+            }
+
+            if (plan != null && onRequestResetProgress != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LongPressResetProgressPill(
+                        onLongPressComplete = onRequestResetProgress,
+                    )
+                }
             }
         }
     }

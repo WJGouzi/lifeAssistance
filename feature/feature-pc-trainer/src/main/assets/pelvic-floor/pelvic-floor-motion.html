@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>早期盆底剖面演示</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="vendor.js"></script>
+  <script defer src="motion.js"></script>
+</head>
+<body>
+  <main class="app-shell">
+    <nav class="site-nav" aria-label="训练导航">
+      <a href="index.html">训练首页</a>
+      <a href="pelvic-floor-training.html">提拉</a>
+      <a href="compensation.html">防代偿</a>
+      <a href="breathing.html">呼吸</a>
+    </nav>
+    <section id="pelvic-floor-motion" aria-labelledby="pelvic-heading">
+  <h2 id="pelvic-heading">盆底肌提拉</h2>
+  <div class="viz-row anatomy-toolbar pelvic-toolbar">
+    <div class="viz-row" role="group" aria-label="选择骨盆剖面">
+      <button type="button" class="btn btn-primary" data-model="male" aria-pressed="true">男性剖面</button>
+      <button type="button" class="btn" data-model="female" aria-pressed="false">女性剖面</button>
+    </div>
+    <label class="form-label pelvic-angle">剖面视角
+      <input class="form-range" type="range" min="-44" max="44" value="18" aria-label="剖面旋转角度" disabled>
+    </label>
+  </div>
+  <div class="pelvic-stage">
+    <canvas role="img" aria-label="男性骨盆立体剖面，突出显示提拉和放松中的盆底肌"></canvas>
+    <svg class="pelvic-leaders" aria-hidden="true"></svg>
+    <div class="pelvic-labels" aria-hidden="true"></div>
+    <div class="pelvic-phase text-small" aria-hidden="true"><span></span><b>放松</b></div>
+    <div class="pelvic-orientation text-small text-muted" aria-hidden="true"><span>腹侧</span><span>背侧</span></div>
+    <p class="pelvic-message text-small" role="status">正在载入立体剖面…</p>
+  </div>
+</section>
+<style>
+  #pelvic-floor-motion { container-type: inline-size; }
+  #pelvic-floor-motion .pelvic-toolbar { justify-content: space-between; margin-block-start: calc(var(--font-size-base) * .65); }
+  #pelvic-floor-motion .pelvic-stage {
+    position: relative;
+    isolation: isolate;
+    block-size: clamp(307px, 63cqw, 462px);
+    background: radial-gradient(ellipse at 49% 52%, color-mix(in srgb, var(--muted) 68%, transparent), transparent 70%);
+  }
+  #pelvic-floor-motion .pelvic-stage canvas,
+  #pelvic-floor-motion .pelvic-leaders,
+  #pelvic-floor-motion .pelvic-labels { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+  #pelvic-floor-motion canvas { cursor: grab; touch-action: pan-y; }
+  #pelvic-floor-motion canvas[data-dragging] { cursor: grabbing; }
+  #pelvic-floor-motion .pelvic-leaders,
+  #pelvic-floor-motion .pelvic-labels,
+  #pelvic-floor-motion .pelvic-phase,
+  #pelvic-floor-motion .pelvic-orientation { pointer-events: none; }
+  #pelvic-floor-motion .pelvic-leaders polyline { fill: none; stroke: var(--muted-foreground); stroke-width: 1; opacity: .62; }
+  #pelvic-floor-motion .pelvic-leaders circle { fill: var(--foreground); }
+  #pelvic-floor-motion .pelvic-leaders [data-floor] { stroke: var(--green, var(--viz-series-1)); }
+  #pelvic-floor-motion .pelvic-leaders circle[data-floor] { fill: var(--green, var(--viz-series-1)); }
+  #pelvic-floor-motion .pelvic-labels > span {
+    position: absolute;
+    translate: 0 -50%;
+    white-space: nowrap;
+    padding: 0 .32em;
+    border-radius: .28em;
+    background: color-mix(in srgb, var(--background) 94%, transparent);
+  }
+  #pelvic-floor-motion .pelvic-labels > [data-floor] { font-weight: 500; }
+  #pelvic-floor-motion .pelvic-phase {
+    position: absolute;
+    inset-block-start: 4%;
+    inset-inline-end: 1%;
+    display: none;
+    align-items: center;
+    gap: .44em;
+    color: var(--foreground);
+  }
+  #pelvic-floor-motion .pelvic-phase span { inline-size: .55em; block-size: .55em; border-radius: 50%; background: var(--green, var(--viz-series-1)); opacity: .48; }
+  #pelvic-floor-motion .pelvic-phase[data-active] span { opacity: 1; }
+  #pelvic-floor-motion .pelvic-phase b { font-weight: 500; }
+  #pelvic-floor-motion .pelvic-orientation { display: none; position: absolute; inset: auto 1% 3%; justify-content: space-between; }
+  #pelvic-floor-motion .pelvic-message { position: absolute; inset: 43% 0 auto; text-align: center; }
+  #pelvic-floor-motion[data-ready] .pelvic-message { display: none; }
+  #pelvic-floor-motion[data-ready] :is(.pelvic-phase, .pelvic-orientation) { display: flex; }
+  #pelvic-floor-motion .pelvic-angle { display: flex; align-items: center; gap: .65em; margin: 0; white-space: nowrap; }
+  #pelvic-floor-motion .pelvic-angle input { inline-size: clamp(76px, 20cqw, 138px); margin: 0; }
+</style>
+  </main>
+</body>
+</html>

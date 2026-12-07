@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+<title>生活助手 · 交互原型</title>
+<link rel="icon" href="../../../app/src/main/res/mipmap-mdpi/ic_launcher.png">
+<style>
+  :root {
+    --bg: #070a0e;
+    --panel: #111720;
+    --phone-bg: #0f1419;
+    --card: #1a222d;
+    --card-2: #222c3a;
+    --border: rgba(255,255,255,0.08);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #10b981;
+    --accent-dark: #059669;
+    --accent-glow: rgba(16,185,129,0.28);
+    --accent-soft: rgba(16,185,129,0.14);
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+  }
+  body.theme-light {
+    --phone-bg: #f8fafc;
+    --card: #ffffff;
+    --card-2: #f1f5f9;
+    --border: rgba(15,23,42,0.1);
+    --text: #0f172a;
+    --muted: #64748b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+    background: radial-gradient(circle at 20% 10%, #132231 0%, var(--bg) 55%);
+    color: #f1f5f9;
+    min-height: 100vh;
+    padding: 24px 20px 48px;
+  }
+  .layout {
+    max-width: 1280px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; justify-items: center; } }
+
+  /* vivo X200 Pro mini 6.31" 9:19.5 */
+  .phone-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone {
+    width: 344px;
+    height: 724px;
+    background: var(--phone-bg);
+    color: var(--text);
+    border-radius: 42px;
+    border: 3px solid #2b3441;
+    box-shadow: 0 28px 70px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(255,255,255,0.06);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: background 0.25s, color 0.25s;
+  }
+  .status-bar {
+    height: 32px;
+    padding: 8px 22px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    flex-shrink: 0;
+    z-index: 5;
+  }
+  .punch-hole { width: 10px; height: 10px; border-radius: 50%; background: #050709; border: 1px solid #1e293b; }
+  .screen-container { flex: 1; position: relative; overflow: clip; }
+  .page {
+    position: absolute;
+    inset: 0;
+    padding: 10px 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    overflow: hidden auto;
+    background: var(--phone-bg);
+    color: var(--text);
+    opacity: 0;
+    transform: translateX(28px);
+    pointer-events: none;
+    transition: opacity 0.24s cubic-bezier(0.4,0,0.2,1), transform 0.24s cubic-bezier(0.4,0,0.2,1), background 0.25s;
+  }
+  .page::-webkit-scrollbar { display: none; }
+  .page.active { opacity: 1; transform: translateX(0); pointer-events: auto; z-index: 2; }
+  .page.blurred { filter: blur(10px); }
+
+  .top-bar { display: flex; align-items: center; justify-content: space-between; min-height: 36px; flex-shrink: 0; }
+  .top-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; color: var(--text); cursor: pointer;
+    transition: transform 0.14s cubic-bezier(.34,1.56,.64,1);
+  }
+  .icon-btn:active { transform: scale(0.9); }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 13px 14px; }
+  .card-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+  .dot {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s infinite;
+  }
+  .dot.red { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tool-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 14px 13px;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.16s cubic-bezier(.34,1.56,.64,1), border-color 0.2s;
+    user-select: none;
+  }
+  .tool-card:hover { border-color: var(--accent); }
+  .tool-card:active { transform: scale(0.95); }
+  .tool-card.dashed {
+    background: transparent; border: 1.5px dashed rgba(148,163,184,0.32);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; min-height: 118px;
+  }
+  .lock-badge {
+    position: absolute; top: 10px; right: 10px;
+    font-size: 11px; background: var(--card-2);
+    padding: 2px 6px; border-radius: 8px; border: 1px solid var(--border);
+  }
+
+  .thumb-zone { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+  .cta-btn {
+    width: 100%; padding: 13px 16px; border-radius: 16px; border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+    color: #04130d; font-size: 14px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 8px 24px var(--accent-glow);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: transform 0.16s cubic-bezier(.34,1.56,.64,1), filter 0.15s;
+  }
+  .cta-btn:active { transform: scale(0.96); filter: brightness(0.95); }
+  .sec-btn {
+    width: 100%; padding: 10px 12px; border-radius: 13px;
+    background: var(--card-2); border: 1px solid var(--border);
+    color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: transform 0.14s cubic-bezier(.34,1.56,.64,1);
+  }
+  .sec-btn:active { transform: scale(0.96); }
+
+  /* Hero Launch Card on PC Home */
+  .hero-launch {
+    flex: 1;
+    background: radial-gradient(circle at 50% 25%, var(--accent-soft), var(--card) 68%);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+  }
+  .hero-ring-btn {
+    width: 148px; height: 148px; border-radius: 50%;
+    background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+    border: 6px solid var(--accent-soft);
+    box-shadow: 0 0 36px var(--accent-glow);
+    color: #04130d;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: transform 0.18s cubic-bezier(.34,1.56,.64,1), box-shadow 0.2s;
+  }
+  .hero-ring-btn:hover { transform: scale(1.03); }
+  .hero-ring-btn:active { transform: scale(0.95); }
+
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex-shrink: 0; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--card); color: var(--muted); border: 1px solid var(--border);
+    white-space: nowrap; cursor: pointer; transition: all 0.2s;
+  }
+  .tab.active { background: var(--accent); color: #052016; border-color: transparent; }
+
+  .progress-track { height: 7px; border-radius: 999px; background: var(--card-2); overflow: hidden; margin: 8px 0; }
+  .progress-fill { height: 100%; width: 27%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--accent)); transition: width 0.35s ease; }
+
+  .pill-status {
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 7px 12px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.2s;
+    background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent);
+  }
+  .pill-status.disconnected {
+    background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.35); color: var(--rose);
+  }
+
+  /* Unified Medical-Grade Tutorial Animations aligned to Tab 1 (Feedback #1) */
+  .anatomy-box { min-height: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: #090e1e; }
+  .anatomy-box iframe { display: block; width: 100%; height: 310px; border: 0; }
+  .viewer-caption { color: var(--cyan); font-size: 11px; }
+  .train-mini { position: absolute; z-index: 3; width: 111px; height: 123px; overflow: hidden; border: 1px solid var(--accent); border-radius: 14px; background: #090e1e; box-shadow: 0 8px 16px #0005; }
+  .train-mini[hidden] { display: none; }
+  .train-mini-top { height: 27px; display: flex; background: #111a2e; color: #cbd5e1; }
+  .train-mini-top button { border: 0; color: inherit; background: transparent; cursor: pointer; padding: 0 8px; }
+  .train-mini-handle { flex: 1; font-size: 10px; text-align: left; touch-action: none; }
+  .train-mini iframe { display: block; width: 100%; height: calc(100% - 27px); border: 0; }
+  .page > .top-bar { position: sticky; top: -10px; z-index: 4; background: var(--phone-bg); }
+  .page > .fixed-bottom { position: sticky; bottom: -18px; z-index: 4; margin-top: auto; background: var(--phone-bg); padding: 10px 0 12px; }
+  .page > * { flex-shrink: 0; }
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .status-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left; white-space: normal !important; padding: 9px !important; }
+  .status-card small { color: var(--muted); }
+  .reminder-list, .voice-list { display: flex; flex-direction: column; gap: 8px; }
+  .reminder-row { position: relative; overflow: hidden; border-radius: 13px; }
+  .reminder-front { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 13px; background: var(--card); transition: transform 150ms; touch-action: pan-y; }
+  .reminder-row.reveal .reminder-front { transform: translateX(-70px); }
+  .reminder-edit { flex: 1; display: flex; align-items: center; gap: 12px; color: var(--text); cursor: pointer; background: transparent; border: 0; text-align: left; }
+  .reminder-edit > strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .reminder-edit > span { overflow-wrap: anywhere; }
+  .reminder-delete { position: absolute; right: 0; inset-block: 0; width: 70px; background: var(--rose); color: white; border: 0; cursor: pointer; }
+  .reminder-delete[hidden] { display: none; }
+  .reminder-wheel-fields { display: flex; justify-content: center; align-items: center; gap: 16px; padding: 4px; }
+  .reminder-wheel { position: relative; display: grid; grid-template-rows: repeat(5, 34px); min-width: 72px; background: var(--card); border-radius: 12px; cursor: ns-resize; touch-action: none; user-select: none; }
+  .reminder-wheel > span { display: grid; place-items: center; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .reminder-wheel > span.selected { border-block: 1px solid var(--border); font-size: 22px; font-weight: 700; color: var(--text); }
+  .reminder-wheel > span:first-child, .reminder-wheel > span:last-child { opacity: .55; }
+  .sheet-body.scrollable { max-height: 74%; overflow-y: auto; }
+  .sheet-note { color: var(--rose); font-size: 12px; min-height: 1em; }
+  .plan-tabs { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .plan-tabs .tab { flex: 0 0 auto; }
+  .plan-stage { display: grid; gap: 8px; }
+  .plan-reset-button { margin-top: 8px; touch-action: none; }
+  .plan-stage + .plan-stage { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .plan-stage ul { list-style: none; display: grid; gap: 6px; }
+  .plan-stage li { font-size: 11px; display: flex; align-items: flex-start; justify-content: space-between; gap: 7px; }
+  .plan-stage li span:last-child { flex-shrink: 0; }
+  .voice-row { display: flex; align-items: center; gap: 7px; justify-content: space-between; padding: 10px; }
+  .voice-row strong { font-size: 12px; }
+  #tutorial-body [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .voice-row .controls { display: flex; gap: 4px; }
+  .voice-row .chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; font-size: 11px; text-align: center; }
+  .calendar-grid span { border-radius: 6px; border: 1px solid var(--border); padding: 4px 0; }
+  .calendar-grid .done { color: var(--accent); background: var(--accent-soft); }
+  .spec-panel a { color: #67d7f6; }
+  .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  button.switch { border: 0; }
+  @media(max-width: 600px) { .phone { height: min(724px, calc(100dvh - 30px)); } }
+  @media(max-width: 385px) {
+    body { padding-inline: 7px; }
+    .phone { width: calc(100vw - 14px); }
+    .spec-panel { padding: 16px; }
+  }
+
+
+  .ring-wrap {
+    position: relative; width: 162px; height: 162px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    flex-shrink: 0;
+  }
+  #page-train .ring-wrap { margin-top: 38px; }
+  .ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .breath-wave { height: 20px; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; }
+  .wave-bar { width: 4px; height: 7px; border-radius: 4px; background: var(--cyan); }
+  .breath-wave.contracting .wave-bar { animation: waveUp 0.9s ease-in-out infinite; background: var(--accent); }
+  .breath-wave.relaxing .wave-bar { animation: waveDown 1.6s ease-in-out infinite; background: var(--cyan); }
+  @keyframes waveUp { 0%,100% { height: 7px; } 50% { height: 19px; } }
+  @keyframes waveDown { 0%,100% { height: 13px; opacity: 0.7; } 50% { height: 5px; opacity: 0.35; } }
+
+  .rep-dots { display: flex; gap: 5px; justify-content: center; margin-top: 6px; }
+  .rep-dot { width: 18px; min-width: 0; height: 5px; border-radius: 99px; background: var(--card-2); transition: background 0.25s; }
+  .rep-dot.done { background: var(--accent); }
+  .rep-dot.now { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+
+  .hold-stop-btn {
+    position: relative; overflow: hidden; user-select: none; touch-action: none;
+    background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.35); color: var(--rose);
+  }
+  .hold-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    background: rgba(244,63,94,0.45); transition: width 0.05s linear; pointer-events: none;
+  }
+
+  .overlay-mask {
+    position: absolute; inset: 0; background: rgba(9,13,18,0.86);
+    backdrop-filter: blur(10px); color: #f1f5f9;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; text-align: center; gap: 11px; z-index: 30;
+    animation: modalIn 0.22s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .overlay-mask.show { display: flex; }
+  @keyframes modalIn { from { opacity: 0; transform: scale(0.93); } to { opacity: 1; transform: scale(1); } }
+
+  /* Bottom Sheet style modal for Voice Picker (Feedback #2) */
+  .sheet-mask {
+    position: absolute; inset: 0; background: rgba(5,8,12,0.72);
+    backdrop-filter: blur(6px);
+    display: none; flex-direction: column; justify-content: flex-end; z-index: 35;
+  }
+  .sheet-mask.show { display: flex; }
+  .sheet-body {
+    background: var(--card); color: var(--text);
+    border-top-left-radius: 24px; border-top-right-radius: 24px;
+    border-top: 1px solid var(--border);
+    padding: 16px 16px 22px;
+    display: flex; flex-direction: column; gap: 10px;
+    animation: slideUp 0.24s cubic-bezier(0.22,1,0.36,1);
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  .switch {
+    width: 38px; height: 21px; border-radius: 999px; background: var(--accent);
+    position: relative; cursor: pointer; transition: background 0.2s; flex-shrink: 0;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2.5px; right: 2.5px;
+    width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s;
+  }
+  .switch.off { background: #475569; }
+  .switch.off::after { transform: translateX(-17px); }
+
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .chip {
+    font-size: 11px; padding: 4px 9px; border-radius: 8px; cursor: pointer;
+    background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+    transition: transform 0.14s; white-space: nowrap;
+  }
+  .chip:active { transform: scale(0.94); }
+
+  .color-dot {
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; transition: transform 0.15s;
+  }
+  .color-dot.active { border-color: #fff; transform: scale(1.12); box-shadow: 0 0 10px rgba(255,255,255,0.4); }
+  .color-dot.custom {
+    display: grid; place-items: center; padding: 0; background: var(--card-2);
+    color: var(--text); border-color: var(--border);
+  }
+  .color-dot.custom.active { border-color: #fff; }
+  .accent-overlay { justify-content: flex-end; padding: 0; background: rgba(5,8,12,0.58); backdrop-filter: none; }
+  .accent-panel {
+    width: 100%; max-height: 96%; overflow-y: auto; padding: 12px 16px 16px;
+    display: flex; flex-direction: column; gap: 12px;
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 24px 24px 0 0; text-align: left;
+  }
+  .accent-handle { align-self: center; height: 3px; width: 26px; border-radius: 3px; background: var(--muted); opacity: 0.6; }
+  .accent-header { display: flex; align-items: center; justify-content: space-between; }
+  .accent-header h2 { font-size: 16px; }
+  .accent-tabs {
+    display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; padding: 3px;
+    border-radius: 12px; background: var(--card-2);
+  }
+  .accent-tabs button {
+    border: 0; background: transparent; color: var(--muted); border-radius: 9px;
+    font: inherit; font-size: 12px; padding: 8px 3px; cursor: pointer;
+  }
+  .accent-tabs button[aria-selected="true"] { background: var(--card); color: var(--text); }
+  .accent-palette { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); overflow: hidden; border-radius: 12px; }
+  .accent-palette button { aspect-ratio: 1; cursor: pointer; border: 0; padding: 0; position: relative; }
+  .accent-palette button[aria-pressed="true"]::after {
+    content: ""; position: absolute; inset: 3px; border: 2px solid white; border-radius: 4px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.65);
+  }
+  #accent-hue-wheel {
+    position: relative; width: min(190px, 100%); aspect-ratio: 1; margin: 0 auto 10px; border-radius: 50%;
+    background: radial-gradient(circle closest-side, white, transparent),
+      conic-gradient(from 90deg, red, yellow, lime, cyan, blue, magenta, red);
+    cursor: crosshair; touch-action: none;
+  }
+  #accent-hue-wheel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(0,0,0,var(--wheel-dim,0)); pointer-events: none; }
+  #accent-wheel-marker {
+    position: absolute; width: 17px; height: 17px; transform: translate(-50%, -50%);
+    border: 2px solid white; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.65); pointer-events: none;
+  }
+  .accent-slider-row { display: grid; grid-template-columns: minmax(0,1fr) 48px; gap: 8px; align-items: end; margin-top: 7px; }
+  .accent-slider-row label, .accent-preview label { display: block; color: var(--muted); font-size: 12px; }
+  .accent-range {
+    --track: var(--accent); --thumb: var(--accent); appearance: none; width: 100%; height: 18px;
+    border-radius: 12px; background: var(--track); cursor: pointer; margin: 5px 0 0;
+  }
+  .accent-range::-webkit-slider-thumb {
+    appearance: none; width: 19px; height: 19px; border: 2px solid white;
+    border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 1px rgba(0,0,0,0.65);
+  }
+  .accent-range::-moz-range-thumb {
+    width: 15px; height: 15px; border: 2px solid white; border-radius: 50%; background: var(--thumb);
+  }
+  .accent-value {
+    width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card-2); color: var(--text); text-align: center; font: inherit; font-size: 12px;
+  }
+  .accent-preview { display: grid; grid-template-columns: 36px 1fr 90px; gap: 9px; align-items: center; }
+  #accent-preview-swatch { height: 36px; border: 1px solid var(--border); border-radius: 9px; }
+  .accent-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .accent-actions button { width: auto; padding-left: 17px; padding-right: 17px; }
+
+  .input-box {
+    width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 12px;
+    background: var(--phone-bg); color: var(--text); border: 1px solid var(--border);
+    outline: none;
+  }
+
+  /* Right Panel */
+  .spec-panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 24px;
+    padding: 22px 24px; display: flex; flex-direction: column; gap: 15px;
+  }
+  .nav-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+  .nav-pill {
+    padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+    background: #1a222d; border: 1px solid var(--border); color: #94a3b8; cursor: pointer;
+  }
+  .sim-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 13px;
+    background: #1a222d; border-radius: 14px; border: 1px solid var(--border); align-items: center;
+  }
+  .log-box {
+    background: #090d12; border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px 14px; max-height: 185px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 12px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .log-entry { color: #cbd5e1; border-left: 2px solid var(--accent); padding-left: 8px; }
+  .log-time { color: #64748b; margin-right: 6px; }
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .spec-table th, .spec-table td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .spec-table th { color: var(--cyan); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- LEFT: vivo X200 Pro mini -->
+  <div class="phone-stage">
+    <div class="phone">
+      <div class="status-bar">
+        <span>19:05</span>
+        <div class="punch-hole"></div>
+        <span>5G 🔋92%</span>
+      </div>
+
+      <div class="screen-container">
+
+        <!-- PAGE 1: 生活助手 底座首页 (已移除底部提示性语句 Feedback #5) -->
+        <div id="page-home" class="page active">
+          <div class="top-bar">
+            <div class="top-title">生活助手</div>
+            <div style="display:flex; gap:8px;">
+              <button class="icon-btn" title="切换工具隐私锁" onclick="toggleBioSetting()">🔒</button>
+              <button class="icon-btn" title="系统设置" onclick="goTo('page-sys-settings', '点击首页 [⚙️] -> 进入系统设置')">⚙️</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>📅 今日概览</span>
+              <span class="chip" id="privacy-chip" onclick="toggleDesensitize()">隐私：开启</span>
+            </div>
+            <div id="overview-line" style="display:flex; align-items:center; gap:8px; font-size:12px;">
+              <span class="dot"></span>
+              <span>今日待办：1 项习惯待完成</span>
+            </div>
+            <!-- 仅在配置了 NAS 地址后才显示同步状态 (Feedback #6) -->
+            <div id="home-nas-line" class="muted" style="font-size:11px; margin-top:5px; display:none;">
+              ☁️ 绿联 NAS WebDAV · 已连接
+            </div>
+          </div>
+
+          <div class="row-between" style="margin-top:2px;">
+            <span class="muted" style="font-weight:600;">我的工具</span>
+            <span class="muted" style="font-size:11px;">长按可排序</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="tool-card" onclick="openPcTool()">
+              <span class="lock-badge" id="pc-lock-badge">🔒</span>
+              <div style="font-size:24px; margin-bottom:8px;">💪</div>
+              <div style="font-size:14px; font-weight:700;">PC 肌训练</div>
+              <div class="muted" id="dashboard-plan" style="font-size:11px; margin-top:3px;">未选择训练计划</div>
+              <div class="progress-track" style="margin-top:10px; margin-bottom:0;">
+                <div class="progress-fill" id="dashboard-progress" style="width:0%;"></div>
+              </div>
+            </div>
+
+          </div>
+          <!-- 底部提示性语句已完全移除 -->
+        </div>
+
+        <!-- PAGE 2: PC 肌训练主页 -->
+        <div id="page-pc-home" class="page">
+          <div class="top-bar">
+            <div class="top-title">
+              <button class="icon-btn" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
+              PC 肌训练
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button class="chip" onclick="goTo('page-plans', '进入训练计划与科学推荐教程')">📅 切换计划</button>
+              <button class="icon-btn" title="本工具定时推送" onclick="goTo('page-pc-notify')">⏰</button>
+            </div>
+          </div>
+
+          <div class="hero-launch">
+            <div style="width:100%;">
+              <div class="row-between" style="margin-bottom:6px;">
+                <span id="pc-home-plan-badge" class="chip" style="color:var(--accent); border-color:var(--accent);">🔥 1个月挑战 · Day 8/30</span>
+                <!-- 点击音色标签只弹出半屏音色弹窗，不跳转系统设置 (Feedback #2) -->
+                <span class="chip" id="pc-home-voice-chip" onclick="openVoicePickerModal()">🎙 御姐风 ▾</span>
+              </div>
+              <div id="pc-home-plan-sub" class="muted" style="text-align:left; font-size:12px;">
+                选择训练计划后查看今日课表
+              </div>
+            </div>
+
+            <div style="margin: 12px 0;">
+              <button class="hero-ring-btn" onclick="attemptStartTraining()">
+                <span style="font-size:28px; margin-bottom:2px;">▶</span>
+                <span style="font-size:16px; font-weight:800;">开始今日训练</span>
+                <span style="font-size:10px; opacity:0.8; margin-top:2px;">需佩戴耳机</span>
+              </button>
+            </div>
+
+            <div style="width:100%; display:flex; flex-direction:column; gap:8px;">
+              <div id="headset-pill" class="pill-status" onclick="toggleHeadsetSim()">
+                <span id="headset-dot" class="dot"></span>
+                <span id="headset-text">已连接蓝牙耳机 · AirPods Pro (点此模拟拔出)</span>
+              </div>
+              <button class="sec-btn" onclick="goTo('page-tutorial', '进入零基础发力教学 & 解剖动画指南')">
+                📖 零基础教学指南
+              </button>
+            </div>
+          </div>
+          <button class="sec-btn" type="button" onclick="openCalendar()">📅 训练日历</button>
+        </div>
+
+        <!-- PAGE 2B: 计划与推荐教程 -->
+        <div id="page-plans" class="page">
+          <div class="top-bar">
+            <div class="top-title">
+              <button class="icon-btn" onclick="goTo('page-pc-home', '返回 PC 肌主页')">←</button>
+              训练计划与推荐教程
+            </div>
+          </div>
+          <div class="tabs plan-tabs" id="plan-tabs" aria-label="训练计划"></div>
+          <div class="card" id="plan-detail-card"></div>
+          <div class="card" id="plan-tut-card"></div>
+          <div class="fixed-bottom">
+            <button class="cta-btn" type="button" id="plan-apply" onclick="applySelectedPlan()">设为当前训练计划</button>
+          </div>
+        </div>
+
+        <!-- 训练定时提醒 -->
+        <div id="page-pc-notify" class="page">
+          <div class="top-bar">
+            <div class="top-title"><button class="icon-btn" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>训练定时提醒</div>
+          </div>
+          <div class="card muted" id="reminder-plan-hint">尚未选择训练计划。请选择计划后再接收定时提醒。</div>
+          <div id="reminder-list" class="reminder-list"></div>
+          <div class="card muted">点击提醒可修改标题和时间，左滑可删除。</div>
+          <div class="fixed-bottom"><button class="sec-btn" onclick="openReminderPicker()">＋ 添加自定义提醒时间</button></div>
+        </div>
+
+        <!-- 零基础教学 -->
+        <div id="page-tutorial" class="page">
+          <div class="top-bar">
+            <div class="top-title"><button class="icon-btn" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>零基础教学指南</div>
+            <div class="row-between" id="tutorial-body">
+              <button class="chip" aria-label="男性模型" aria-pressed="true" onclick="setTutorialBody('male')">♂</button>
+              <button class="chip" aria-label="女性模型" aria-pressed="false" onclick="setTutorialBody('female')">♀</button>
+            </div>
+          </div>
+          <div class="tabs" id="tut-tabs">
+            <button class="tab active" onclick="selectTutStep(0)">1. 找准发力感</button>
+            <button class="tab" onclick="selectTutStep(1)">2. 防代偿自检</button>
+            <button class="tab" onclick="selectTutStep(2)">3. 呼吸配合</button>
+          </div>
+          <div class="card">
+            <div class="row-between" style="margin-bottom:8px">
+              <strong class="viewer-caption" id="tut-visual-title"></strong>
+              <button class="chip" onclick="resetTutorialView()">重置视角</button>
+            </div>
+            <div class="anatomy-box" id="tut-visual-box"></div>
+          </div>
+          <div class="card" id="tut-content-card"></div>
+          <details class="card muted"><summary>解剖模型与教学依据来源</summary>
+            男性模型 BodyParts3D。女性模型 Female Pelvic Floor Visualiser、HuBMAP HRA 与 Visible Human Female。动作参考 NHS 教学及动态 MRI 研究，动画为教学示意。
+          </details>
+          <div class="fixed-bottom"><button id="tut-try-btn" class="cta-btn" onclick="runTutorialTrial()">跟着 3D 动效试练 1 次（5 秒）</button></div>
+        </div>
+
+        <!-- PAGE 4: 训练执行页 (移除音色切换按钮 Feedback #2) -->
+        <div id="page-train" class="page">
+          <div class="top-bar">
+            <div class="top-title">
+              <span id="train-title">今日训练</span>
+            </div>
+            <span class="muted" id="train-session-progress"></span>
+          </div>
+
+          <div style="text-align:center; font-size:12px; color:var(--muted);" id="train-set-label">第 1 / 4 组 · 第 1 次收缩</div>
+
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 180 180">
+              <circle cx="90" cy="90" r="80" fill="none" stroke="var(--card-2)" stroke-width="10"/>
+              <circle id="train-ring-arc" cx="90" cy="90" r="80" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="502.6" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.1s linear;"/>
+            </svg>
+            <div id="train-phase-title" style="font-size:12px; color:var(--accent); font-weight:700;">▲ 用力夹紧上提</div>
+            <div id="train-timer-text" style="font-size:32px; font-weight:800; font-variant-numeric:tabular-nums;">00:05.0</div>
+            <div id="train-wave" class="breath-wave contracting">
+              <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:10px 12px;">
+            <div class="row-between" style="font-size:11px;">
+              <span id="train-rep-label" style="color:var(--cyan); font-weight:600;">本组动作序列</span>
+              <span class="muted" id="train-next-cue">下一拍：彻底放松 5s</span>
+            </div>
+            <div class="rep-dots" id="train-reps"></div>
+          </div>
+
+          <div class="card" style="padding:10px 12px; display:flex; align-items:center; gap:10px;">
+            <div id="train-mini-indicator" style="width:42px; height:42px; border-radius:12px; background:var(--accent-soft); border:1px solid var(--accent); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">▲</div>
+            <div>
+              <div id="train-breath-cue" style="font-size:12px; color:var(--accent); font-weight:600;">呼气 · PC 肌向上悬吊夹紧</div>
+              <div id="train-voice-sub" class="muted" style="font-size:11px; margin-top:2px;">纠偏：小腹与臀部保持完全松软</div>
+            </div>
+          </div>
+
+          <div class="thumb-zone">
+            <div style="display:flex; gap:8px;">
+              <button class="sec-btn hold-stop-btn" style="flex:1.1;"
+                id="train-stop">
+                <span class="hold-fill" id="hold-fill-bar"></span>
+                <span style="position:relative; z-index:2;" id="hold-stop-label">长按终止</span>
+              </button>
+              <button id="train-pause-btn" class="cta-btn" style="flex:1.4; padding:11px;" onclick="toggleTrainPause()">⏸ 暂停</button>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- PAGE 5: 系统设置 (新增主题设置 + 推送保活自检 + 语音包 + NAS配置后生效) -->
+        <div id="page-sys-settings" class="page">
+          <div class="top-bar">
+            <div class="top-title">
+              <button class="icon-btn" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
+              系统设置
+            </div>
+          </div>
+
+          <!-- 主题设置 (Feedback #3) -->
+          <div class="card">
+            <div class="card-title">🎨 主题与全局配色</div>
+            <div class="tabs" id="theme-mode-tabs" style="margin-bottom:10px;">
+              <div class="tab active" onclick="setThemeMode(this, 'dark')">深邃暗夜</div>
+              <div class="tab" onclick="setThemeMode(this, 'light')">极简浅色</div>
+              <div class="tab" onclick="setThemeMode(this, 'system')">跟随系统</div>
+            </div>
+            <div class="row-between">
+              <span class="muted">全局主题色：</span>
+              <div style="display:flex; gap:8px;">
+                <div id="accent-emerald" class="color-dot active" style="background:#10b981;" onclick="setAccentColor(this, '#10b981', '#059669', 'rgba(16,185,129,0.28)', 'rgba(16,185,129,0.14)', '翡翠绿')"></div>
+                <div id="accent-blue" class="color-dot" style="background:#38bdf8;" onclick="setAccentColor(this, '#38bdf8', '#0284c7', 'rgba(56,189,248,0.28)', 'rgba(56,189,248,0.14)', '科技蓝')"></div>
+                <div id="accent-amber" class="color-dot" style="background:#f59e0b;" onclick="setAccentColor(this, '#f59e0b', '#d97706', 'rgba(245,158,11,0.28)', 'rgba(245,158,11,0.14)', '琥珀金')"></div>
+                <div id="accent-violet" class="color-dot" style="background:#a855f7;" onclick="setAccentColor(this, '#a855f7', '#7e22ce', 'rgba(168,85,247,0.28)', 'rgba(168,85,247,0.14)', '紫罗兰')"></div>
+                <button class="color-dot custom" id="custom-accent-dot" type="button" aria-label="自定义主题色" onclick="openCustomAccent()">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">👤 性别</div>
+            <div class="tabs" id="profile-gender">
+              <button class="tab active" data-gender="" onclick="setProfileGender('')">未设置</button>
+              <button class="tab" data-gender="male" onclick="setProfileGender('male')">男性</button>
+              <button class="tab" data-gender="female" onclick="setProfileGender('female')">女性</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🛡 vivo OriginOS 推送保活自检</div>
+            <div class="status-grid">
+              <button class="chip status-card" onclick="logAction('演示系统通知权限')">通知权限 <small>● 已开启</small></button>
+              <button class="chip status-card" onclick="logAction('演示精确闹钟权限')">精确闹钟 <small>● 已开启</small></button>
+              <button class="chip status-card" onclick="logAction('演示 Android 电池优化状态')">电池优化 <small>● 系统管理</small></button>
+              <button class="chip status-card" onclick="openOriginCheck('startup')">自启动 <small id="origin-startup">○ 待确认</small></button>
+              <button class="chip status-card" onclick="openOriginCheck('power')">允许后台耗电 <small id="origin-power">○ 待确认</small></button>
+            </div>
+          </div>
+
+          <!-- 系统语音包管理 (入口进入完整语音包广场) -->
+          <div class="card" style="cursor:pointer;" onclick="goTo('page-voice-hub', '进入系统语音包管理中心（支持联网拉取在线清单、试听、下载与本地导入）')">
+            <div class="card-title">
+              <span>🎙 系统语音包管理</span>
+              <span class="chip">进入管理 ›</span>
+            </div>
+            <div class="muted" style="font-size:11px;">当前默认：<b id="sys-voice-name" style="color:var(--accent);">御姐风</b> · 支持离线试听与本地 ZIP 导入</div>
+          </div>
+
+          <!-- 绿联 NAS WebDAV 配置后生效 (Feedback #6) -->
+          <div class="card">
+            <div class="card-title">
+              <span>☁️ 绿联 NAS WebDAV 备份</span>
+              <span id="nas-badge" class="chip" style="color:var(--amber);">未配置</span>
+            </div>
+            <div id="nas-unconfigured-box" style="display:flex; flex-direction:column; gap:7px;">
+              <input id="nas-url-input" class="input-box" placeholder="WebDAV 目录，如 http://192.168.1.100:5005/备份" />
+              <div style="display:flex; gap:6px;">
+                <input id="nas-user-input" class="input-box" placeholder="NAS 账号" style="flex:1;" />
+                <input id="nas-pass-input" class="input-box" type="password" placeholder="密码" style="flex:1;" />
+              </div>
+              <div class="sheet-note" id="nas-error" role="status"></div>
+              <button class="cta-btn" style="padding:9px; font-size:12px;" onclick="saveNasConfig()">验证并保存 NAS 配置</button>
+              <button class="sec-btn" id="nas-cancel-edit" hidden onclick="cancelNasEdit()">取消编辑</button>
+            </div>
+            <div id="nas-configured-box" style="display:none; flex-direction:column; gap:8px;">
+              <div id="nas-saved-url" class="muted" style="font-size:11px;"></div>
+              <div id="nas-sync-status" style="font-size:11px; color:var(--accent);">尚未备份</div>
+              <div class="muted" style="font-size:11px;">在 WebDAV 目录的「生活助手 / 工具名」更新 backup.json 和 backup.md，文件内记录备份时间。</div>
+              <div style="display:flex; gap:6px;">
+                <button class="cta-btn" id="nas-backup-button" style="flex:1; padding:9px; font-size:12px;" onclick="backUpNasDemo()">立即备份</button>
+                <button class="sec-btn" style="flex:0.7;" onclick="editNasConfig()">编辑连接</button>
+              </div>
+            </div>
+            <button class="sec-btn" style="margin-top:8px;" onclick="exportBackupDemo()">📁 导出本地备份 JSON</button>
+          </div>
+        </div>
+
+        <!-- 系统语音包 -->
+        <div id="page-voice-hub" class="page">
+          <div class="top-bar">
+            <div class="top-title"><button class="icon-btn" aria-label="返回系统设置" onclick="goTo('page-sys-settings')">←</button>系统语音包管理</div>
+            <button class="chip" id="refresh-manifest-btn" aria-label="刷新语音清单" onclick="refreshOnlineManifest()">↻</button>
+          </div>
+          <div class="muted" id="manifest-status-bar">下拉刷新 · 女声语音清单 v5 · 共 7 款</div>
+          <div class="voice-list" id="voice-hub-list"></div>
+          <div class="fixed-bottom">
+            <button class="sec-btn" onclick="document.getElementById('voice-import').click()">从手机导入本地语音包 ZIP</button>
+            <input class="sr-only" id="voice-import" type="file" accept=".zip,application/zip" onchange="importVoiceDemo(this)">
+          </div>
+        </div>
+
+        <div id="modal-voice-picker" class="sheet-mask" role="dialog" aria-label="选择训练语音包" onclick="if(event.target===this) closeVoicePickerModal()">
+          <div class="sheet-body scrollable">
+            <div class="row-between"><strong>选择训练语音包</strong><button class="icon-btn" aria-label="关闭" onclick="closeVoicePickerModal()">×</button></div>
+            <div class="voice-list" id="voice-picker-list"></div>
+          </div>
+        </div>
+
+        <div id="modal-reminder-picker" class="sheet-mask" role="dialog" aria-label="时间选择器" onclick="if(event.target===this) closeReminderPicker()">
+          <form class="sheet-body scrollable" onsubmit="saveReminder(event)">
+            <label class="muted" for="reminder-title">提醒标题</label>
+            <input class="input-box" id="reminder-title" maxlength="40" autocomplete="off">
+            <div class="reminder-wheel-fields">
+              <div class="reminder-wheel" id="reminder-hour" role="spinbutton" aria-label="小时" tabindex="0"></div><span class="muted">时</span>
+              <div class="reminder-wheel" id="reminder-minute" role="spinbutton" aria-label="分钟" tabindex="0"></div><span class="muted">分</span>
+            </div>
+            <div class="sheet-note" id="reminder-error" role="status"></div>
+            <button class="cta-btn" id="reminder-save" type="submit">添加</button>
+          </form>
+        </div>
+
+        <div id="modal-calendar" class="sheet-mask" role="dialog" aria-label="训练日历" onclick="if(event.target===this) this.classList.remove('show')">
+          <div class="sheet-body">
+            <div class="row-between"><strong id="calendar-title">训练日历</strong><button class="icon-btn" aria-label="关闭" onclick="document.getElementById('modal-calendar').classList.remove('show')">×</button></div>
+            <div class="calendar-grid" id="calendar-grid"></div>
+            <button class="sec-btn" id="calendar-cta" onclick="goTo('page-plans')">查看完整课表</button>
+          </div>
+        </div>
+
+        <div id="modal-origin-check" class="overlay-mask" role="dialog" aria-labelledby="origin-title">
+          <strong id="origin-title"></strong>
+          <p class="muted" id="origin-description"></p>
+          <button class="cta-btn" onclick="confirmOriginCheck(true)">已开启</button>
+          <button class="sec-btn" onclick="confirmOriginCheck(false)">未开启</button>
+          <button class="sec-btn" onclick="hideOverlay('modal-origin-check'); logAction('演示打开设备系统设置')">系统设置</button>
+        </div>
+
+        <div id="modal-reset-progress" class="overlay-mask" role="dialog" aria-label="确认重置训练进度">
+          <strong>确认重置训练进度？</strong>
+          <p class="muted">清除本周期的打卡和体感调整，从第 1 天重新开始。</p>
+          <button class="cta-btn" onclick="resetTrainingProgress()">确认重置</button>
+          <button class="sec-btn" onclick="hideOverlay('modal-reset-progress')">取消</button>
+        </div>
+
+        <div id="modal-start-training" class="overlay-mask" role="dialog" aria-label="确认开始今日训练">
+          <strong>确认开始今日训练？</strong>
+          <p class="muted" id="start-training-detail"></p>
+          <button class="cta-btn" onclick="confirmTraining()">确认开始</button>
+          <button class="sec-btn" onclick="hideOverlay('modal-start-training')">取消</button>
+        </div>
+
+        <div class="train-mini" id="train-mini" hidden>
+          <div class="train-mini-top">
+            <button class="train-mini-handle" id="train-mini-handle" aria-label="拖动三维小窗">☰ 3D 发力</button>
+            <button aria-label="关闭三维小窗" onclick="closeMiniViewer()">×</button>
+          </div>
+          <iframe id="train-mini-frame" title="三维训练动画"></iframe>
+        </div>
+
+        <!-- OVERLAYS -->
+        <div id="modal-custom-accent" class="overlay-mask accent-overlay" onclick="if(event.target===this) closeCustomAccent()" role="dialog" aria-labelledby="accent-picker-title" aria-modal="true">
+          <div class="accent-panel">
+            <div class="accent-handle" aria-hidden="true"></div>
+            <div class="accent-header">
+              <h2 id="accent-picker-title">自定义主题色</h2>
+              <button class="icon-btn" type="button" aria-label="关闭" onclick="closeCustomAccent()">×</button>
+            </div>
+            <div class="accent-tabs" role="tablist" aria-label="调色方式">
+              <button type="button" role="tab" aria-selected="true" aria-controls="accent-pane-palette" id="accent-tab-palette" onclick="setAccentPickerMode('palette')">色板</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="accent-pane-wheel" id="accent-tab-wheel" onclick="setAccentPickerMode('wheel')">色盘</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="accent-pane-rgb" id="accent-tab-rgb" onclick="setAccentPickerMode('rgb')">RGB 滑块</button>
+            </div>
+            <div id="accent-pane-palette" role="tabpanel" aria-labelledby="accent-tab-palette">
+              <div class="accent-palette" id="accent-palette-colors"></div>
+            </div>
+            <div id="accent-pane-wheel" role="tabpanel" aria-labelledby="accent-tab-wheel" hidden>
+              <div id="accent-hue-wheel" tabindex="0" aria-label="连续色盘" onpointerdown="selectAccentWheel(event)" onpointermove="selectAccentWheel(event)" onkeydown="adjustAccentWheel(event)">
+                <span id="accent-wheel-marker" aria-hidden="true"></span>
+              </div>
+              <div class="accent-slider-row">
+                <div><label for="accent-brightness">亮度</label><input class="accent-range" id="accent-brightness" type="range" min="0" max="100" step="any" oninput="setAccentBrightness(this.value)"></div>
+                <output id="accent-brightness-value" for="accent-brightness"></output>
+              </div>
+            </div>
+            <div id="accent-pane-rgb" role="tabpanel" aria-labelledby="accent-tab-rgb" hidden>
+              <div class="accent-slider-row">
+                <div><label for="accent-channel-0">红色</label><input id="accent-channel-0" class="accent-range" type="range" min="0" max="255" oninput="setAccentChannel(0, this)"></div>
+                <input id="accent-number-0" class="accent-value" inputmode="numeric" maxlength="3" aria-label="红色数值" oninput="setAccentChannel(0, this)" onblur="renderAccentPicker()">
+              </div>
+              <div class="accent-slider-row">
+                <div><label for="accent-channel-1">绿色</label><input id="accent-channel-1" class="accent-range" type="range" min="0" max="255" oninput="setAccentChannel(1, this)"></div>
+                <input id="accent-number-1" class="accent-value" inputmode="numeric" maxlength="3" aria-label="绿色数值" oninput="setAccentChannel(1, this)" onblur="renderAccentPicker()">
+              </div>
+              <div class="accent-slider-row">
+                <div><label for="accent-channel-2">蓝色</label><input id="accent-channel-2" class="accent-range" type="range" min="0" max="255" oninput="setAccentChannel(2, this)"></div>
+                <input id="accent-number-2" class="accent-value" inputmode="numeric" maxlength="3" aria-label="蓝色数值" oninput="setAccentChannel(2, this)" onblur="renderAccentPicker()">
+              </div>
+            </div>
+            <div class="accent-preview">
+              <span id="accent-preview-swatch" aria-hidden="true"></span>
+              <label for="custom-accent-input">Hex 色值</label>
+              <input id="custom-accent-input" class="accent-value" maxlength="7" autocapitalize="characters" spellcheck="false" oninput="setAccentHex(this)" onblur="renderAccentPicker()">
+            </div>
+            <div class="accent-actions">
+              <button class="sec-btn" type="button" onclick="closeCustomAccent()">取消</button>
+              <button class="cta-btn" type="button" onclick="applyCustomAccent()">应用</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="modal-bio" class="overlay-mask">
+          <div style="font-size:40px;">🧬</div>
+          <div style="font-size:16px; font-weight:700;">生物识别隐私锁</div>
+          <div class="muted">请验证 vivo 指纹或面容以进入「PC 肌训练」</div>
+          <button class="cta-btn" style="margin-top:6px;" onclick="passBioLock()">模拟指纹验证通过</button>
+          <button class="sec-btn" onclick="hideOverlay('modal-bio')">取消</button>
+        </div>
+
+        <div id="modal-headset-gate" class="overlay-mask">
+          <div style="font-size:40px;">🎧</div>
+          <div style="font-size:16px; font-weight:700; color:#fda4af;">未检测到耳机设备</div>
+          <div class="muted">硬性要求：开始训练前必须佩戴有线或蓝牙耳机。</div>
+          <button class="cta-btn" style="margin-top:6px;" onclick="connectHeadsetAndUnlock()">模拟连接蓝牙耳机 (自动解锁)</button>
+          <button class="sec-btn" onclick="hideOverlay('modal-headset-gate')">暂不训练</button>
+        </div>
+
+        <div id="modal-disconnect" class="overlay-mask">
+          <div style="font-size:40px;">⚠️</div>
+          <div style="font-size:16px; font-weight:700; color:#fda4af;">耳机已断开，训练已自动暂停</div>
+          <div class="muted">训练计时已暂停。重连耳机后继续。</div>
+          <button class="cta-btn" style="margin-top:6px;" onclick="reconnectMidSession()">模拟重连耳机并继续</button>
+          <button class="sec-btn" onclick="stopAndExitTraining()">结束本次训练</button>
+        </div>
+
+        <div id="modal-confirm-stop" class="overlay-mask">
+          <div style="font-size:38px;">🛑</div>
+          <div style="font-size:16px; font-weight:700;">确认终止本次训练？</div>
+          <div class="muted">提前终止将不计入今日打卡进度。</div>
+          <button class="sec-btn" style="background:var(--rose); color:#fff; border:none;" onclick="stopAndExitTraining()">确认终止训练</button>
+          <button class="cta-btn" onclick="cancelStopConfirm()">继续坚持训练</button>
+        </div>
+
+        <div id="modal-rpe" class="overlay-mask">
+          <div style="font-size:38px;">🎉</div>
+          <div style="font-size:16px; font-weight:700;">本次训练已完成</div>
+          <div class="muted">刚才的强度体感如何？</div>
+          <button class="sec-btn" onclick="submitRpe('太轻松')">😅 太轻松（下次加量）</button>
+          <button class="cta-btn" onclick="submitRpe('刚刚好')">👌 刚刚好（保持节奏）</button>
+          <button class="sec-btn" onclick="submitRpe('有点吃力')">🥵 有点吃力（下次减负）</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <aside class="spec-panel">
+    <div>
+      <h1 style="font-size:20px">生活助手交互原型</h1>
+      <p class="muted" style="margin-top:6px">在模拟手机上操作系统设置和 PC 肌训练。耳机、系统权限、训练口令及 NAS 连接使用演示状态。</p>
+    </div>
+    <nav class="nav-pills" aria-label="页面直达">
+      <button class="nav-pill" onclick="goTo('page-home')">生活助手首页</button>
+      <button class="nav-pill" onclick="goTo('page-sys-settings')">系统设置</button>
+      <button class="nav-pill" onclick="goTo('page-voice-hub')">语音包</button>
+      <button class="nav-pill" onclick="goTo('page-pc-home')">PC 肌训练</button>
+      <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>
+      <button class="nav-pill" onclick="goTo('page-pc-notify')">训练提醒</button>
+      <button class="nav-pill" onclick="goTo('page-tutorial')">3D 教学</button>
+      <button class="nav-pill" onclick="startTraining(true)">训练执行</button>
+    </nav>
+    <div class="sim-bar">
+      <button class="chip" id="sim-hs-btn" onclick="toggleHeadsetSim()">🎧 耳机：已连接</button>
+      <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
+      <button class="chip" id="sim-complete-btn" hidden onclick="finishTrainingDemo()">模拟课表结束</button>
+    </div>
+    <div>
+      <h2 class="muted" style="margin-bottom:6px">操作记录</h2>
+      <div id="log-box" class="log-box" role="log" aria-live="polite"></div>
+    </div>
+    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a></p>
+  </aside>
+</div>
+
+<script src="prototype-data.js"></script>
+<script src="accent-picker.js"></script>
+<script src="prototype.js"></script>
+</body>
+</html>

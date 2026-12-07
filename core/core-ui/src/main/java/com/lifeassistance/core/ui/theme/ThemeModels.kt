@@ -10,10 +10,10 @@ enum class ThemeMode(val label: String) {
 
 enum class AccentPalette(
     val label: String,
-    val primaryDark: Color,
-    val primaryLight: Color,
-    val secondaryDark: Color,
-    val secondaryLight: Color,
+    val primaryDark: Color = Color.Unspecified,
+    val primaryLight: Color = Color.Unspecified,
+    val secondaryDark: Color = Color.Unspecified,
+    val secondaryLight: Color = Color.Unspecified,
 ) {
     EMERALD(
         label = "翡翠绿",
@@ -43,9 +43,11 @@ enum class AccentPalette(
         secondaryDark = Color(0xFFC084FC),
         secondaryLight = Color(0xFF8B5CF6),
     ),
+    CUSTOM(label = "自定义"),
 }
 
 data class ThemeConfig(
     val mode: ThemeMode = ThemeMode.DARK,
     val accent: AccentPalette = AccentPalette.EMERALD,
+    val customAccent: Color? = null,
 )

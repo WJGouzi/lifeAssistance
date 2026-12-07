@@ -1,33 +1,37 @@
 # lifeAssistance（生活助手）
 
-面向个人日常使用的可扩展 Android 原生工具箱，采用 **「统一底座 + 插件化工具模块」** 架构。
+生活助手是面向个人日常使用的 Android 工具箱。应用提供统一的首页、主题、隐私、语音、提醒和备份能力，首个工具为 PC 肌训练。
 
-- **技术栈**：Kotlin · Jetpack Compose · Material 3 · Hilt · Room · DataStore · Media3
-- **目标平台**：Android（`minSdk 28` / `targetSdk 35`，基准适配 vivo X200 Pro mini 6.31" 120Hz OriginOS 5）
-- **核心文档**：
-  - [产品需求文档 `docs/PRD_V1.0.0.md`](./docs/PRD_V1.0.0.md)
-  - [Git 仓库与分支规范 `docs/GIT_WORKFLOW.md`](./docs/GIT_WORKFLOW.md)
-  - [高保真交互原型 `docs/prototypes/index.html`](./docs/prototypes/index.html)
+- 稳定版本 · V1.0.0（Git 标签 `v1.0.0`）
+- 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
+- Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
+- 应用包名 · `com.wj.personalAssistance`
+
+## 文档
+
+- [版本记录与 Git 工作流](./docs/系统文档/GIT_WORKFLOW.md)
+- [文档总目录](./docs/README.md)
+- [生活助手系统 PRD](./docs/系统文档/PRD_V1.0.0.md)
+- [PC 肌训练工具 PRD](./docs/工具文档/PC肌训练/PRD.md)
+- [交互式 HTML 原型](./docs/系统文档/prototypes/index.html)
 
 ## 模块结构
 
-```text
-lifeAssistance/
-├── app/                         # 壳工程：首页 Dashboard、导航、系统设置、在线语音包广场
-├── core/
-│   ├── core-ui/                 # Material 3 主题换肤（暗夜/浅色/跟随系统 + 多主题色）、基础组件
-│   ├── core-tool-api/           # 插件注册协议（ToolPlugin、ToolRegistry、BackupContributor）
-│   ├── core-audio/              # 耳机佩戴检测门禁、音频会话与语音包管理接口
-│   ├── core-notify/             # 纯本地精准定时推送（AlarmManager + BootReceiver）与 OriginOS 保活自检
-│   ├── core-security/           # 工具级生物识别锁（BiometricPrompt）、通知文案脱敏
-│   └── core-backup/             # 本地 JSON/ZIP 导出导入 & 绿联 NAS WebDAV 同步（默认隐藏，配置后激活）
-└── feature/
-    └── feature-pc-trainer/      # V1.0.0 首期工具：男士 PC 肌训练
-```
+| 模块 | 职责 |
+| --- | --- |
+| `app` | 应用壳、首页、系统设置、语音包管理和导航 |
+| `core-ui` / `core-tool-api` | 全局主题和性别偏好、公共界面组件、工具注册和备份协议 |
+| `core-audio` / `core-security` | 耳机状态、节拍提示音与语音包，生物识别和隐私偏好 |
+| `core-notify` / `core-backup` | Android 本地定时通知，本地 JSON 导出和手动 NAS WebDAV 备份 |
+| `feature-pc-trainer` | 训练计划和打卡、3D 教学、音频训练、工具提醒 |
 
 ## 本地构建
 
+macOS 上使用 JDK 17 和 Android SDK 35。
+
 ```bash
-export JAVA_HOME=/Users/wangjun/Library/Java/JavaVirtualMachines/corretto-17.0.18/Contents/Home
-./gradlew assembleDebug
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+./gradlew :app:assembleDebug
 ```
+
+调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。从仓库根目录运行 `python3 -m http.server 8765` 后，可通过浏览器打开原型，使用仓库内的 3D 和试听资源。[原型使用说明](./docs/系统文档/PRD_V1.0.0.md#原型与验收)
