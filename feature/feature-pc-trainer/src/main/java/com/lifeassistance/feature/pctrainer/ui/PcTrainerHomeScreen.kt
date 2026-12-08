@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ import com.lifeassistance.core.audio.HeadsetMonitor
 import com.lifeassistance.core.audio.HeadsetState
 import com.lifeassistance.core.audio.VoicePack
 import com.lifeassistance.core.audio.VoicePackRepository
+import com.lifeassistance.feature.pctrainer.R
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.data.PcTrainerState
 import com.lifeassistance.feature.pctrainer.data.PlanStage
@@ -256,19 +258,16 @@ fun PcTrainerHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    IconButton(
+                        onClick = onOpenPlans,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenPlans),
+                            .size(38.dp)
+                            .semantics { contentDescription = "切换计划" },
                     ) {
-                        Text(
-                            text = "📅 切换计划",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                        Icon(
+                            painter = painterResource(R.drawable.ic_training_plan_cards),
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                     IconButton(
