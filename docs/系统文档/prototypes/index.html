@@ -648,7 +648,7 @@
       <div class="status-bar">
         <span>19:05</span>
         <div class="punch-hole"></div>
-        <span>5G 🔋92%</span>
+        <span id="demo-network-indicator">Wi-Fi 🔋92%</span>
       </div>
 
       <div class="screen-container">
@@ -666,15 +666,14 @@
           <div class="card">
             <div class="card-title">
               <span>📅 今日概览</span>
-              <span class="chip" id="privacy-chip" onclick="toggleDesensitize()">隐私：开启</span>
+              <span style="display:flex; align-items:center; gap:8px;">
+                <span class="chip" id="home-nas-status" role="status" hidden></span>
+                <span class="chip" id="privacy-chip" onclick="toggleDesensitize()">隐私：开启</span>
+              </span>
             </div>
             <div id="overview-line" style="display:flex; align-items:center; gap:8px; font-size:12px;">
               <span class="dot"></span>
               <span>今日待办：1 项习惯待完成</span>
-            </div>
-            <!-- 仅在配置了 NAS 地址后才显示同步状态 (Feedback #6) -->
-            <div id="home-nas-line" class="muted" style="font-size:11px; margin-top:5px; display:none;">
-              ☁️ 绿联 NAS WebDAV · 已连接
             </div>
           </div>
 
@@ -1280,6 +1279,13 @@
       <button class="chip" id="sim-hs-btn" onclick="toggleHeadsetSim()">🎧 耳机：已连接</button>
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
       <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
+      <label>模拟 NAS 网络
+        <select class="chip" id="sim-nas-network" onchange="renderNas()">
+          <option value="reachable">Wi-Fi · NAS 可达</option>
+          <option value="unreachable">Wi-Fi · NAS 不可达</option>
+          <option value="mobile">移动网络</option>
+        </select>
+      </label>
       <button class="chip" id="sim-complete-btn" hidden onclick="finishTrainingDemo()">模拟课表结束</button>
     </div>
     <div>

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -47,17 +49,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.lifeassistance.core.backup.NasConfig
 import com.lifeassistance.core.backup.NasConfigRepository
+import com.lifeassistance.core.backup.NasReachability
 import com.lifeassistance.core.security.BiometricAuthHelper
 import com.lifeassistance.core.security.PrivacyPreferencesRepository
 import com.lifeassistance.core.security.PrivacySettings
@@ -78,7 +83,6 @@ import javax.inject.Inject
 data class HomeUiState(
     val tools: List<ToolPlugin> = emptyList(),
     val privacy: PrivacySettings = PrivacySettings(),
-    val nasConfig: NasConfig = NasConfig(),
     val hasPendingPcTraining: Boolean = false,
 )
 
@@ -90,16 +94,16 @@ class HomeDashboardViewModel @Inject constructor(
     pcTrainerRepository: PcTrainerRepository,
 ) : ViewModel() {
 
+    val nasReachability = nasConfigRepository.observeReachability()
+
     val uiState = combine(
         privacyRepository.settings,
-        nasConfigRepository.config,
         toolOrder.tools,
         pcTrainerRepository.hasPendingTrainingToday,
-    ) { privacy, nas, tools, hasPendingPcTraining ->
+    ) { privacy, tools, hasPendingPcTraining ->
         HomeUiState(
             tools = tools,
             privacy = privacy,
-            nasConfig = nas,
             hasPendingPcTraining = hasPendingPcTraining,
         )
     }.stateIn(
@@ -138,6 +142,10 @@ fun HomeDashboardScreen(
     viewModel: HomeDashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val nasReachability by viewModel.nasReachability.collectAsStateWithLifecycle(
+        initialValue = NasReachability.NOT_CONFIGURED,
+        minActiveState = Lifecycle.State.RESUMED,
+    )
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isPcLocked = "pc_trainer" in state.privacy.lockedToolIds
@@ -228,30 +236,10 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (state.nasConfig.isConfigured) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CloudDone,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                        Text(
-                                            text = "NAS",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            }
+                            NasStatusBadge(
+                                status = nasReachability,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -350,6 +338,40 @@ fun HomeDashboardScreen(
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NasStatusBadge(status: NasReachability, modifier: Modifier = Modifier) {
+    val (icon, label) = when (status) {
+        NasReachability.NOT_CONFIGURED -> return
+        NasReachability.WIFI_REQUIRED -> Icons.Rounded.CloudOff to "仅 Wi-Fi 下检测"
+        NasReachability.CHECKING -> Icons.Rounded.CloudQueue to "检测中"
+        NasReachability.REACHABLE -> Icons.Rounded.CloudDone to "NAS"
+        NasReachability.UNREACHABLE -> Icons.Rounded.CloudOff to "NAS 不可达"
+    }
+    val reachable = status == NasReachability.REACHABLE
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (reachable) colors.primary else colors.onSurfaceVariant
+    Surface(
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = when (status) {
+                NasReachability.REACHABLE -> "NAS 可达"
+                NasReachability.CHECKING, NasReachability.WIFI_REQUIRED -> "NAS $label"
+                else -> label
+            }
+        },
+        shape = RoundedCornerShape(10.dp),
+        color = if (reachable) colors.primaryContainer else colors.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(13.dp))
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = foreground)
         }
     }
 }

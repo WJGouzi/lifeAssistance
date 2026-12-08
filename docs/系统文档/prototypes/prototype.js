@@ -416,7 +416,16 @@ function renderNas() {
   byId('nas-badge').style.color = connected ? 'var(--accent)' : 'var(--amber)';
   byId('nas-configured-box').style.display = connected ? 'flex' : 'none';
   byId('nas-unconfigured-box').style.display = connected ? 'none' : 'flex';
-  byId('home-nas-line').style.display = connected ? 'block' : 'none';
+  const network = byId('sim-nas-network').value;
+  const homeStatus = byId('home-nas-status');
+  homeStatus.hidden = !connected;
+  homeStatus.textContent = {
+    reachable: '☁ NAS',
+    unreachable: 'NAS 不可达',
+    mobile: '仅 Wi-Fi 下检测'
+  }[network];
+  homeStatus.style.color = network === 'reachable' ? 'var(--accent)' : 'var(--muted)';
+  byId('demo-network-indicator').textContent = (network === 'mobile' ? '5G' : 'Wi-Fi') + ' 🔋92%';
   byId('nas-saved-url').textContent = savedNasDemo?.url ?? '';
   byId('nas-sync-status').textContent = savedNasDemo?.lastBackup
     ? '上次成功备份 ' + new Date(savedNasDemo.lastBackup).toLocaleString('zh-CN', {hour12: false})
