@@ -1133,7 +1133,7 @@
         <div id="page-tool-management" class="page">
           <div class="top-bar">
             <h1 class="top-title"><button class="nav-back" id="tool-management-back" type="button" aria-label="返回" onclick="backFromToolManagement()">←</button>工具管理</h1>
-            <button class="nav-action" id="finish-tool-edit" type="button" aria-label="完成编辑" hidden onclick="setToolEditing(false)">
+            <button class="nav-action" id="finish-tool-edit" type="button" aria-label="完成编辑" hidden onclick="finishToolEditing()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m5 12 4.5 4.5L19 7"/>
               </svg>
@@ -1143,6 +1143,7 @@
             <h2 class="tool-list-label">首页工具</h2>
             <ul id="managed-tools" aria-label="工具列表"></ul>
             <p class="muted" id="tool-edit-hint"></p>
+            <p class="tool-edit-error" id="tool-edit-error" role="status" hidden></p>
             <button class="tool-text-button tool-restore" id="restore-tool-layout" type="button" hidden onclick="openRestoreToolLayout(this)">恢复默认</button>
             <p class="tool-sr-only" id="tool-order-status" aria-live="polite"></p>
           </div>
@@ -1161,11 +1162,13 @@
               </div>
               <div class="tool-icon-options" id="tool-icon-options" role="group" aria-label="可用图标"></div>
             </div>
-            <p class="muted" id="restore-tool-description" hidden>所有工具都会重新显示在首页，并恢复默认顺序和图标。原先开启的定时推送将恢复。</p>
+            <p class="muted" id="tool-sheet-description" hidden></p>
+            <p class="tool-edit-error" id="tool-sheet-error" role="status" hidden></p>
             <div class="tool-sheet-actions">
-              <button class="sec-btn" type="button" onclick="closeToolManagementSheet()">取消</button>
+              <button class="sec-btn" id="tool-sheet-cancel" type="button" onclick="closeToolManagementSheet()">取消</button>
               <button class="cta-btn" id="tool-sheet-confirm" type="button"></button>
             </div>
+            <button class="tool-text-button tool-discard" id="tool-sheet-discard" type="button" hidden>放弃并退出</button>
           </div>
         </div>
 

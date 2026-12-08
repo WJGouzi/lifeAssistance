@@ -10,7 +10,7 @@ const defaultToolOrder = [...toolDefinitions.keys()];
 const toolRows = new Map();
 let toolLayout;
 let toolSheet;
-let toolEditing = false;
+let toolDraft = null;
 let toolManagementParent = 'page-sys-settings';
 let cancelManagedToolDrag = () => {};
 
@@ -38,14 +38,16 @@ function toolHasRunningTask(id) {
 }
 
 function renderManagedToolAvailability() {
+  const {hidden} = editableToolLayout();
   for (const [id, {toggle, switchTrack, note}] of toolRows) {
     const running = toolHasRunningTask(id);
-    const hidden = toolIsHidden(id);
+    const draftHidden = hidden.includes(id);
     toggle.disabled = running;
-    switchTrack.textContent = hidden ? '隐藏' : '显示';
+    toggle.setAttribute('aria-checked', String(!draftHidden));
+    switchTrack.textContent = draftHidden ? '隐藏' : '显示';
     const runningMessage = '训练结束后可更改';
     const reminderMessage = '定时推送已暂停。';
-    const message = running ? runningMessage : hidden && toolDefinitions.get(id).reminders ? reminderMessage : '';
+    const message = running ? runningMessage : toolIsHidden(id) && toolDefinitions.get(id).reminders ? reminderMessage : '';
     note.textContent = message;
     note.hidden = !message;
   }
@@ -69,25 +71,32 @@ function updateToolOrder(parent, elements) {
 
 function renderToolLayout() {
   const home = byId('home-tools');
-  const list = byId('managed-tools');
   updateToolOrder(home, toolLayout.order.map(id => byId(toolDefinitions.get(id).cardId)));
-  updateToolOrder(list, toolLayout.order.map(id => toolRows.get(id).row));
   for (const [id, tool] of toolDefinitions) {
-    const visible = !toolLayout.hidden.includes(id);
-    const {icon, iconPreview, toggle} = toolRows.get(id);
-    const glyph = toolGlyph(id, toolLayout.icons[id]);
-    byId(tool.cardId).hidden = !visible;
-    byId('home-icon-' + id).textContent = glyph;
-    icon.textContent = glyph;
-    iconPreview.textContent = glyph;
-    toggle.setAttribute('aria-checked', String(visible));
+    byId(tool.cardId).hidden = toolIsHidden(id);
+    byId('home-icon-' + id).textContent = toolGlyph(id, toolLayout.icons[id]);
   }
-  renderManagedToolAvailability();
+  renderManagedTools();
   byId('overview-line').hidden = toolIsHidden('pc-trainer');
   const visibleCount = toolLayout.order.length - toolLayout.hidden.length;
   home.hidden = visibleCount === 0;
   byId('home-tools-empty').hidden = visibleCount > 0;
   byId('home-tool-sort-hint').hidden = visibleCount < 2;
+}
+
+function editableToolLayout() {
+  return toolDraft ?? toolLayout;
+}
+
+function renderManagedTools() {
+  const {order, icons} = editableToolLayout();
+  updateToolOrder(byId('managed-tools'), order.map(id => toolRows.get(id).row));
+  for (const [id, {icon, iconPreview}] of toolRows) {
+    const glyph = toolGlyph(id, icons[id]);
+    icon.textContent = glyph;
+    iconPreview.textContent = glyph;
+  }
+  renderManagedToolAvailability();
 }
 
 function saveToolLayout(next, message) {
@@ -98,21 +107,33 @@ function saveToolLayout(next, message) {
   logAction(message);
 }
 
+function updateEditableToolLayout(next, message) {
+  if (!toolDraft) {
+    saveToolLayout(next, message);
+    return;
+  }
+  toolDraft = next;
+  byId('tool-edit-error').hidden = true;
+  renderManagedTools();
+}
+
 function moveManagedTool(id, position) {
-  const order = [...toolLayout.order];
+  const layout = editableToolLayout();
+  const order = [...layout.order];
   const current = order.indexOf(id);
   if (current === position || position < 0 || position >= order.length) return;
   order.splice(position, 0, ...order.splice(current, 1));
   const message = `「${toolDefinitions.get(id).name}」已移到第 ${position + 1} 位`;
-  saveToolLayout({...toolLayout, order}, message);
+  updateEditableToolLayout({...layout, order}, message);
   byId('tool-order-status').textContent = message;
 }
 
 function toggleToolVisibility(id) {
   if (toolHasRunningTask(id)) return;
-  const wasHidden = toolLayout.hidden.includes(id);
-  const hidden = wasHidden ? toolLayout.hidden.filter(item => item !== id) : [...toolLayout.hidden, id];
-  saveToolLayout({...toolLayout, hidden}, `「${toolDefinitions.get(id).name}」${wasHidden ? '已在首页显示' : '已从首页隐藏'}`);
+  const layout = editableToolLayout();
+  const wasHidden = layout.hidden.includes(id);
+  const hidden = wasHidden ? layout.hidden.filter(item => item !== id) : [...layout.hidden, id];
+  updateEditableToolLayout({...layout, hidden}, `「${toolDefinitions.get(id).name}」${wasHidden ? '已在首页显示' : '已从首页隐藏'}`);
 }
 
 function openToolManagementFromHome() {
@@ -121,15 +142,57 @@ function openToolManagementFromHome() {
 
 function backFromToolManagement() {
   if (toolSheet) closeToolManagementSheet();
-  else if (!cancelManagedToolDrag()) {
-    if (toolEditing) setToolEditing(false);
-    else goTo(toolManagementParent, undefined, {keepScroll: true});
+  else if (!cancelManagedToolDrag()) goTo(toolManagementParent, undefined, {keepScroll: true});
+}
+
+function toolDraftVisibilityChanged(id) {
+  return toolDraft.hidden.includes(id) !== toolLayout.hidden.includes(id);
+}
+
+function hasToolDraftChanges() {
+  return toolDraft.order.some((id, index) => id !== toolLayout.order[index]) ||
+    defaultToolOrder.some(id => toolDraftVisibilityChanged(id) || toolDraft.icons[id] !== toolLayout.icons[id]);
+}
+
+function finishToolEditing() {
+  if (!toolDraft) return true;
+  if (defaultToolOrder.some(id => toolDraftVisibilityChanged(id) && toolHasRunningTask(id))) {
+    const error = byId(toolSheet ? 'tool-sheet-error' : 'tool-edit-error');
+    error.textContent = '工具任务结束后才能保存显示状态。';
+    error.hidden = false;
+    return false;
   }
+  const next = toolDraft;
+  const changed = hasToolDraftChanges();
+  setToolEditing(false);
+  if (changed) saveToolLayout(next, '已保存工具布局');
+  return true;
+}
+
+function requestToolManagementExit(navigate) {
+  if (currentPageId !== 'page-tool-management' || !toolDraft) return false;
+  if (toolSheet) return true;
+  cancelManagedToolDrag();
+  const dirty = hasToolDraftChanges();
+  const leave = () => {
+    closeToolManagementSheet();
+    navigate();
+  };
+  showToolManagementSheet(byId('tool-management-back'), dirty ? '保存修改后退出？' : '退出编辑？', dirty ? '保存并退出' : '退出', () => {
+    if (finishToolEditing()) leave();
+  }, {
+    description: dirty ? '工具布局还有待保存的修改。' : '当前没有待保存的修改。',
+    cancelLabel: '继续编辑',
+    discard: dirty ? () => { setToolEditing(false); leave(); } : null,
+  });
+  byId('tool-icon-panel').hidden = true;
+  return true;
 }
 
 function setToolEditing(editing) {
   if (!editing) cancelManagedToolDrag();
-  toolEditing = editing;
+  toolDraft = editing ? toolDraft ?? toolLayout : null;
+  byId('tool-edit-error').hidden = true;
   byId('managed-tools').toggleAttribute('data-editing', editing);
   const finish = byId('finish-tool-edit');
   const returnFocus = !editing && document.activeElement === finish;
@@ -137,7 +200,7 @@ function setToolEditing(editing) {
   if (returnFocus) byId('tool-management-back').focus({preventScroll: true});
   byId('restore-tool-layout').hidden = !editing;
   byId('tool-edit-hint').textContent = editing
-    ? '拖动把手调整顺序，点左侧图标可更换。'
+    ? '拖动把手排序，点左侧换图标，点勾保存。'
     : '长按工具可调整顺序或更换图标。';
   for (const {row, icon, iconPreview, grip} of toolRows.values()) {
     row.tabIndex = editing ? -1 : 0;
@@ -145,17 +208,26 @@ function setToolEditing(editing) {
     iconPreview.hidden = editing;
     grip.hidden = !editing;
   }
+  renderManagedTools();
 }
 
-function showToolManagementSheet(origin, title, confirmLabel, confirm) {
+function showToolManagementSheet(origin, title, confirmLabel, confirm, {description = '', cancelLabel = '取消', discard = null} = {}) {
   const sheet = byId('tool-management-sheet');
   toolSheet = {origin};
   byId('tool-sheet-title').textContent = title;
   const action = byId('tool-sheet-confirm');
   action.textContent = confirmLabel;
   action.onclick = confirm;
+  const note = byId('tool-sheet-description');
+  note.textContent = description;
+  note.hidden = !description;
+  byId('tool-sheet-cancel').textContent = cancelLabel;
+  byId('tool-sheet-error').hidden = true;
+  const discardButton = byId('tool-sheet-discard');
+  discardButton.hidden = !discard;
+  discardButton.onclick = discard;
   sheet.classList.add('show');
-  byId('tool-sheet-close').focus();
+  byId('tool-sheet-cancel').focus();
   byId('page-tool-management').inert = true;
   floatingWorkout.card.inert = true;
 }
@@ -173,9 +245,8 @@ function openToolIconPicker(id, origin) {
   const tool = toolDefinitions.get(id);
   const preview = byId('tool-icon-preview');
   const options = byId('tool-icon-options');
-  let draft = toolLayout.icons[id] ?? '';
+  let draft = editableToolLayout().icons[id] ?? '';
   byId('tool-icon-panel').hidden = false;
-  byId('restore-tool-description').hidden = true;
   byId('tool-icon-preview-name').textContent = tool.name;
   preview.textContent = toolGlyph(id, draft);
   options.replaceChildren();
@@ -192,22 +263,21 @@ function openToolIconPicker(id, origin) {
     options.append(option);
   }
   showToolManagementSheet(origin, '更换图标', '应用', () => {
-    const icons = {...toolLayout.icons};
+    const layout = editableToolLayout();
+    const icons = {...layout.icons};
     if (draft) icons[id] = draft;
     else delete icons[id];
-    saveToolLayout({...toolLayout, icons}, `「${tool.name}」已更新图标`);
+    updateEditableToolLayout({...layout, icons}, `「${tool.name}」已更新图标`);
     closeToolManagementSheet();
   });
 }
 
 function openRestoreToolLayout(origin) {
   byId('tool-icon-panel').hidden = true;
-  byId('restore-tool-description').hidden = false;
   showToolManagementSheet(origin, '恢复默认布局？', '恢复默认', () => {
-    if (toolLayout.hidden.some(toolHasRunningTask)) return;
-    saveToolLayout({order: [...defaultToolOrder], hidden: [], icons: {}}, '已恢复默认工具布局');
+    updateEditableToolLayout({order: [...defaultToolOrder], hidden: [], icons: {}}, '已恢复默认工具布局');
     closeToolManagementSheet();
-  });
+  }, {description: '保存后，所有工具都会重新显示在首页，并恢复默认顺序和图标。原先开启的定时推送将恢复。'});
 }
 
 const reduceToolMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -255,7 +325,7 @@ function enableManagedToolDrag(list) {
     const currentScale = getComputedStyle(body).scale;
     animateToolRows(list, () => {
       if (commit) moveManagedTool(id, position);
-      else renderToolLayout();
+      else renderManagedTools();
     });
     list.removeAttribute('data-reordering');
     row.removeAttribute('data-dragging');
@@ -280,9 +350,9 @@ function enableManagedToolDrag(list) {
     if (!row || (event.target.closest('button') && !grip) || !event.isPrimary || event.button !== 0 || gesture) return;
     const id = row.dataset.toolId;
     gesture = {id, pointer: event.pointerId, startY: event.clientY, startX: event.clientX,
-      position: toolLayout.order.indexOf(id), active: false};
+      position: editableToolLayout().order.indexOf(id), active: false};
     list.setPointerCapture(event.pointerId);
-    if (grip && toolEditing) begin();
+    if (grip && toolDraft) begin();
     else gesture.timer = setTimeout(begin, 380);
   });
   list.addEventListener('pointermove', event => {
@@ -351,13 +421,13 @@ function setupToolManagement() {
     grip.addEventListener('keydown', event => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
       event.preventDefault();
-      animateToolRows(list, () => moveManagedTool(id, toolLayout.order.indexOf(id) + (event.key === 'ArrowUp' ? -1 : 1)));
+      animateToolRows(list, () => moveManagedTool(id, editableToolLayout().order.indexOf(id) + (event.key === 'ArrowUp' ? -1 : 1)));
       grip.focus();
     });
     row.setAttribute('aria-label', tool.name);
     row.setAttribute('aria-describedby', 'tool-edit-hint');
     row.addEventListener('keydown', event => {
-      if (event.target !== row || event.key !== 'Enter' || toolEditing) return;
+      if (event.target !== row || event.key !== 'Enter' || toolDraft) return;
       setToolEditing(true);
       grip.focus();
     });

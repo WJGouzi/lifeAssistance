@@ -1,6 +1,7 @@
 package com.lifeassistance.core.toolapi
 
 import android.content.Context
+import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,20 @@ data class ToolAvailability(
 /** Serializes changes to visibility with the start and finish of tool work. */
 @Singleton
 class ToolVisibility @Inject constructor(@ApplicationContext context: Context) {
-    private val prefs = context.getSharedPreferences("tool_visibility", Context.MODE_PRIVATE)
+    companion object {
+        const val HOME_PREFERENCES = "home_layout"
+    }
+
+    private val prefs = context.getSharedPreferences(HOME_PREFERENCES, Context.MODE_PRIVATE).also { home ->
+        if (!home.contains("hidden")) {
+            val old = context.getSharedPreferences("tool_visibility", Context.MODE_PRIVATE)
+            val edit = home.edit().putStringSet("hidden", old.getStringSet("hidden", null)?.toSet().orEmpty())
+            for ((key, value) in old.all) {
+                if (key.startsWith("changed_") && value is Long) edit.putLong(key, value)
+            }
+            edit.apply()
+        }
+    }
     private val current = MutableStateFlow(ToolAvailability(hiddenIds = prefs.getStringSet("hidden", null).orEmpty().toSet()))
     private val activeTasks = mutableMapOf<String, Int>()
     val state = current.asStateFlow()
@@ -26,18 +40,20 @@ class ToolVisibility @Inject constructor(@ApplicationContext context: Context) {
     @Synchronized
     fun setHidden(id: String, hidden: Boolean): Boolean {
         val ids = current.value.hiddenIds
+        if ((id in ids) == hidden) return true
         return replaceHidden(if (hidden) ids + id else ids - id)
     }
 
+    /** Save UI layout preferences with visibility in one edit while task starts are excluded. */
     @Synchronized
-    fun replaceHidden(hiddenIds: Set<String>): Boolean {
+    fun replaceHidden(hiddenIds: Set<String>, writeLayout: SharedPreferences.Editor.() -> Unit = {}): Boolean {
         val state = current.value
         val changed = (state.hiddenIds - hiddenIds) + (hiddenIds - state.hiddenIds)
-        if (changed.isEmpty()) return true
         if (changed.any { it in state.busyIds }) return false
         val now = System.currentTimeMillis()
         val edit = prefs.edit().putStringSet("hidden", hiddenIds)
         changed.forEach { id -> edit.putLong("changed_$id", now) }
+        edit.writeLayout()
         edit.apply()
         current.value = state.copy(hiddenIds = hiddenIds.toSet())
         return true

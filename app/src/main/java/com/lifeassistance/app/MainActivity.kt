@@ -50,6 +50,8 @@ object AppRoutes {
     const val OPEN_SOURCE = "open_source"
 }
 
+private const val TOOL_MANAGEMENT_TRAINING_REQUEST = "tool_management_training_request"
+
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
 
@@ -86,8 +88,18 @@ class MainActivity : FragmentActivity() {
                 val route = entry?.destination?.route
                 var homeCardVisible by remember { mutableStateOf(true) }
                 val openFromNotification by openTrainingFromNotification.collectAsStateWithLifecycle()
-                val openTraining = {
+                val navigateToTraining = {
                     if (training.isActive) navController.navigate(PcTrainerRoutes.TRAINING) { launchSingleTop = true }
+                }
+                val openTraining = {
+                    if (training.isActive) {
+                        val current = navController.currentBackStackEntry
+                        if (current?.destination?.route == AppRoutes.TOOL_MANAGEMENT) {
+                            current.savedStateHandle[TOOL_MANAGEMENT_TRAINING_REQUEST] = true
+                        } else {
+                            navigateToTraining()
+                        }
+                    }
                 }
                 LaunchedEffect(openFromNotification, route) {
                     if (openFromNotification && route != null) {
@@ -132,8 +144,17 @@ class MainActivity : FragmentActivity() {
                         composable(AppRoutes.VOICE_HUB) {
                             VoiceHubScreen(onBack = { navController.popBackStack() })
                         }
-                        composable(AppRoutes.TOOL_MANAGEMENT) {
-                            ToolManagementScreen(onBack = { navController.popBackStack() })
+                        composable(AppRoutes.TOOL_MANAGEMENT) { managementEntry ->
+                            val trainingExitRequested by managementEntry.savedStateHandle
+                                .getStateFlow(TOOL_MANAGEMENT_TRAINING_REQUEST, false).collectAsStateWithLifecycle()
+                            ToolManagementScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenTraining = navigateToTraining,
+                                trainingExitRequested = trainingExitRequested,
+                                onTrainingExitRequestConsumed = {
+                                    managementEntry.savedStateHandle[TOOL_MANAGEMENT_TRAINING_REQUEST] = false
+                                },
+                            )
                         }
                         composable(AppRoutes.ABOUT) {
                             AboutAppScreen(

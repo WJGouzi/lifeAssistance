@@ -52,6 +52,8 @@
 }
 .tool-list-label { padding: 0 12px; color: var(--muted); font-size: 12px; font-weight: 600; }
 #tool-edit-hint { padding: 0 12px; }
+.tool-edit-error { padding: 0 12px; font-size: 12px; color: color-mix(in srgb, var(--rose) 70%, var(--text)); }
+#tool-sheet-error { padding: 0; }
 .tool-text-button {
   min-height: 44px;
   padding: 0 4px 0 10px;
@@ -261,6 +263,7 @@ button.managed-tool-icon::after {
 .tool-icon-option[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
 .tool-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tool-sheet-actions button { min-height: 44px; }
+.tool-discard { align-self: stretch; color: color-mix(in srgb, var(--rose) 68%, var(--text)); }
 
 .about-app-identity {
   display: grid;

@@ -1,8 +1,10 @@
 package com.lifeassistance.app.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.lifeassistance.core.toolapi.ToolPlugin
 import com.lifeassistance.core.toolapi.ToolRegistry
+import com.lifeassistance.core.toolapi.ToolVisibility
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,12 +21,25 @@ enum class HomeToolIcon(val label: String, val glyph: String) {
 
 data class HomeToolLayoutState(val tools: List<ToolPlugin>, val icons: Map<String, HomeToolIcon> = emptyMap())
 
+internal fun HomeToolLayoutState.withMovedTool(toolId: String, targetId: String, hiddenIds: Set<String> = emptySet()): HomeToolLayoutState? {
+    val visibleSlots = tools.indices.filter { tools[it].id !in hiddenIds }
+    val visible = visibleSlots.map { tools[it] }.toMutableList()
+    val from = visible.indexOfFirst { it.id == toolId }
+    val to = visible.indexOfFirst { it.id == targetId }
+    if (from < 0 || to < 0 || from == to) return null
+    visible.add(to, visible.removeAt(from))
+    val order = tools.toMutableList()
+    visibleSlots.forEachIndexed { index, slot -> order[slot] = visible[index] }
+    return copy(tools = order)
+}
+
 @Singleton
 class HomeToolLayout @Inject constructor(
     @ApplicationContext context: Context,
     private val registry: ToolRegistry,
+    private val visibility: ToolVisibility,
 ) {
-    private val prefs = context.getSharedPreferences("home_layout", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(ToolVisibility.HOME_PREFERENCES, Context.MODE_PRIVATE)
     private val current = MutableStateFlow(read())
     val state = current.asStateFlow()
 
@@ -48,34 +63,22 @@ class HomeToolLayout @Inject constructor(
 
     @Synchronized
     fun move(toolId: String, targetId: String, hiddenIds: Set<String> = emptySet()): Boolean {
-        val layout = current.value
-        val visibleSlots = layout.tools.indices.filter { layout.tools[it].id !in hiddenIds }
-        val visible = visibleSlots.map { layout.tools[it] }.toMutableList()
-        val from = visible.indexOfFirst { it.id == toolId }
-        val to = visible.indexOfFirst { it.id == targetId }
-        if (from < 0 || to < 0 || from == to) return false
-        visible.add(to, visible.removeAt(from))
-        val order = layout.tools.toMutableList()
-        visibleSlots.forEachIndexed { index, slot -> order[slot] = visible[index] }
-        save(layout.copy(tools = order))
+        val next = current.value.withMovedTool(toolId, targetId, hiddenIds) ?: return false
+        prefs.edit().writeLayout(next).apply()
+        current.value = next
         return true
     }
 
-    @Synchronized
-    fun setIcon(id: String, icon: HomeToolIcon?) {
-        if (registry.findById(id) == null) return
-        val layout = current.value
-        save(layout.copy(icons = if (icon == null) layout.icons - id else layout.icons + (id to icon)))
-    }
+    fun defaults() = HomeToolLayoutState(registry.tools)
 
     @Synchronized
-    fun reset() = save(HomeToolLayoutState(registry.tools))
-
-    private fun save(layout: HomeToolLayoutState) {
-        prefs.edit()
-            .putString("tool_order", JSONArray(layout.tools.map { it.id }).toString())
-            .putString("tool_icons", JSONObject(layout.icons.mapValues { it.value.name }).toString())
-            .apply()
+    fun save(layout: HomeToolLayoutState, hiddenIds: Set<String>): Boolean {
+        if (!visibility.replaceHidden(hiddenIds) { writeLayout(layout) }) return false
         current.value = layout
+        return true
     }
+
+    private fun SharedPreferences.Editor.writeLayout(layout: HomeToolLayoutState): SharedPreferences.Editor =
+        putString("tool_order", JSONArray(layout.tools.map { it.id }).toString())
+            .putString("tool_icons", JSONObject(layout.icons.mapValues { it.value.name }).toString())
 }

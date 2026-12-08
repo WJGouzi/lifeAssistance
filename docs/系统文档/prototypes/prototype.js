@@ -58,6 +58,10 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
       !canOpenPrototypeTool('pc-trainer')) return;
   if (pageId === 'page-daily-briefing' && !canOpenPrototypeTool('daily-briefing')) return;
   if (currentPageId === 'page-train' && pageId !== currentPageId && session && !collapse) return;
+  if (currentPageId === 'page-tool-management') {
+    if (pageId === currentPageId && toolSheet) return;
+    if (pageId !== currentPageId && requestToolManagementExit(() => goTo(pageId, message, {collapse, keepScroll, toolParent}))) return;
+  }
   if (currentPageId === 'page-tutorial' && pageId !== currentPageId) {
     clearTutorialTrial();
     byId('tut-visual-box').replaceChildren();
@@ -318,6 +322,7 @@ function syncBriefingView() {
 
 function openDailyBriefing() {
   if (!canOpenPrototypeTool('daily-briefing')) return;
+  if (requestToolManagementExit(openDailyBriefing)) return;
   briefingReadToday = true;
   remember('briefing-read-today', true);
   renderBriefingHomeCard();
@@ -1141,6 +1146,7 @@ function fitWorkoutTitle(title) {
 
 function toggleTrainingScrollDemo() {
   if (!canOpenPrototypeTool('pc-trainer')) return;
+  if (requestToolManagementExit(toggleTrainingScrollDemo)) return;
   const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   if (currentPageId === 'page-home' && session && !dashboardWorkoutVisible()) {
     dashboardPage.scrollTo({top: 0, behavior});
@@ -1246,6 +1252,7 @@ function collapseTraining(focusCard = true) {
 
 function openTrainingSession() {
   if (!session || currentPageId === 'page-train') return;
+  if (requestToolManagementExit(openTrainingSession)) return;
   session.returnPage = currentPageId;
   goTo('page-train', '返回同一次训练');
   renderTraining();
@@ -1304,6 +1311,7 @@ function connectHeadsetAndUnlock() {
 
 function startTraining(directPreview = false) {
   if (!canOpenPrototypeTool('pc-trainer')) return;
+  if (requestToolManagementExit(() => startTraining(directPreview))) return;
   if (session) {
     openTrainingSession();
     return;

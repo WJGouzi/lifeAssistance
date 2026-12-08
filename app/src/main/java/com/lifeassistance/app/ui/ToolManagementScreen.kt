@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,55 +64,66 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifeassistance.core.toolapi.ToolAvailability
 import com.lifeassistance.core.toolapi.ToolPlugin
-import com.lifeassistance.core.toolapi.ToolVisibility
 import com.lifeassistance.core.ui.BackNavigationHeader
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-@HiltViewModel
-class ToolManagementViewModel @Inject constructor(
-    private val layout: HomeToolLayout,
-    private val visibility: ToolVisibility,
-) : ViewModel() {
-    val toolLayout = layout.state
-    val availability = visibility.state
-
-    fun move(id: String, targetId: String) = layout.move(id, targetId)
-    fun setIcon(id: String, icon: HomeToolIcon?) = layout.setIcon(id, icon)
-    fun setVisible(id: String, visible: Boolean) = visibility.setHidden(id, !visible)
-
-    fun restoreDefaults(): Boolean {
-        if (!visibility.replaceHidden(emptySet())) return false
-        layout.reset()
-        return true
-    }
-}
+private enum class ToolManagementExit { Back, Training }
+private const val SAVE_BLOCKED_MESSAGE = "工具任务结束后才能保存显示状态。"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ToolManagementScreen(onBack: () -> Unit, viewModel: ToolManagementViewModel = hiltViewModel()) {
-    val layout by viewModel.toolLayout.collectAsStateWithLifecycle()
+internal fun ToolManagementScreen(
+    onBack: () -> Unit,
+    onOpenTraining: () -> Unit,
+    trainingExitRequested: Boolean,
+    onTrainingExitRequestConsumed: () -> Unit,
+    viewModel: ToolManagementViewModel = hiltViewModel(),
+) {
+    val savedLayout by viewModel.toolLayout.collectAsStateWithLifecycle()
     val availability by viewModel.availability.collectAsStateWithLifecycle()
-    var editing by rememberSaveable { mutableStateOf(false) }
+    val draft = viewModel.draft
+    val editing = draft != null
+    val layout = draft?.layout ?: savedLayout
     var pickerToolId by rememberSaveable { mutableStateOf<String?>(null) }
     var draftIcon by rememberSaveable { mutableStateOf<HomeToolIcon?>(null) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
+    var pendingExit by rememberSaveable { mutableStateOf<ToolManagementExit?>(null) }
+    var saveBlocked by rememberSaveable { mutableStateOf(false) }
     val dragState = remember { ToolListDragState() }
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val goBack = {
-        when {
-            dragState.active?.dragging == true -> dragState.active = null
-            editing -> editing = false
-            else -> onBack()
+    fun leave(destination: ToolManagementExit) {
+        pendingExit = null
+        saveBlocked = false
+        when (destination) {
+            ToolManagementExit.Back -> onBack()
+            ToolManagementExit.Training -> onOpenTraining()
         }
     }
+
+    fun requestExit(destination: ToolManagementExit) {
+        if (viewModel.draft == null) leave(destination)
+        else if (pendingExit == null) {
+            saveBlocked = false
+            pendingExit = destination
+        }
+    }
+
+    val goBack = {
+        if (dragState.active?.dragging == true) dragState.active = null
+        else requestExit(ToolManagementExit.Back)
+    }
     BackHandler(enabled = editing, onBack = goBack)
+    LaunchedEffect(trainingExitRequested) {
+        if (trainingExitRequested) {
+            onTrainingExitRequestConsumed()
+            dragState.active = null
+            requestExit(ToolManagementExit.Training)
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbars) },
@@ -124,7 +136,10 @@ internal fun ToolManagementScreen(onBack: () -> Unit, viewModel: ToolManagementV
         ) {
             BackNavigationHeader("工具管理", goBack) {
                 if (editing) {
-                    IconButton(onClick = { dragState.active = null; editing = false }) {
+                    IconButton(onClick = {
+                        dragState.active = null
+                        if (!viewModel.save()) scope.launch { snackbars.showSnackbar(SAVE_BLOCKED_MESSAGE) }
+                    }) {
                         Icon(Icons.Rounded.Check, "完成编辑", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -139,7 +154,7 @@ internal fun ToolManagementScreen(onBack: () -> Unit, viewModel: ToolManagementV
                 layout = layout,
                 editing = editing,
                 dragState = dragState,
-                onEdit = { editing = true },
+                onEdit = viewModel::beginEditing,
                 onMove = viewModel::move,
                 modifier = Modifier.weight(1f, fill = false),
             ) { tool, moveBy ->
@@ -147,6 +162,7 @@ internal fun ToolManagementScreen(onBack: () -> Unit, viewModel: ToolManagementV
                     tool = tool,
                     customIcon = layout.icons[tool.id],
                     availability = availability,
+                    hidden = tool.id in (draft?.hiddenIds ?: availability.hiddenIds),
                     editing = editing,
                     onSetVisible = { visible ->
                         if (!viewModel.setVisible(tool.id, visible)) {
@@ -161,7 +177,7 @@ internal fun ToolManagementScreen(onBack: () -> Unit, viewModel: ToolManagementV
                 )
             }
             Text(
-                if (editing) "拖动把手调整顺序，点左侧图标可更换。" else "长按工具可调整顺序或更换图标。",
+                if (editing) "拖动把手排序，点左侧换图标，点勾保存。" else "长按工具可调整顺序或更换图标。",
                 modifier = Modifier.padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,16 +209,36 @@ internal fun ToolManagementScreen(onBack: () -> Unit, viewModel: ToolManagementV
             onDismiss = { confirmRestore = false },
             onConfirm = {
                 confirmRestore = false
-                if (!viewModel.restoreDefaults()) {
-                    scope.launch { snackbars.showSnackbar("请等工具任务结束后再恢复默认") }
-                }
+                viewModel.restoreDefaults()
             },
         ) {
             Text(
-                "所有工具都会重新显示在首页，并恢复默认顺序和图标。原先开启的定时推送将恢复。",
+                "保存后，所有工具都会重新显示在首页，并恢复默认顺序和图标。原先开启的定时推送将恢复。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+    val destination = pendingExit
+    if (destination != null && pickerTool == null && !confirmRestore) {
+        val dirty = viewModel.hasChanges()
+        ToolManagementSheet(
+            title = if (dirty) "保存修改后退出？" else "退出编辑？",
+            action = if (dirty) "保存并退出" else "退出",
+            cancelLabel = "继续编辑",
+            onDismiss = { pendingExit = null; saveBlocked = false },
+            onConfirm = {
+                if (viewModel.save()) leave(destination)
+                else saveBlocked = true
+            },
+            onDiscard = if (dirty) ({ viewModel.discard(); leave(destination) }) else null,
+        ) {
+            Text(
+                if (dirty) "工具布局还有待保存的修改。" else "当前没有待保存的修改。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (saveBlocked) Text(SAVE_BLOCKED_MESSAGE, color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -212,16 +248,16 @@ private fun ManagedToolRow(
     tool: ToolPlugin,
     customIcon: HomeToolIcon?,
     availability: ToolAvailability,
+    hidden: Boolean,
     editing: Boolean,
     onSetVisible: (Boolean) -> Unit,
     onIcon: () -> Unit,
     onMoveBy: (Int) -> Boolean,
 ) {
-    val hidden = tool.id in availability.hiddenIds
     val busy = tool.id in availability.busyIds
     val note = when {
         busy -> "任务结束后可更改"
-        hidden && tool.hasScheduledReminders -> "定时推送已暂停"
+        tool.id in availability.hiddenIds && tool.hasScheduledReminders -> "定时推送已暂停"
         else -> null
     }
     Row(
@@ -349,6 +385,8 @@ private fun ToolManagementSheet(
     action: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    cancelLabel: String = "取消",
+    onDiscard: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     ModalBottomSheet(
@@ -363,8 +401,13 @@ private fun ToolManagementSheet(
             }
             content()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(cancelLabel) }
                 Button(onClick = onConfirm, modifier = Modifier.weight(1f)) { Text(action) }
+            }
+            if (onDiscard != null) {
+                TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
+                    Text("放弃并退出", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }
