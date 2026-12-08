@@ -3,6 +3,7 @@
 生活助手是面向个人日常使用的 Android 工具箱。应用提供统一的首页、主题、隐私、语音、提醒和备份能力，首个工具为 PC 肌训练。
 
 - 稳定版本 · V1.1.0（Git 标签 `v1.1.0`）
+- 开发版本 · V1.2.0（`develop`）
 - 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
 - Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
 - 应用包名 · `com.wj.personalAssistance`
