@@ -3,6 +3,7 @@
 内置 PC 肌训练和每日简报，支持工具管理、主题、隐私保护、定时提醒和数据备份。
 
 - 稳定版本 · V1.2.0（Git 标签 `v1.2.0`）
+- 开发版本 · V1.2.1（`develop`）
 - 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
 - Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
 - 应用包名 · `com.wj.personalAssistance`
