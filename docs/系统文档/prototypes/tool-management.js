@@ -81,7 +81,6 @@ function renderToolLayout() {
   const visibleCount = toolLayout.order.length - toolLayout.hidden.length;
   home.hidden = visibleCount === 0;
   byId('home-tools-empty').hidden = visibleCount > 0;
-  byId('home-tool-sort-hint').hidden = visibleCount < 2;
 }
 
 function editableToolLayout() {

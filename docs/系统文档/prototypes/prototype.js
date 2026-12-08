@@ -153,7 +153,11 @@ function confirmOriginCheck(value) {
 function renderPrivacy() {
   byId('pc-lock-badge').hidden = !bioLockEnabled;
   byId('sim-bio-btn').textContent = '🔒 PC 肌隐私锁：' + (bioLockEnabled ? '开启' : '关闭');
-  byId('privacy-chip').textContent = '隐私：' + (privateOverview ? '开启' : '关闭');
+  const privacyButton = byId('overview-privacy');
+  privacyButton.setAttribute('aria-pressed', String(privateOverview));
+  privacyButton.title = privateOverview ? '隐私已开启' : '隐私已关闭';
+  byId('overview-eye-closed').toggleAttribute('hidden', !privateOverview);
+  byId('overview-eye-open').toggleAttribute('hidden', privateOverview);
   const summary = byId('overview-line').lastElementChild;
   summary.textContent = privateOverview
     ? '今日待办：1 项习惯待完成'
@@ -431,7 +435,16 @@ function renderNas() {
   byId('nas-badge').style.color = connected ? 'var(--accent)' : 'var(--amber)';
   byId('nas-configured-box').style.display = connected ? 'flex' : 'none';
   byId('nas-unconfigured-box').style.display = connected ? 'none' : 'flex';
-  byId('home-nas-line').style.display = connected ? 'block' : 'none';
+  const network = byId('sim-nas-network').value;
+  const homeStatus = byId('home-nas-status');
+  homeStatus.hidden = !connected;
+  homeStatus.textContent = {
+    reachable: '☁ NAS',
+    unreachable: 'NAS 不可达',
+    mobile: '仅 Wi-Fi 下检测'
+  }[network];
+  homeStatus.style.color = network === 'reachable' ? 'var(--accent)' : 'var(--muted)';
+  byId('demo-network-indicator').textContent = (network === 'mobile' ? '5G' : 'Wi-Fi') + ' 🔋92%';
   byId('nas-saved-url').textContent = savedNasDemo?.url ?? '';
   byId('nas-sync-status').textContent = savedNasDemo?.lastBackup
     ? '上次成功备份 ' + new Date(savedNasDemo.lastBackup).toLocaleString('zh-CN', {hour12: false})

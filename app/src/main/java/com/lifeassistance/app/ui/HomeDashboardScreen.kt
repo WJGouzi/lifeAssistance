@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -29,6 +31,8 @@ import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -48,17 +52,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.lifeassistance.core.backup.NasConfig
+import com.lifeassistance.app.R
 import com.lifeassistance.core.backup.NasConfigRepository
+import com.lifeassistance.core.backup.NasReachability
 import com.lifeassistance.core.security.BiometricAuthHelper
 import com.lifeassistance.core.security.PrivacyPreferencesRepository
 import com.lifeassistance.core.security.PrivacySettings
@@ -81,7 +91,6 @@ data class HomeUiState(
     val tools: List<ToolPlugin> = emptyList(),
     val toolIcons: Map<String, HomeToolIcon> = emptyMap(),
     val privacy: PrivacySettings = PrivacySettings(),
-    val nasConfig: NasConfig = NasConfig(),
     val hasPendingPcTraining: Boolean = false,
 )
 
@@ -94,18 +103,18 @@ class HomeDashboardViewModel @Inject constructor(
     pcTrainerRepository: PcTrainerRepository,
 ) : ViewModel() {
 
+    val nasReachability = nasConfigRepository.observeReachability()
+
     val uiState = combine(
         privacyRepository.settings,
-        nasConfigRepository.config,
         toolLayout.state,
         toolVisibility.state,
         pcTrainerRepository.hasPendingTrainingToday,
-    ) { privacy, nas, layout, availability, hasPendingPcTraining ->
+    ) { privacy, layout, availability, hasPendingPcTraining ->
         HomeUiState(
             tools = layout.tools.filterNot { it.id in availability.hiddenIds },
             toolIcons = layout.icons,
             privacy = privacy,
-            nasConfig = nas,
             hasPendingPcTraining = hasPendingPcTraining && PcTrainerRoutes.TOOL_ID !in availability.hiddenIds,
         )
     }.stateIn(
@@ -120,9 +129,9 @@ class HomeDashboardViewModel @Inject constructor(
     fun moveTool(toolId: String, targetId: String): Boolean =
         toolLayout.move(toolId, targetId, toolVisibility.state.value.hiddenIds)
 
-    fun toggleOverviewMask() {
+    fun setOverviewMask(enabled: Boolean) {
         viewModelScope.launch {
-            privacyRepository.setMaskHomeOverview(!uiState.value.privacy.maskHomeOverview)
+            privacyRepository.setMaskHomeOverview(enabled)
         }
     }
 
@@ -149,6 +158,10 @@ fun HomeDashboardScreen(
     viewModel: HomeDashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val nasReachability by viewModel.nasReachability.collectAsStateWithLifecycle(
+        initialValue = NasReachability.NOT_CONFIGURED,
+        minActiveState = Lifecycle.State.RESUMED,
+    )
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isPcLocked = "pc_trainer" in state.privacy.lockedToolIds
@@ -180,7 +193,8 @@ fun HomeDashboardScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SquareIconButton(
+                    IconButton(
+                        modifier = Modifier.size(38.dp),
                         onClick = {
                             viewModel.toggleDefaultToolLock()
                             scope.launch {
@@ -197,7 +211,7 @@ fun HomeDashboardScreen(
                             modifier = Modifier.size(19.dp),
                         )
                     }
-                    SquareIconButton(onClick = onOpenSettings) {
+                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = "系统设置",
@@ -239,43 +253,25 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (state.nasConfig.isConfigured) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CloudDone,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                        Text(
-                                            text = "NAS",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            NasStatusBadge(
+                                status = nasReachability,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            val masked = state.privacy.maskHomeOverview
+                            IconToggleButton(
+                                checked = masked,
+                                onCheckedChange = viewModel::setOverviewMask,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = viewModel::toggleOverviewMask),
+                                    .size(34.dp)
+                                    .semantics { contentDescription = "今日概览隐私" },
                             ) {
-                                Text(
-                                    text = if (state.privacy.maskHomeOverview) "隐私：开启" else "隐私：关闭",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                Icon(
+                                    painter = painterResource(
+                                        if (masked) R.drawable.ic_overview_eye_closed
+                                        else R.drawable.ic_overview_eye_open,
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
@@ -306,27 +302,12 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // Section header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "我的工具",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.tools.size > 1) {
-                    Text(
-                        text = "长按拖动排序",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    )
-                }
-            }
+            Text(
+                text = "我的工具",
+                modifier = Modifier.padding(horizontal = 2.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             if (state.tools.isEmpty()) {
                 Surface(
@@ -389,21 +370,35 @@ fun HomeDashboardScreen(
 }
 
 @Composable
-private fun SquareIconButton(
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
+private fun NasStatusBadge(status: NasReachability, modifier: Modifier = Modifier) {
+    val (icon, label) = when (status) {
+        NasReachability.NOT_CONFIGURED -> return
+        NasReachability.WIFI_REQUIRED -> Icons.Rounded.CloudOff to "仅 Wi-Fi 下检测"
+        NasReachability.CHECKING -> Icons.Rounded.CloudQueue to "检测中"
+        NasReachability.REACHABLE -> Icons.Rounded.CloudDone to "NAS"
+        NasReachability.UNREACHABLE -> Icons.Rounded.CloudOff to "NAS 不可达"
+    }
+    val reachable = status == NasReachability.REACHABLE
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (reachable) colors.primary else colors.onSurfaceVariant
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = when (status) {
+                NasReachability.REACHABLE -> "NAS 可达"
+                NasReachability.CHECKING, NasReachability.WIFI_REQUIRED -> "NAS $label"
+                else -> label
+            }
+        },
+        shape = RoundedCornerShape(10.dp),
+        color = if (reachable) colors.primaryContainer else colors.surfaceVariant,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(13.dp))
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = foreground)
         }
     }
 }

@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -196,7 +197,7 @@ fun PcTrainingActiveScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        MinimizeTrainingButton(onMinimize)
+                        MinimizeTrainingButton(onMinimize, iconSize = 16.8.dp)
                     }
                     Text(
                         text = "动作 ${exerciseIdx + 1}/${exercises.size} · ${currentExercise.name}（${currentExercise.posture}）",
@@ -669,9 +670,13 @@ fun PcTrainingActiveScreen(
 }
 
 @Composable
-private fun MinimizeTrainingButton(onMinimize: () -> Unit) {
+private fun MinimizeTrainingButton(onMinimize: () -> Unit, iconSize: Dp = 24.dp) {
     IconButton(onClick = onMinimize) {
-        Icon(Icons.Rounded.CloseFullscreen, contentDescription = "收起训练")
+        Icon(
+            imageVector = Icons.Rounded.CloseFullscreen,
+            contentDescription = "收起训练",
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

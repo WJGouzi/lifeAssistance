@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ import com.lifeassistance.core.audio.HeadsetState
 import com.lifeassistance.core.audio.VoicePack
 import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.core.ui.BackNavigationButton
+import com.lifeassistance.feature.pctrainer.R
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.data.PcTrainerState
 import com.lifeassistance.feature.pctrainer.data.PlanStage
@@ -240,34 +242,25 @@ fun PcTrainerHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenPlans),
-                    ) {
-                        Text(
-                            text = "📅 切换计划",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    IconButton(
+                        onClick = onOpenPlans,
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenReminders)
+                            .semantics { contentDescription = "切换计划" },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_training_plan_cards),
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenReminders,
+                        modifier = Modifier
+                            .size(38.dp)
                             .semantics { contentDescription = "时间设置" },
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("⏰", fontSize = 16.sp)
-                        }
+                        Text("⏰", fontSize = 16.sp)
                     }
                 }
             }

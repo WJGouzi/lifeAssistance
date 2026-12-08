@@ -1,6 +1,10 @@
 package com.lifeassistance.core.backup
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Xml
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -12,29 +16,45 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Credentials
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
 private val Context.backupDataStore: DataStore<Preferences> by preferencesDataStore(name = "backup_prefs")
 
@@ -52,6 +72,14 @@ data class NasConfig(
 enum class NasBackupOutcome {
     SAVED,
     SAVED_WITH_HISTORY,
+}
+
+enum class NasReachability {
+    NOT_CONFIGURED,
+    WIFI_REQUIRED,
+    CHECKING,
+    REACHABLE,
+    UNREACHABLE,
 }
 
 @Singleton
@@ -79,6 +107,78 @@ class NasConfigRepository @Inject constructor(
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeReachability(): Flow<NasReachability> = config
+        .distinctUntilChanged { old, new ->
+            old.copy(lastSyncEpochMs = null) == new.copy(lastSyncEpochMs = null)
+        }
+        .flatMapLatest { target ->
+            if (!target.isConfigured) {
+                flowOf(NasReachability.NOT_CONFIGURED)
+            } else {
+                wifiNetworkChanges().transformLatest { network ->
+                    if (network == null) {
+                        emit(NasReachability.WIFI_REQUIRED)
+                    } else {
+                        emit(NasReachability.CHECKING)
+                        emit(
+                            if (probeDirectory(target, network)) NasReachability.REACHABLE
+                            else NasReachability.UNREACHABLE,
+                        )
+                    }
+                }
+            }
+        }
+
+    private fun wifiNetworkChanges(): Flow<Network?> = callbackFlow {
+        val connectivity = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
+        val networks = linkedSetOf<Network>()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networks.add(network)
+                trySend(networks.firstOrNull())
+            }
+
+            override fun onLost(network: Network) {
+                networks.remove(network)
+                trySend(networks.firstOrNull())
+            }
+        }
+        // LAN-only Wi-Fi can reach the NAS while mobile data is the default internet route.
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        trySend(null)
+        connectivity.registerNetworkCallback(request, callback)
+        awaitClose { connectivity.unregisterNetworkCallback(callback) }
+    }.distinctUntilChanged()
+
+    private suspend fun probeDirectory(target: NasConfig, network: Network): Boolean {
+        val url = runCatching { directoryUrl(target.webDavUrl) }.getOrNull() ?: return false
+        val client = httpClient.newBuilder()
+            .socketFactory(network.socketFactory)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList()
+            })
+            .proxy(Proxy.NO_PROXY)
+            .retryOnConnectionFailure(false)
+            .callTimeout(4, TimeUnit.SECONDS)
+            .build()
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(target.directoryProbeRequest(url))
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resume(false)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    continuation.resume(response.use { it.code == 207 })
+                }
+            })
+        }
+    }
+
     suspend fun verifyAndSave(
         webDavUrl: String,
         username: String,
@@ -86,11 +186,7 @@ class NasConfigRepository @Inject constructor(
     ): Result<Unit> = runNasOperation {
         val url = directoryUrl(webDavUrl)
         val target = NasConfig(url.toString(), username.trim(), password, verified = true)
-        val request = target.request(url)
-            .header("Depth", "0")
-            .method("PROPFIND", null)
-            .build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.newCall(target.directoryProbeRequest(url)).execute().use { response ->
             check(response.code == 207) { "WebDAV 目录验证失败 (HTTP ${response.code})" }
         }
         context.backupDataStore.edit { prefs ->
@@ -401,6 +497,11 @@ class NasConfigRepository @Inject constructor(
         }
         return url.newBuilder().encodedPath(url.encodedPath.trimEnd('/') + "/").build()
     }
+
+    private fun NasConfig.directoryProbeRequest(url: HttpUrl): Request = request(url)
+        .header("Depth", "0")
+        .method("PROPFIND", null)
+        .build()
 
     private fun NasConfig.request(url: HttpUrl): Request.Builder =
         Request.Builder().url(url).apply {
