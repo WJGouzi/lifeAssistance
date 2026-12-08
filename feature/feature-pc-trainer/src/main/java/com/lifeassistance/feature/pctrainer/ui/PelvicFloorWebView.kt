@@ -156,6 +156,7 @@ fun PelvicFloor3DWebView(
     resetTrigger: Int,
     modifier: Modifier = Modifier,
     mini: Boolean = false,
+    interactive: Boolean = true,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestIsMale by rememberUpdatedState(isMale)
@@ -193,7 +194,8 @@ fun PelvicFloor3DWebView(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            OrbitFriendlyWebView(context, passThroughTouches = false).apply {
+            OrbitFriendlyWebView(context, passThroughTouches = !interactive).apply {
+                if (!interactive) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,

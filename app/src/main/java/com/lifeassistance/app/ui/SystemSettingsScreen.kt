@@ -88,6 +88,7 @@ import com.lifeassistance.core.notify.OriginOsBackgroundOption
 import com.lifeassistance.core.notify.OriginOsKeepAliveChecker
 import com.lifeassistance.core.ui.BackNavigationHeader
 import com.lifeassistance.core.ui.ProfileGender
+import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
 import com.lifeassistance.core.ui.ProfilePreferencesRepository
 import com.lifeassistance.core.ui.theme.AccentPalette
 import com.lifeassistance.core.ui.theme.ThemeConfig
@@ -119,11 +120,13 @@ class SystemSettingsViewModel @Inject constructor(
     private val voicePackRepository: VoicePackRepository,
     private val backupManager: BackupManager,
     private val profilePreferences: ProfilePreferencesRepository,
+    private val training: PcTrainingSession,
     val keepAliveChecker: OriginOsKeepAliveChecker,
 ) : ViewModel() {
 
     private val keepAliveTrigger = MutableStateFlow(0)
     val gender = profilePreferences.gender.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val hasTrainingSession = training.hasSession
 
     val uiState = combine(
         themeRepository.themeConfig,
@@ -155,7 +158,9 @@ class SystemSettingsViewModel @Inject constructor(
     }
 
     fun setGender(gender: ProfileGender?) {
-        viewModelScope.launch { profilePreferences.setGender(gender) }
+        viewModelScope.launch {
+            if (!training.isActive) profilePreferences.setGender(gender)
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -196,6 +201,7 @@ fun SystemSettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val gender by viewModel.gender.collectAsStateWithLifecycle()
+    val hasTrainingSession by viewModel.hasTrainingSession.collectAsStateWithLifecycle(initialValue = false)
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -402,7 +408,7 @@ fun SystemSettingsScreen(
                                 modifier = Modifier.weight(1f).clip(shape)
                                     .background(if (selected) colors.primary else colors.surfaceVariant)
                                     .border(1.dp, if (selected) colors.primary else colors.outline, shape)
-                                    .selectable(selected = selected, role = Role.RadioButton) { viewModel.setGender(option) }
+                                    .selectable(selected = selected, enabled = !hasTrainingSession, role = Role.RadioButton) { viewModel.setGender(option) }
                                     .semantics { contentDescription = label }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
@@ -414,6 +420,9 @@ fun SystemSettingsScreen(
                                 )
                             }
                         }
+                    }
+                    if (hasTrainingSession) {
+                        Text("本次训练结算后可修改。", style = MaterialTheme.typography.bodySmall)
                     }
                 }
 

@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,17 +15,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -59,8 +61,13 @@ import com.lifeassistance.core.backup.NasConfigRepository
 import com.lifeassistance.core.security.BiometricAuthHelper
 import com.lifeassistance.core.security.PrivacyPreferencesRepository
 import com.lifeassistance.core.security.PrivacySettings
+import com.lifeassistance.core.toolapi.ToolHomeCardStyle
+import com.lifeassistance.core.toolapi.ToolIconType
 import com.lifeassistance.core.toolapi.ToolPlugin
-import com.lifeassistance.core.toolapi.ToolRegistry
+import com.lifeassistance.feature.pctrainer.PcTrainerRoutes
+import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
+import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
+import com.lifeassistance.feature.pctrainer.ui.PcTrainingMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -72,29 +79,36 @@ data class HomeUiState(
     val tools: List<ToolPlugin> = emptyList(),
     val privacy: PrivacySettings = PrivacySettings(),
     val nasConfig: NasConfig = NasConfig(),
+    val hasPendingPcTraining: Boolean = false,
 )
 
 @HiltViewModel
 class HomeDashboardViewModel @Inject constructor(
-    toolRegistry: ToolRegistry,
+    private val toolOrder: HomeToolOrder,
     private val privacyRepository: PrivacyPreferencesRepository,
     nasConfigRepository: NasConfigRepository,
+    pcTrainerRepository: PcTrainerRepository,
 ) : ViewModel() {
 
     val uiState = combine(
         privacyRepository.settings,
         nasConfigRepository.config,
-    ) { privacy, nas ->
+        toolOrder.tools,
+        pcTrainerRepository.hasPendingTrainingToday,
+    ) { privacy, nas, tools, hasPendingPcTraining ->
         HomeUiState(
-            tools = toolRegistry.tools,
+            tools = tools,
             privacy = privacy,
             nasConfig = nas,
+            hasPendingPcTraining = hasPendingPcTraining,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HomeUiState(tools = toolRegistry.tools),
+        initialValue = HomeUiState(tools = toolOrder.tools.value),
     )
+
+    fun moveTool(toolId: String, targetId: String): Boolean = toolOrder.move(toolId, targetId)
 
     fun toggleOverviewMask() {
         viewModelScope.launch {
@@ -115,6 +129,12 @@ fun HomeDashboardScreen(
     activity: FragmentActivity,
     onOpenSettings: () -> Unit,
     onOpenTool: (String) -> Unit,
+    training: PcTrainingSession,
+    hasTrainingSession: Boolean,
+    revealTrainingCard: Boolean,
+    onTrainingCardRevealed: () -> Unit,
+    onTrainingCardVisibilityChanged: (Boolean) -> Unit,
+    onOpenTraining: () -> Unit,
     viewModel: HomeDashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -250,25 +270,27 @@ fun HomeDashboardScreen(
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                        Text(
-                            text = if (state.privacy.maskHomeOverview) {
-                                "今日待办：1 项习惯待完成"
-                            } else {
-                                "今日待办：PC 肌训练 1 项待完成"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                    if (state.hasPendingPcTraining) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Text(
+                                text = if (state.privacy.maskHomeOverview) {
+                                    if (hasTrainingSession) "今日待办：1 项习惯待打卡" else "今日待办：1 项习惯待开始"
+                                } else {
+                                    if (hasTrainingSession) "今日待办：PC 肌训练待打卡" else "今日待办：PC 肌训练待开始"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -287,42 +309,46 @@ fun HomeDashboardScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "长按可排序",
+                    text = "长按拖动排序",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 )
             }
 
-            // 2-column tool grid + dashed "+ 更多工具" slot
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            HomeToolGrid(
+                tools = state.tools,
+                onMove = viewModel::moveTool,
+                trackedToolId = PcTrainerRoutes.TOOL_ID,
+                revealTrackedTool = revealTrainingCard,
+                onTrackedToolRevealed = onTrainingCardRevealed,
+                onTrackedToolVisibilityChanged = onTrainingCardVisibilityChanged,
                 modifier = Modifier.weight(1f),
-            ) {
-                items(state.tools, key = { it.id }) { plugin ->
-                    val isLocked = plugin.id in state.privacy.lockedToolIds
-                    ToolPluginCard(
-                        plugin = plugin,
-                        isLocked = isLocked,
-                        masked = state.privacy.maskHomeOverview,
-                        onClick = {
-                            if (isLocked) {
-                                BiometricAuthHelper.authenticate(
-                                    activity = activity,
-                                    title = "解锁 ${plugin.title}",
-                                    onSuccess = { onOpenTool(plugin.startRoute) },
-                                    onError = { msg ->
-                                        scope.launch { snackbarHostState.showSnackbar("验证未通过：$msg") }
-                                    },
-                                )
-                            } else {
-                                onOpenTool(plugin.startRoute)
-                            }
-                        },
-                    )
+            ) { plugin, isPreview ->
+                if (plugin.id == PcTrainerRoutes.TOOL_ID && hasTrainingSession) {
+                    PcTrainingMonitor(training = training, onExpand = onOpenTraining, interactive = !isPreview)
+                    return@HomeToolGrid
                 }
+                val isLocked = plugin.id in state.privacy.lockedToolIds
+                ToolPluginCard(
+                    plugin = plugin,
+                    isLocked = isLocked,
+                    masked = state.privacy.maskHomeOverview,
+                    clickable = !isPreview,
+                    onClick = {
+                        if (isLocked) {
+                            BiometricAuthHelper.authenticate(
+                                activity = activity,
+                                title = "解锁 ${plugin.title}",
+                                onSuccess = { onOpenTool(plugin.startRoute) },
+                                onError = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar("验证未通过：$msg") }
+                                },
+                            )
+                        } else {
+                            onOpenTool(plugin.startRoute)
+                        }
+                    },
+                )
             }
         }
     }
@@ -353,14 +379,13 @@ private fun ToolPluginCard(
     plugin: ToolPlugin,
     isLocked: Boolean,
     masked: Boolean,
+    clickable: Boolean,
     onClick: () -> Unit,
 ) {
-    val summary by plugin.observeDailySummary().collectAsStateWithLifecycle(initialValue = null)
-    val progress = if (summary != null && summary!!.targetCount > 0) {
-        (summary!!.completedCount.toFloat() / summary!!.targetCount.toFloat()).coerceIn(0.24f, 1f)
-    } else {
-        0.27f
-    }
+    val summary = remember(plugin) { plugin.observeDailySummary() }
+        .collectAsStateWithLifecycle(initialValue = null).value
+    val cardStyle = plugin.homeCardStyle
+    val statusCard = cardStyle as? ToolHomeCardStyle.Status
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -370,7 +395,7 @@ private fun ToolPluginCard(
             .fillMaxWidth()
             .height(152.dp)
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+            .clickable(enabled = clickable, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
@@ -383,20 +408,33 @@ private fun ToolPluginCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                Text(text = "💪", fontSize = 28.sp)
-                if (isLocked) {
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = "已上锁",
-                                tint = Color(0xFFF5C451),
-                                modifier = Modifier.size(15.dp),
+                ToolCardIcon(plugin.icon)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (isLocked) ToolLockBadge()
+                    if (statusCard != null) {
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (masked) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                        ) {
+                            Text(
+                                text = if (masked) {
+                                    summary?.maskedBadgeText ?: "就绪"
+                                } else {
+                                    summary?.badgeText ?: "读取中…"
+                                },
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (masked) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -410,40 +448,99 @@ private fun ToolPluginCard(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = if (masked) {
-                        summary?.maskedBadgeText ?: "日常习惯"
-                    } else {
-                        summary?.badgeText ?: "1个月挑战 · D8"
+                    text = when {
+                        statusCard != null -> plugin.subtitle
+                        summary == null -> "读取进度…"
+                        masked -> summary.maskedBadgeText
+                        else -> summary.badgeText
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            // Gradient progress bar matching 01_home_dashboard.png
+            when (cardStyle) {
+                is ToolHomeCardStyle.Status -> Text(
+                    text = cardStyle.footerText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ToolHomeCardStyle.Progress -> {
+                    val progress = if (summary != null && summary.targetCount > 0) {
+                        (summary.completedCount.toFloat() / summary.targetCount).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    ToolCardProgress(progress)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolCardIcon(icon: ToolIconType) {
+    val imageVector = when (icon) {
+        ToolIconType.FITNESS -> {
+            Text(text = "💪", fontSize = 28.sp)
+            return
+        }
+        ToolIconType.TIMER -> Icons.Rounded.Timer
+        ToolIconType.HEALTH -> Icons.Rounded.Favorite
+        ToolIconType.UTILITY -> Icons.Rounded.Build
+        ToolIconType.NEWS -> Icons.Rounded.Newspaper
+    }
+    Icon(
+        imageVector = imageVector,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(32.dp),
+    )
+}
+
+@Composable
+private fun ToolLockBadge() {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.size(30.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = "已上锁",
+                tint = Color(0xFFF5C451),
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolCardProgress(progress: Float) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .progressSemantics(progress)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (progress > 0f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(progress)
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF38BDF8),
-                                    MaterialTheme.colorScheme.primary,
-                                )
-                            )
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF38BDF8), MaterialTheme.colorScheme.primary),
                         ),
-                )
-            }
+                    ),
+            )
         }
     }
 }

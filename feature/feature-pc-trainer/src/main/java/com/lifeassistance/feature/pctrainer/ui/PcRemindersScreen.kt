@@ -110,7 +110,7 @@ import kotlin.math.roundToInt
 
 @HiltViewModel
 class PcRemindersViewModel @Inject constructor(
-    repository: PcTrainerRepository,
+    private val repository: PcTrainerRepository,
     private val coordinator: PcTrainerReminderCoordinator,
 ) : ViewModel() {
     val state = repository.state.stateIn(
@@ -118,6 +118,8 @@ class PcRemindersViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PcTrainerState(),
     )
+
+    fun hasActivePlan(state: PcTrainerState): Boolean = repository.resolveActivePlan(state) != null
 
     suspend fun setReminderEnabled(preset: PcReminderPreset?, time: String, enabled: Boolean) {
         if (preset == null) coordinator.setCustomEnabled(time, enabled)
@@ -233,7 +235,7 @@ fun PcRemindersScreen(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (state.activePlanId.isNullOrBlank()) {
+                    if (!viewModel.hasActivePlan(state)) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = Color(0xFFF59E0B).copy(alpha = 0.14f),
@@ -241,7 +243,7 @@ fun PcRemindersScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "尚未选择训练计划。请选择计划后再接收定时提醒。",
+                                text = "启用与系统性别一致的训练计划后，才会收到定时提醒。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

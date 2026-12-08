@@ -35,6 +35,12 @@ PC 肌训练的预置和自定义提醒在同一列表按时间从早到晚排�
 
 当前 Hilt 图绑定了一个 `ReminderDeliveryGuard`，实现是 `PcTrainerReminderCoordinator`。接入第二个提醒工具时，应使用一个按请求编号分派的统一实现，并由它调用各工具的重调度逻辑。工具界面和文案见 [PC 肌训练提醒](../工具文档/PC肌训练/PRD.md#训练定时提醒) 和 [本地通知文案审核规范](./PUSH_COPY_OPS_REVIEW.md)。
 
+## PC 肌训练进行状态通知
+
+开始训练后，媒体播放前台服务 `PcTrainingService` 使用独立渠道 `pc_training_playback`（「训练进行状态」）。通知静默、采用锁屏保密级，正文显示「训练进行中 · 点按返回」或「训练已暂停 · 点按返回」。收起训练、浏览其他工具或手动暂停时，状态通知随同一场训练保留。点通知打开该场训练的执行页。
+
+播放服务结束时移除状态通知。课表完成后的待打卡入口显示在 App 内的训练卡片、浮窗或执行页。真机验收时分别检查进行中、暂停和耳机断开时的状态文案、点按返回同一会话，以及完成和终止后移除通知。 [服务实现](../../feature/feature-pc-trainer/src/main/java/com/lifeassistance/feature/pctrainer/training/PcTrainingService.kt) · [App 内收起训练](../工具文档/PC肌训练/PRD.md#app-内收起训练)
+
 ## 验证与排查
 
 2026-12-07 在 vivo V2419A（Android 16）验证了下列 App 本地通知场景。对照依据是该本地渠道在系统里的入栏时间。

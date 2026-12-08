@@ -26,18 +26,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 object PcTrainerRoutes {
+    const val TOOL_ID = "pc_trainer"
     const val HOME = "pc_trainer/home"
     const val PLANS = "pc_trainer/plans"
     const val REMINDERS = "pc_trainer/reminders"
     const val TUTORIAL = "pc_trainer/tutorial"
     const val TRAINING = "pc_trainer/training"
+    const val REVEAL_TRAINING_CARD = "reveal_training_card"
+    const val OPEN_TRAINING_ACTION = "com.lifeassistance.app.OPEN_PC_TRAINING"
 }
 
 @Singleton
 class PcTrainerToolPlugin @Inject constructor(
     private val repository: PcTrainerRepository,
 ) : ToolPlugin {
-    override val id: String = "pc_trainer"
+    override val id: String = PcTrainerRoutes.TOOL_ID
     override val title: String = "PC 肌训练"
     override val subtitle: String = "科学盆底肌节拍训练 · 零基础引导"
     override val icon: ToolIconType = ToolIconType.FITNESS
@@ -46,17 +49,16 @@ class PcTrainerToolPlugin @Inject constructor(
     override val order: Int = 10
 
     override fun observeDailySummary(): Flow<ToolDailySummary> = repository.state.map { s ->
-        val planId = s.activePlanId
-        if (planId == null) {
+        val plan = repository.resolveActivePlan(s)
+        if (plan == null) {
             ToolDailySummary(
                 toolId = id,
-                badgeText = "未选择计划",
+                badgeText = if (s.activePlanId == null) "未选择计划" else "计划待确认",
                 maskedBadgeText = "待设定习惯",
                 completedCount = 0,
                 targetCount = 1,
             )
         } else {
-            val plan = repository.resolvePlan(s, planId)
             val trained = s.trainedDaysCount.coerceAtMost(plan.totalDays)
             ToolDailySummary(
                 toolId = id,
@@ -78,7 +80,7 @@ class PcTrainerToolPlugin @Inject constructor(
                 onOpenPlans = { navController.navigate(PcTrainerRoutes.PLANS) },
                 onOpenReminders = { navController.navigate(PcTrainerRoutes.REMINDERS) },
                 onOpenTutorial = { navController.navigate(PcTrainerRoutes.TUTORIAL) },
-                onStartTraining = { navController.navigate(PcTrainerRoutes.TRAINING) },
+                onStartTraining = { navController.navigate(PcTrainerRoutes.TRAINING) { launchSingleTop = true } },
             )
         }
         navGraphBuilder.composable(PcTrainerRoutes.PLANS) {
@@ -99,6 +101,10 @@ class PcTrainerToolPlugin @Inject constructor(
         navGraphBuilder.composable(PcTrainerRoutes.TRAINING) {
             PcTrainingActiveScreen(
                 onExit = { navController.popBackStack() },
+                onMinimize = {
+                    navController.popBackStack(navController.graph.startDestinationId, inclusive = false)
+                    navController.currentBackStackEntry?.savedStateHandle?.set(PcTrainerRoutes.REVEAL_TRAINING_CARD, true)
+                },
             )
         }
     }

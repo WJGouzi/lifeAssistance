@@ -2,19 +2,26 @@ package com.lifeassistance.feature.pctrainer.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lifeassistance.core.toolapi.BackupContributor
+import com.lifeassistance.core.toolapi.observeLocalDay
+import com.lifeassistance.core.ui.ProfileGender
+import com.lifeassistance.core.ui.ProfilePreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
@@ -42,9 +49,30 @@ data class ExerciseBlock(
     val restBetweenSetsSec: Int = 15,
     val posture: String,
     val cueHint: String,
+    val adjustableByFeedback: Boolean = false,
 ) {
+    val acceptsTimingFeedback: Boolean
+        get() = adjustableByFeedback && contractSec == relaxSec &&
+            (kind == ExerciseKind.SLOW_HOLD || kind == ExerciseKind.PYRAMID)
+
+    internal fun limitFeedbackOffset(offset: Int, maxSeconds: Int): Int {
+        if (!acceptsTimingFeedback) return 0
+        val minOffset = if (contractSec > 2) -1 else 0
+        val maxOffset = (maxSeconds - contractSec).coerceIn(0, 3)
+        return offset.coerceIn(minOffset, maxOffset)
+    }
+
+    val groupRestSec: Int
+        get() = maxOf(restBetweenSetsSec, relaxSec)
+
+    fun hasGroupRestAfter(set: Int, rep: Int): Boolean = set < sets && rep == reps
+
     val estimatedSeconds: Int
-        get() = sets * reps * (contractSec + relaxSec) + (sets - 1).coerceAtLeast(0) * restBetweenSetsSec
+        get() {
+            val repetitionSeconds = sets * reps * (contractSec + relaxSec)
+            val extraRestSeconds = (sets - 1).coerceAtLeast(0) * (groupRestSec - relaxSec)
+            return repetitionSeconds + extraRestSeconds
+        }
 }
 
 data class PlanStage(
@@ -78,15 +106,42 @@ data class TrainingPlan(
     val summaryLine: String,
     val stages: List<PlanStage>,
     val tutorials: List<TutorialPoint>,
-)
+    val audience: ProfileGender? = null,
+    val familyId: String = id,
+) {
+    val isCustom: Boolean get() = familyId == "custom"
+    internal val feedbackMaxSeconds: Int get() = if (isCustom) 12 else 10
+}
+
+@Serializable
+data class CustomTrainingSettings(
+    val contractSec: Int = 6,
+    val relaxSec: Int = 6,
+    val sets: Int = 4,
+    val reps: Int = 10,
+) {
+    fun withinEditableRange() = copy(
+        contractSec = contractSec.coerceIn(2, 30),
+        relaxSec = relaxSec.coerceIn(2, 40),
+        sets = sets.coerceIn(1, 8),
+        reps = reps.coerceIn(1, 20),
+    )
+}
 
 enum class PcReminderPreset(val id: String, val title: String, val subtitle: String, val requestCode: Int) {
     MORNING("morning", "早间提醒", "仰卧激活", 1001),
-    NOON("noon", "午间提醒", "坐姿快收", 1002),
+    NOON("noon", "午间提醒", "坐姿训练", 1002),
     NIGHT("night", "晚间提醒", "深度耐力", 1003),
 }
 
 const val DEFAULT_CUSTOM_REMINDER_TITLE = "自定义提醒"
+
+@Serializable
+data class StageTimingAdjustment(
+    val planId: String,
+    val stageStartDay: Int,
+    val offsets: Map<String, Int>,
+)
 
 @Serializable
 data class PcTrainerState(
@@ -96,7 +151,7 @@ data class PcTrainerState(
     val rpeDeltaSec: Int = 0,
     val lastRpeLabel: String? = null,
     val customContractSec: Int = 6,
-    val customRelaxSec: Int = 7,
+    val customRelaxSec: Int = 6,
     val customSets: Int = 4,
     val customReps: Int = 10,
     val morningReminderEnabled: Boolean = false,
@@ -110,7 +165,21 @@ data class PcTrainerState(
     val presetReminderTitles: Map<String, String> = emptyMap(),
     val customReminderTitles: Map<String, String> = emptyMap(),
     val disabledCustomReminderTimes: Set<String> = emptySet(),
+    val customPlans: Map<String, CustomTrainingSettings> = emptyMap(),
+    val hasLegacyCustomSettings: Boolean = false,
+    val timingAdjustment: StageTimingAdjustment? = null,
+    @Transient val profileGender: ProfileGender? = null,
+    @Transient internal val lastStartedDay: Long? = null,
 ) {
+    internal val legacyCustomSettings: CustomTrainingSettings?
+        get() {
+            val settings = CustomTrainingSettings(customContractSec, customRelaxSec, customSets, customReps)
+            return settings.takeIf { hasLegacyCustomSettings || activePlanId == "custom" || it != CustomTrainingSettings() }
+        }
+
+    fun customSettings(planId: String): CustomTrainingSettings =
+        customPlans[planId] ?: legacyCustomSettings ?: defaultCustomTrainingSettings(planId)
+
     fun presetEnabled(preset: PcReminderPreset): Boolean =
         preset.id !in deletedReminderPresets && when (preset) {
             PcReminderPreset.MORNING -> morningReminderEnabled
@@ -145,6 +214,7 @@ data class PcTrainerState(
 @Singleton
 class PcTrainerRepository @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val profilePreferences: ProfilePreferencesRepository,
 ) : BackupContributor {
     override val key: String = "pc_trainer"
     override val backupFolderName: String = "PC肌训练"
@@ -156,12 +226,15 @@ class PcTrainerRepository @Inject constructor(
     private val keyPlanId = stringPreferencesKey("active_plan_id_v2")
     private val keyPlanStartDate = stringPreferencesKey("plan_start_date_iso")
     private val keyCompletedDates = stringSetPreferencesKey("completed_dates_iso")
+    private val keyLastStartedDay = longPreferencesKey("last_started_day")
     private val keyRpeDelta = intPreferencesKey("rpe_delta_sec")
+    private val keyTimingAdjustment = stringPreferencesKey("timing_adjustment")
     private val keyLastRpe = stringPreferencesKey("last_rpe_label")
     private val keyCustomContract = intPreferencesKey("custom_contract_sec")
     private val keyCustomRelax = intPreferencesKey("custom_relax_sec")
     private val keyCustomSets = intPreferencesKey("custom_sets")
     private val keyCustomReps = intPreferencesKey("custom_reps")
+    private val keyCustomPlans = stringPreferencesKey("custom_plans_by_audience")
     private val keyMorning = booleanPreferencesKey("reminder_morning")
     private val keyNoon = booleanPreferencesKey("reminder_noon")
     private val keyNight = booleanPreferencesKey("reminder_night")
@@ -189,14 +262,14 @@ class PcTrainerRepository @Inject constructor(
         PcReminderPreset.NIGHT -> keyNightTime
     }
 
-    val allPlans: List<TrainingPlan> = listOf(
+    private val planTemplates: List<TrainingPlan> = listOf(
         TrainingPlan(
             id = "beginner",
             tabLabel = "零基础",
             name = "零基础入门",
             totalDays = 7,
-            headline = "仰卧屈膝过渡坐姿 · 建立盆底精准神经感知（临床专家审核）",
-            summaryLine = "7 天周期 · 3 大阶段 · 每课 8–10 分钟 · 50% 轻柔募集 + 爆发训练 + 逆向放松",
+            headline = "从仰卧屈膝到坐姿，熟悉收紧与放松",
+            summaryLine = "7 天 · 3 个阶段 · 找准发力、快收慢收、呼吸放松",
             stages = listOf(
                 PlanStage(
                     dayStart = 1,
@@ -205,10 +278,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "感知定位与神经募集",
                     posture = "仰卧屈膝",
                     exercises = listOf(
-                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 6, contractSec = 3, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "40% 轻柔发力唤醒盆底，保持自然呼吸"),
-                        ExerciseBlock("基础慢收定位", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 4, relaxSec = 6, restBetweenSetsSec = 20, posture = "仰卧屈膝", cueHint = "50–60% 力（RPE 5–6），小腹与臀部完全松软"),
-                        ExerciseBlock("轻度爆发训练", ExerciseKind.QUICK_PULSE, sets = 2, reps = 8, contractSec = 1, relaxSec = 3, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "快提快放、完全归零、绝不憋气"),
-                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时肋骨扩张，盆底肌自然舒展下沉，零主动推挤"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 6, contractSec = 3, relaxSec = 3, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "40% 轻柔发力唤醒盆底，保持自然呼吸"),
+                        ExerciseBlock("基础慢收定位", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 20, posture = "仰卧屈膝", cueHint = "50–60% 力（RPE 5–6），小腹与臀部完全松软", adjustableByFeedback = true),
+                        ExerciseBlock("轻度爆发训练", ExerciseKind.QUICK_PULSE, sets = 2, reps = 8, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "快提快放、完全归零、绝不憋气"),
+                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时肋骨扩张，盆底肌自然舒展下沉，零主动推挤"),
                     ),
                 ),
                 PlanStage(
@@ -218,10 +291,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "稳定节拍与呼吸配合",
                     posture = "仰卧屈膝",
                     exercises = listOf(
-                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 6, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "呼气轻提、吸气沉展，建立呼吸联动"),
-                        ExerciseBlock("仰卧爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 8, contractSec = 1, relaxSec = 3, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "快提快放、完全归零、绝不憋气"),
-                        ExerciseBlock("5s 稳定慢收耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 5, relaxSec = 6, restBetweenSetsSec = 20, posture = "仰卧屈膝", cueHint = "呼气匀速上提至 60% 力，严禁屏气借力"),
-                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时盆底如花朵绽放般自然放松"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 6, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "呼气轻提、吸气沉展，建立呼吸联动"),
+                        ExerciseBlock("仰卧爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 8, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "快提快放、完全归零、绝不憋气"),
+                        ExerciseBlock("稳定慢收耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 20, posture = "仰卧屈膝", cueHint = "呼气匀速上提至 60% 力，严禁屏气借力", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "吸气时盆底如花朵绽放般自然放松"),
                     ),
                 ),
                 PlanStage(
@@ -231,15 +304,15 @@ class PcTrainerRepository @Inject constructor(
                     title = "慢肌进阶与坐姿过渡",
                     posture = "仰卧/端坐",
                     exercises = listOf(
-                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 6, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "先在仰卧位找准孤立发力感"),
-                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 2, reps = 10, contractSec = 1, relaxSec = 3, restBetweenSetsSec = 15, posture = "端坐", cueHint = "快提快放、每次放松彻底归零，大腿内侧不夹紧"),
-                        ExerciseBlock("5s 慢肌进阶保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 5, relaxSec = 7, restBetweenSetsSec = 20, posture = "端坐", cueHint = "保持盆底中心孤立上提，放松时长大于发力时长"),
-                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "彻底释压，预防新手期盆底紧张"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 6, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "先在仰卧位找准孤立发力感"),
+                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 2, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "端坐", cueHint = "快提快放、每次放松彻底归零，大腿内侧不夹紧"),
+                        ExerciseBlock("慢肌进阶保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 20, posture = "端坐", cueHint = "轻轻向上提，下一次收紧前完全松开", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔深呼吸", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧屈膝", cueHint = "保持自然呼吸，感受盆底松开"),
                     ),
                 ),
             ),
             tutorials = listOf(
-                TutorialPoint("专家审核 · 1:1.5 安全放松法则", "新手期收缩后必须配足 1.2–1.5 倍彻底放松时间，力度控制在 50–60%（RPE 5–6），严防盆底高张力。"),
+                TutorialPoint("练习等长节拍", "慢收默认收放等长。每次完全松开后再开始下一次，跟不上时可暂停并降低节拍。"),
                 TutorialPoint("爆发训练铁律", "爆发训练强调「快提快放、完全归零、绝不憋气」，严禁屏气向下推挤（Valsalva）。"),
                 TutorialPoint("逆向凯格尔安全口诀", "吸气时肋骨自然扩张，让盆底肌被动舒展下沉，零主动向下用力。"),
             ),
@@ -249,8 +322,8 @@ class PcTrainerRepository @Inject constructor(
             tabLabel = "14天激活",
             name = "14天激活计划",
             totalDays = 14,
-            headline = "仰卧→坐姿→站姿抗重力 · 快慢肌协同激活（临床专家审核）",
-            summaryLine = "14 天周期 · 建议每周 5–6 练 · 每课 10–12 分钟 · 先爆发后耐力科学排序",
+            headline = "从仰卧到坐姿、站姿，逐步练习快收和慢收",
+            summaryLine = "14 天 · 3 个阶段 · 建议每周 5–6 练",
             stages = listOf(
                 PlanStage(
                     dayStart = 1,
@@ -259,10 +332,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "仰卧快慢肌协同建立",
                     posture = "仰卧",
                     exercises = listOf(
-                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "40% 轻柔预热盆底肌群"),
-                        ExerciseBlock("仰卧爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "快提快放、完全归零、绝不憋气"),
-                        ExerciseBlock("5s 慢肌耐力主训", ExerciseKind.SLOW_HOLD, sets = 3, reps = 9, contractSec = 5, relaxSec = 7, restBetweenSetsSec = 20, posture = "仰卧", cueHint = "匀速呼气上提至 70% 力，放松期彻底归零"),
-                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然舒展下沉，零主动推挤"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "40% 轻柔预热盆底肌群"),
+                        ExerciseBlock("仰卧爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "快提快放、完全归零、绝不憋气"),
+                        ExerciseBlock("慢肌耐力主训", ExerciseKind.SLOW_HOLD, sets = 3, reps = 9, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 20, posture = "仰卧", cueHint = "匀速呼气上提至 70% 力，放松期彻底归零", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然舒展下沉，零主动推挤"),
                     ),
                 ),
                 PlanStage(
@@ -272,10 +345,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "坐姿抗重力进阶",
                     posture = "端坐",
                     exercises = listOf(
-                        ExerciseBlock("坐姿呼吸热身", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "端坐", cueHint = "双脚平放地面，轻拍臀部确认松软"),
-                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "端坐", cueHint = "快提快放、完全归零，大腿内侧不夹紧"),
-                        ExerciseBlock("6s 坐姿抗重力耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 9, contractSec = 6, relaxSec = 8, restBetweenSetsSec = 20, posture = "端坐", cueHint = "70% 力稳住上提，严禁屏气与收紧腹肌"),
-                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "彻底释放盆底压力，恢复弹性基线"),
+                        ExerciseBlock("坐姿呼吸热身", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "端坐", cueHint = "双脚平放地面，轻拍臀部确认松软"),
+                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "端坐", cueHint = "快提快放、完全归零，大腿内侧不夹紧"),
+                        ExerciseBlock("坐姿抗重力耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 9, contractSec = 6, relaxSec = 6, restBetweenSetsSec = 20, posture = "端坐", cueHint = "70% 力稳住上提，严禁屏气与收紧腹肌", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "随着呼吸让盆底自然放松"),
                     ),
                 ),
                 PlanStage(
@@ -285,16 +358,16 @@ class PcTrainerRepository @Inject constructor(
                     title = "站姿过渡与神经巩固",
                     posture = "坐姿/站姿",
                     exercises = listOf(
-                        ExerciseBlock("阶梯呼吸预热", ExerciseKind.LADDER, sets = 1, reps = 8, contractSec = 4, relaxSec = 6, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "4 秒内逐级平稳上提，放松彻底归零"),
-                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "保持爆发干脆利落，每次完全松开"),
-                        ExerciseBlock("7s 深度耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 7, relaxSec = 9, restBetweenSetsSec = 25, posture = "站姿", cueHint = "站姿抗重力，保持 70–75% 力与细长呼气"),
-                        ExerciseBlock("深度逆向放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "深腹式呼吸彻底释放盆底肌群"),
+                        ExerciseBlock("阶梯呼吸预热", ExerciseKind.LADDER, sets = 1, reps = 8, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "4 秒内逐级平稳上提，放松彻底归零"),
+                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "保持爆发干脆利落，每次完全松开"),
+                        ExerciseBlock("深度耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 7, relaxSec = 7, restBetweenSetsSec = 25, posture = "站姿", cueHint = "站姿抗重力，保持 70–75% 力与细长呼气", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "深腹式呼吸彻底释放盆底肌群"),
                     ),
                 ),
             ),
             tutorials = listOf(
-                TutorialPoint("先爆发后耐力排序", "先在神经精力充沛时完成快肌「爆发训练」，再进入慢肌耐力主训，募集质量更高且不易代偿。"),
-                TutorialPoint("每周 5–6 练节奏", "建议每练 5–6 天安排 1 天纯逆向呼吸放松日，若出现会阴酸坠感或难以放松，应暂停收缩仅做呼吸舒展。"),
+                TutorialPoint("先爆发后耐力排序", "先在神经精力充沛时完成快肌「爆发训练」，再进入慢肌耐力主训，留意快收后能否完全松开。"),
+                TutorialPoint("每周 5–6 练节奏", "建议每练 5–6 天安排 1 天纯逆向呼吸放松日，出现疼痛或反复难以松开时暂停主动收缩。"),
             ),
         ),
         TrainingPlan(
@@ -302,8 +375,8 @@ class PcTrainerRepository @Inject constructor(
             tabLabel = "1个月挑战",
             name = "1个月挑战",
             totalDays = 30,
-            headline = "30 天超负荷进阶 · 坐姿/站姿抗重力全维度强化（临床专家审核）",
-            summaryLine = "30 天周期 · 4 大科学阶段 · 每课 11–14 分钟 · 爆发训练 + 阶梯/金字塔 + 20s 亚极量长耐力",
+            headline = "从坐姿到站姿，结合快收、慢收和日常动作",
+            summaryLine = "30 天 · 4 个阶段 · 快收、阶梯、金字塔与耐力",
             stages = listOf(
                 PlanStage(
                     dayStart = 1,
@@ -312,10 +385,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "第一周 · 基础力量夯实",
                     posture = "坐姿",
                     exercises = listOf(
-                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "呼气提拉，保持肩颈与小腹松软"),
-                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "快提快放、完全归零、绝不憋气"),
-                        ExerciseBlock("6s 稳定慢收耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 9, contractSec = 6, relaxSec = 8, restBetweenSetsSec = 20, posture = "坐姿", cueHint = "70–75% 力匀速保持，放松彻底下沉"),
-                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然舒展下沉，零主动推挤"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "呼气提拉，保持肩颈与小腹松软"),
+                        ExerciseBlock("坐姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "快提快放、完全归零、绝不憋气"),
+                        ExerciseBlock("稳定慢收耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 9, contractSec = 6, relaxSec = 6, restBetweenSetsSec = 20, posture = "坐姿", cueHint = "70–75% 力匀速保持，放松彻底下沉", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 5, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然舒展下沉，零主动推挤"),
                     ),
                 ),
                 PlanStage(
@@ -325,10 +398,10 @@ class PcTrainerRepository @Inject constructor(
                     title = "第二周 · 阶梯组合与抗重力",
                     posture = "坐姿/站姿",
                     exercises = listOf(
-                        ExerciseBlock("阶梯组合预热", ExerciseKind.LADDER, sets = 2, reps = 6, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "逐级平稳叠加发力深度，不借腹臀力"),
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "站姿快提快放、每次完全归零"),
-                        ExerciseBlock("7s 抗重力耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 7, relaxSec = 9, restBetweenSetsSec = 25, posture = "站姿", cueHint = "站姿抗重力，小腹保持平缓，匀速吐气"),
-                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "彻底释压恢复肌纤维长度"),
+                        ExerciseBlock("阶梯组合预热", ExerciseKind.LADDER, sets = 2, reps = 6, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "逐级平稳叠加发力深度，不借腹臀力"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "站姿快提快放、每次完全归零"),
+                        ExerciseBlock("抗重力耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 7, relaxSec = 7, restBetweenSetsSec = 25, posture = "站姿", cueHint = "站姿抗重力，小腹保持平缓，匀速吐气", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "随着呼吸让盆底自然放松"),
                     ),
                 ),
                 PlanStage(
@@ -338,82 +411,82 @@ class PcTrainerRepository @Inject constructor(
                     title = "第三周 · 高耐力与高频爆发",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("阶梯进阶激活", ExerciseKind.LADDER, sets = 2, reps = 6, contractSec = 4, relaxSec = 6, restBetweenSetsSec = 15, posture = "站姿", cueHint = "平稳激活盆底深层肌纤维"),
-                        ExerciseBlock("高频爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "干脆利落收紧后立即归零，绝不憋气"),
-                        ExerciseBlock("8s 高耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 8, relaxSec = 10, restBetweenSetsSec = 25, posture = "站姿", cueHint = "70–80% 力维持细长呼气，10 秒充分放松"),
-                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "深呼吸释放站姿高负荷张力"),
+                        ExerciseBlock("阶梯进阶激活", ExerciseKind.LADDER, sets = 2, reps = 6, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "站姿", cueHint = "平稳激活盆底深层肌纤维"),
+                        ExerciseBlock("高频爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "干脆利落收紧后立即归零，绝不憋气"),
+                        ExerciseBlock("高耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 8, relaxSec = 8, restBetweenSetsSec = 25, posture = "站姿", cueHint = "保持自然呼吸，下一次收紧前完全松开", adjustableByFeedback = true),
+                        ExerciseBlock("逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "深呼吸释放站姿高负荷张力"),
                     ),
                 ),
                 PlanStage(
                     dayStart = 24,
                     dayEnd = 30,
                     rangeLabel = "Day 24–30",
-                    title = "第四周 · 巅峰综合与 20s 长耐力",
+                    title = "第四阶段 · 站姿综合与耐力保持",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "趁神经充沛先完成快肌爆发，每次彻底归零"),
-                        ExerciseBlock("金字塔递增保持", ExerciseKind.PYRAMID, sets = 3, reps = 6, contractSec = 9, relaxSec = 11, restBetweenSetsSec = 25, posture = "站姿", cueHint = "稳住 70% 张力不借臀力，11 秒充分回落"),
-                        ExerciseBlock("20s 亚极量长耐力", ExerciseKind.SLOW_HOLD, sets = 2, reps = 2, contractSec = 20, relaxSec = 25, restBetweenSetsSec = 30, posture = "站姿", cueHint = "严格控制在 40–50% 柔和力（RPE 5–6），全程自然呼吸严禁憋气"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 9, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "长耐力后必做，彻底舒展盆底防高张力"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "趁神经充沛先完成快肌爆发，每次彻底归零"),
+                        ExerciseBlock("金字塔递增保持", ExerciseKind.PYRAMID, sets = 3, reps = 6, contractSec = 9, relaxSec = 9, restBetweenSetsSec = 25, posture = "站姿", cueHint = "稳住上提，放开时让盆底自然回落", adjustableByFeedback = true),
+                        ExerciseBlock("稳态保持", ExerciseKind.SLOW_HOLD, sets = 2, reps = 2, contractSec = 10, relaxSec = 10, restBetweenSetsSec = 30, posture = "站姿", cueHint = "严格控制在 40–50% 柔和力（RPE 5–6），全程自然呼吸严禁憋气", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气时自然舒展，保持盆底松开"),
                     ),
                 ),
             ),
             tutorials = listOf(
-                TutorialPoint("腹压反射 (The Knack)", "咳嗽、打喷嚏或搬重物前先用「爆发训练」瞬间预收 PC 肌，形成日常保护反射。"),
-                TutorialPoint("科学休息周期", "每连续训练 5–6 天建议安排 1 天纯逆向呼吸放松日；控制单课有效收缩 ≤65 次，质量优于堆量。"),
+                TutorialPoint("在腹压增加前轻提", "可在咳嗽或打喷嚏前轻提一下盆底，动作结束后松开。"),
+                TutorialPoint("安排休息日", "每连续训练 5–6 天建议安排 1 天纯逆向呼吸放松日，疲劳时可减少次数。"),
             ),
         ),
         TrainingPlan(
             id = "endurance_challenge",
             tabLabel = "耐力挑战",
-            name = "耐力挑战（30s专项）",
+            name = "耐力挑战",
             totalDays = 21,
-            headline = "21 天长耐力进阶 · 从 15s 循序突破至 30s 稳定保持（临床专家审核）",
-            summaryLine = "21 天专项 · 每课 12–15 分钟 · 呼吸热身 + 爆发训练 + 15~30s 亚极量长耐力 + 深度逆向放松",
+            headline = "21 天耐力进阶，从 6 秒过渡到 10 秒",
+            summaryLine = "21 天 · 3 个阶段 · 保持稳定上提与自然呼吸",
             stages = listOf(
                 PlanStage(
                     dayStart = 1,
                     dayEnd = 7,
                     rangeLabel = "Day 1–7",
-                    title = "第一阶段 · 15s 亚极量耐力建立",
+                    title = "第一阶段 · 耐力建立",
                     posture = "仰卧/坐姿",
                     exercises = listOf(
-                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 5, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "40% 轻柔预热盆底肌群，自然腹式呼吸"),
-                        ExerciseBlock("爆发训练神经激活", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "先练快肌爆发，快提快放完全归零"),
-                        ExerciseBlock("15s 持续耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 3, contractSec = 15, relaxSec = 20, restBetweenSetsSec = 25, posture = "坐姿", cueHint = "保持 40–50% 亚极量发力（RPE 5–6），全程匀速呼吸严禁屏气"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 8, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "充分释放长时间收缩后的肌群张力"),
+                        ExerciseBlock("呼吸热身唤醒", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 4, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "40% 轻柔预热盆底肌群，自然腹式呼吸"),
+                        ExerciseBlock("爆发训练神经激活", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "先练快肌爆发，快提快放完全归零"),
+                        ExerciseBlock("坐姿耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 3, contractSec = 6, relaxSec = 6, restBetweenSetsSec = 25, posture = "坐姿", cueHint = "保持 40–50% 亚极量发力（RPE 5–6），全程匀速呼吸严禁屏气", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "充分释放长时间收缩后的肌群张力"),
                     ),
                 ),
                 PlanStage(
                     dayStart = 8,
                     dayEnd = 14,
                     rangeLabel = "Day 8–14",
-                    title = "第二阶段 · 20s 抗重力耐力进阶",
+                    title = "第二阶段 · 耐力进阶",
                     posture = "坐姿/站姿",
                     exercises = listOf(
-                        ExerciseBlock("阶梯呼吸预热", ExerciseKind.LADDER, sets = 1, reps = 8, contractSec = 5, relaxSec = 6, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "平稳过渡到长保持状态"),
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "快肌充分激活后再进入长耐力，每次彻底放松"),
-                        ExerciseBlock("20s 持续耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 3, contractSec = 20, relaxSec = 25, restBetweenSetsSec = 30, posture = "站姿", cueHint = "40–50% 柔和托举，听语音伴随平稳腹式呼吸"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 9, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然下沉舒展，零主动推挤"),
+                        ExerciseBlock("阶梯呼吸预热", ExerciseKind.LADDER, sets = 1, reps = 8, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "平稳过渡到长保持状态"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "快肌充分激活后再进入长耐力，每次彻底放松"),
+                        ExerciseBlock("站姿耐力进阶", ExerciseKind.SLOW_HOLD, sets = 3, reps = 3, contractSec = 8, relaxSec = 8, restBetweenSetsSec = 30, posture = "站姿", cueHint = "40–50% 柔和托举，听语音伴随平稳腹式呼吸", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然下沉舒展，零主动推挤"),
                     ),
                 ),
                 PlanStage(
                     dayStart = 15,
                     dayEnd = 21,
                     rangeLabel = "Day 15–21",
-                    title = "第三阶段 · 30s 巅峰长耐力突破",
+                    title = "第三阶段 · 稳定保持",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("耐力呼吸热身", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 5, relaxSec = 6, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "温和唤醒慢缩肌纤维"),
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "快提快放、完全归零、绝不憋气"),
-                        ExerciseBlock("30s 巅峰等长耐力", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 30, relaxSec = 35, restBetweenSetsSec = 40, posture = "站姿", cueHint = "30–50% 亚极量稳住全程，保持平稳腹式呼吸切勿屏气"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 10, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "30s 耐力后必做，彻底防止盆底高张力"),
+                        ExerciseBlock("耐力呼吸热身", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 15, posture = "坐姿", cueHint = "温和唤醒慢缩肌纤维"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "快提快放、完全归零、绝不憋气"),
+                        ExerciseBlock("站姿耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 10, relaxSec = 10, restBetweenSetsSec = 30, posture = "站姿", cueHint = "30–50% 亚极量稳住全程，保持平稳腹式呼吸切勿屏气", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气时自然舒展，保持盆底松开"),
                     ),
                 ),
             ),
             tutorials = listOf(
-                TutorialPoint("专家审核 · 30–50% 亚极量原则", "15s–30s 长耐力切忌 100% 死命夹紧，应严格控制在 30–50% 温和张力（RPE 5–6）并全程自然呼吸。"),
-                TutorialPoint("1:1.2+ 超长放松与微循环恢复", "每次 30s 保持后配足 35s 彻底放松与 40s 组休，确保盆底血流充分回流，课尾必做逆向凯格尔。"),
+                TutorialPoint("保持时自然呼吸", "用能稳定维持、随时能松开的力度。需要屏气或夹紧臀部时，缩短保持时间。"),
+                TutorialPoint("按当前能力进阶", "在当前保持时长下能自然呼吸、每次都能完全松开，再进入下一阶段。"),
             ),
         ),
         TrainingPlan(
@@ -421,8 +494,8 @@ class PcTrainerRepository @Inject constructor(
             tabLabel = "长期巩固",
             name = "长期巩固计划",
             totalDays = 60,
-            headline = "60 天隔日维持方案（每周 3–4 练）· 站姿耐力与弹性巩固（临床专家审核）",
-            summaryLine = "60 天周期 · 建议每周 3–4 练 · 每课 13–15 分钟 · 避免过度训练与盆底高张力",
+            headline = "站姿耐力与日常动作巩固",
+            summaryLine = "60 天 · 3 个阶段 · 建议每周 3–4 练",
             stages = listOf(
                 PlanStage(
                     dayStart = 1,
@@ -431,23 +504,23 @@ class PcTrainerRepository @Inject constructor(
                     title = "耐力巩固期（每周 3–4 练）",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("呼吸激活热身", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 5, relaxSec = 6, restBetweenSetsSec = 15, posture = "站姿", cueHint = "温和唤醒核心与盆底联动"),
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 8, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "快提快放、完全归零、保持快肌灵敏度"),
-                        ExerciseBlock("8s 站姿耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 8, relaxSec = 10, restBetweenSetsSec = 30, posture = "站姿", cueHint = "70% 力自然呼吸不憋气，10 秒彻底回落"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 9, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然舒展下沉，零主动推挤"),
+                        ExerciseBlock("呼吸激活热身", ExerciseKind.SLOW_HOLD, sets = 1, reps = 8, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 15, posture = "站姿", cueHint = "温和唤醒核心与盆底联动"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 8, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "快提快放、完全归零、保持快肌灵敏度"),
+                        ExerciseBlock("站姿耐力保持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 8, contractSec = 8, relaxSec = 8, restBetweenSetsSec = 30, posture = "站姿", cueHint = "保持自然呼吸，下一次收紧前完全松开", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "吸气自然舒展下沉，零主动推挤"),
                     ),
                 ),
                 PlanStage(
                     dayStart = 21,
                     dayEnd = 40,
                     rangeLabel = "Day 21–40",
-                    title = "长耐力强化期（每周 3–4 练）",
+                    title = "进阶巩固期（每周 3–4 练）",
                     posture = "站姿",
                     exercises = listOf(
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "先练爆发训练，快提快放彻底归零"),
-                        ExerciseBlock("10s 金字塔耐力组", ExerciseKind.PYRAMID, sets = 3, reps = 6, contractSec = 10, relaxSec = 12, restBetweenSetsSec = 30, posture = "站姿", cueHint = "全程小腹松软，12 秒充分放松"),
-                        ExerciseBlock("25s 亚极量长耐力", ExerciseKind.SLOW_HOLD, sets = 2, reps = 2, contractSec = 25, relaxSec = 30, restBetweenSetsSec = 35, posture = "站姿", cueHint = "40–50% 亚极量发力，全程腹式呼吸切勿屏气"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 9, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "释放长耐力张力，保持盆底柔韧"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "先练爆发训练，快提快放彻底归零"),
+                        ExerciseBlock("金字塔耐力组", ExerciseKind.PYRAMID, sets = 3, reps = 6, contractSec = 10, relaxSec = 10, restBetweenSetsSec = 30, posture = "站姿", cueHint = "小腹保持松软，下一次收紧前完全松开", adjustableByFeedback = true),
+                        ExerciseBlock("稳态保持", ExerciseKind.SLOW_HOLD, sets = 2, reps = 2, contractSec = 10, relaxSec = 10, restBetweenSetsSec = 30, posture = "站姿", cueHint = "40–50% 亚极量发力，全程腹式呼吸切勿屏气", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "释放长耐力张力，保持盆底柔韧"),
                     ),
                 ),
                 PlanStage(
@@ -457,16 +530,16 @@ class PcTrainerRepository @Inject constructor(
                     title = "长效维持与弹性巩固（每周 3–4 练）",
                     posture = "站姿/仰卧",
                     exercises = listOf(
-                        ExerciseBlock("阶梯呼吸激活", ExerciseKind.LADDER, sets = 1, reps = 8, contractSec = 5, relaxSec = 6, restBetweenSetsSec = 15, posture = "站姿", cueHint = "平稳激活盆底肌群"),
-                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 2, restBetweenSetsSec = 15, posture = "站姿", cueHint = "保持快肌神经反应与完全放松能力"),
-                        ExerciseBlock("30s 巅峰长耐力维持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 30, relaxSec = 35, restBetweenSetsSec = 40, posture = "站姿", cueHint = "30–50% 稳定维持张力，自然呼吸绝不憋气"),
-                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 10, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "维持肌群弹性与舒展，杜绝过紧"),
+                        ExerciseBlock("阶梯呼吸激活", ExerciseKind.LADDER, sets = 1, reps = 8, contractSec = 5, relaxSec = 5, restBetweenSetsSec = 15, posture = "站姿", cueHint = "平稳激活盆底肌群"),
+                        ExerciseBlock("站姿爆发训练", ExerciseKind.QUICK_PULSE, sets = 3, reps = 10, contractSec = 1, relaxSec = 1, restBetweenSetsSec = 15, posture = "站姿", cueHint = "保持快肌神经反应与完全放松能力"),
+                        ExerciseBlock("耐力维持", ExerciseKind.SLOW_HOLD, sets = 3, reps = 2, contractSec = 10, relaxSec = 10, restBetweenSetsSec = 30, posture = "站姿", cueHint = "30–50% 稳定维持张力，自然呼吸绝不憋气", adjustableByFeedback = true),
+                        ExerciseBlock("深度逆向凯格尔放松", ExerciseKind.REVERSE_RELAX, sets = 2, reps = 6, contractSec = 2, relaxSec = 4, restBetweenSetsSec = 15, posture = "仰卧", cueHint = "随着呼吸让盆底自然放松"),
                     ),
                 ),
             ),
             tutorials = listOf(
-                TutorialPoint("专家审核 · 每周 3–4 练维持频率", "长期巩固期切忌连续 60 天天天高负荷硬练！建议隔日训练（每周 3–4 次），休息日可做 5 分钟纯呼吸放松。"),
-                TutorialPoint("高张力红旗预警", "若出现会阴坠胀酸痛、排尿迟缓或收缩后难以放松，请立即暂停主动收缩，切换为纯逆向凯格尔放松，必要时咨询盆底康复师。"),
+                TutorialPoint("每周 3–4 练", "可隔日训练。保持动作稳定、每次完全松开，疲劳时适当减少次数。"),
+                TutorialPoint("出现不适时暂停", "若出现盆腔或会阴疼痛、排尿困难或反复无法松开，暂停主动收缩，咨询医生或盆底康复治疗师。"),
             ),
         ),
         TrainingPlan(
@@ -484,28 +557,100 @@ class PcTrainerRepository @Inject constructor(
                     title = "自定义节拍训练",
                     posture = "自由体位",
                     exercises = listOf(
-                        ExerciseBlock("自定义节拍主训练", ExerciseKind.SLOW_HOLD, sets = 4, reps = 10, contractSec = 6, relaxSec = 7, restBetweenSetsSec = 20, posture = "自由体位", cueHint = "按个人体感自由掌控节奏，放松时长建议 ≥ 收缩时长"),
+                        ExerciseBlock("自定义节拍主训练", ExerciseKind.SLOW_HOLD, sets = 4, reps = 10, contractSec = 6, relaxSec = 6, restBetweenSetsSec = 15, posture = "自由体位", cueHint = "先用等长节拍，按完全松开所需时间调整", adjustableByFeedback = true),
                     ),
                 ),
             ),
             tutorials = listOf(
-                TutorialPoint("RPE 自适应联动", "每次练后反馈「太轻松」下次自动 +1s，「有点吃力」自动 -1s 降载。"),
-                TutorialPoint("防代偿铁律", "任何强度下都不可屏气、收紧腹肌或夹紧臀部；慢性盆腔痛或术后 6 周内请先咨询医生。"),
+                TutorialPoint("体感调整", "收放设为等长时，体感反馈可在基础节拍上微调。手动保存新的秒数后，以新设定为基础。"),
+                TutorialPoint("动作自检", "保持自然呼吸，小腹和臀腿放松。盆腔疼痛或盆底相关术后，请先向医生或盆底康复治疗师咨询。"),
             ),
         ),
     )
 
-    val state: Flow<PcTrainerState> = context.pcTrainerDataStore.data.map { prefs ->
-        PcTrainerState(
+    val allPlans: List<TrainingPlan> = ProfileGender.entries.flatMap { audience ->
+        planTemplates.map { template ->
+            template.copy(
+                id = "${audience.name.lowercase()}_${template.id}",
+                name = "${audience.label} · ${template.name}",
+                audience = audience,
+                stages = if (audience == ProfileGender.FEMALE) femalePlanStages.getValue(template.id) else template.stages,
+                headline = if (audience == ProfileGender.FEMALE) femalePlanHeadlines.getValue(template.id) else template.headline,
+                summaryLine = if (audience == ProfileGender.FEMALE) femalePlanSummaries.getValue(template.id) else template.summaryLine,
+                tutorials = listOf(audienceGuidance(audience, template.id)) + template.tutorials,
+            )
+        }
+    }
+
+    private val plansById = (allPlans + planTemplates).associateBy { it.id }
+
+    private fun audienceGuidance(audience: ProfileGender, familyId: String): TutorialPoint =
+        if (audience == ProfileGender.MALE) {
+            when (familyId) {
+                "beginner" -> TutorialPoint("男性发力定位", "轻提肛门周围，感受阴茎根部轻微内收或阴囊轻抬，放松时回到原位。")
+                "week_activate" -> TutorialPoint("男性坐姿和站姿自检", "从仰卧换到坐站姿时，保持阴茎根部轻微内收的感觉，留意臀部和大腿有没有跟着夹紧。")
+                "month_challenge" -> TutorialPoint("男性站姿自检", "站起时轻提会阴，站稳后完全松开。咳嗽前可练习一次轻提。")
+                "endurance_challenge" -> TutorialPoint("男性耐力自检", "用阴茎根部轻微内收确认上提，注意保持自然呼吸，结束时会阴能完全松开。")
+                "long_term" -> TutorialPoint("男性日常巩固", "回到熟悉的会阴轻提感，把站姿练熟后再练习起身时轻提、站稳后松开。")
+                else -> TutorialPoint("男性自定义起步", "用熟悉的阴茎根部轻微内收或会阴轻提感定位，从能自然呼吸并完全松开的节拍开始。")
+            }
+        } else {
+            when (familyId) {
+                "beginner" -> TutorialPoint("女性发力定位", "感觉阴道口和肛门周围轻轻向内、向上提，放松时回到原位。")
+                "week_activate" -> TutorialPoint("女性坐姿和站姿自检", "换到坐站姿时，留意阴道口向内上提的感觉，小腹、臀部和大腿保持放松。")
+                "month_challenge" -> TutorialPoint("女性站姿自检", "在起身或咳嗽前轻提阴道口和肛门周围，动作结束后完全松开。")
+                "endurance_challenge" -> TutorialPoint("女性耐力自检", "保持阴道口向内、向上轻提的感觉，自然呼吸，结束时留意阴道口和肛门周围是否放松。")
+                "long_term" -> TutorialPoint("女性日常巩固", "保持熟悉的盆底上提感，练习起身时轻提、站稳后松开。出现持续漏尿或下坠感时可寻求专业评估。")
+                else -> TutorialPoint("女性自定义起步", "先找到阴道口和肛门周围轻提、放松的感觉，从节拍内能轻松完成的时长开始。")
+            }
+        }
+
+    private fun readCustomPlans(prefs: Preferences): Map<String, CustomTrainingSettings> =
+        prefs[keyCustomPlans]?.let {
+            runCatching { backupJson.decodeFromString<Map<String, CustomTrainingSettings>>(it) }.getOrDefault(emptyMap())
+        }.orEmpty()
+
+    private val legacyCustomKeys = listOf(keyCustomContract, keyCustomRelax, keyCustomSets, keyCustomReps)
+
+    private fun readLegacyCustomSettings(prefs: Preferences): CustomTrainingSettings? {
+        if (legacyCustomKeys.none { it in prefs }) return null
+        val defaults = CustomTrainingSettings()
+        return CustomTrainingSettings(
+            contractSec = prefs[keyCustomContract] ?: defaults.contractSec,
+            relaxSec = prefs[keyCustomRelax] ?: defaults.relaxSec,
+            sets = prefs[keyCustomSets] ?: defaults.sets,
+            reps = prefs[keyCustomReps] ?: defaults.reps,
+        )
+    }
+
+    private fun saveCustomSettings(
+        prefs: MutablePreferences,
+        planId: String,
+        settings: CustomTrainingSettings,
+    ) {
+        if (planId == "custom") {
+            prefs[keyCustomContract] = settings.contractSec
+            prefs[keyCustomRelax] = settings.relaxSec
+            prefs[keyCustomSets] = settings.sets
+            prefs[keyCustomReps] = settings.reps
+        } else {
+            prefs[keyCustomPlans] = backupJson.encodeToString(readCustomPlans(prefs) + (planId to settings))
+        }
+    }
+
+    private fun readState(prefs: Preferences, gender: ProfileGender? = null): PcTrainerState {
+        val legacyCustomSettings = readLegacyCustomSettings(prefs)
+        val customDefaults = legacyCustomSettings ?: CustomTrainingSettings()
+        return PcTrainerState(
             activePlanId = prefs[keyPlanId],
             planStartDateIso = prefs[keyPlanStartDate],
             completedDatesIso = prefs[keyCompletedDates] ?: emptySet(),
             rpeDeltaSec = prefs[keyRpeDelta] ?: 0,
             lastRpeLabel = prefs[keyLastRpe],
-            customContractSec = prefs[keyCustomContract] ?: 6,
-            customRelaxSec = prefs[keyCustomRelax] ?: 7,
-            customSets = prefs[keyCustomSets] ?: 4,
-            customReps = prefs[keyCustomReps] ?: 10,
+            customContractSec = customDefaults.contractSec,
+            customRelaxSec = customDefaults.relaxSec,
+            customSets = customDefaults.sets,
+            customReps = customDefaults.reps,
             morningReminderEnabled = prefs[keyMorning] ?: false,
             noonReminderEnabled = prefs[keyNoon] ?: false,
             nightReminderEnabled = prefs[keyNight] ?: false,
@@ -517,15 +662,32 @@ class PcTrainerRepository @Inject constructor(
             presetReminderTitles = readTitles(prefs, keyPresetTitles),
             customReminderTitles = readTitles(prefs, keyCustomTitles),
             disabledCustomReminderTimes = prefs[keyDisabledCustomTimes].orEmpty(),
+            customPlans = readCustomPlans(prefs),
+            hasLegacyCustomSettings = legacyCustomSettings != null,
+            timingAdjustment = prefs[keyTimingAdjustment]?.let { value ->
+                runCatching { backupJson.decodeFromString<StageTimingAdjustment>(value) }.getOrNull()
+            },
+            profileGender = gender,
+            lastStartedDay = prefs[keyLastStartedDay],
         )
     }
+
+    val state: Flow<PcTrainerState> = combine(context.pcTrainerDataStore.data, profilePreferences.gender) { prefs, gender ->
+        readState(prefs, gender)
+    }
+
+    val hasPendingTrainingToday: Flow<Boolean> = state.combine(observeLocalDay(context)) { snapshot, today ->
+        val startedToday = snapshot.lastStartedDay?.let { it == today.toEpochDay() }
+            ?: (today.toString() in snapshot.completedDatesIso)
+        !startedToday && resolveActivePlan(snapshot) != null
+    }.distinctUntilChanged()
 
     override suspend fun exportJson(): String = backupJson.encodeToString(state.first())
 
     override fun renderBackupMarkdown(json: String): String {
         val snapshot = backupJson.decodeFromString<PcTrainerState>(json)
         val planName = snapshot.activePlanId?.let { id ->
-            allPlans.firstOrNull { it.id == id }?.name ?: id
+            plansById[id]?.name ?: id
         }
         return buildString {
             appendLine("## 训练计划")
@@ -543,11 +705,19 @@ class PcTrainerRepository @Inject constructor(
             appendLine()
             appendLine("## 训练设置")
             appendLine()
-            appendLine("- 自定义收缩：${snapshot.customContractSec} 秒")
-            appendLine("- 自定义放松：${snapshot.customRelaxSec} 秒")
-            appendLine("- 自定义组数：${snapshot.customSets} 组")
-            appendLine("- 自定义每组次数：${snapshot.customReps} 次")
-            appendLine("- 体感调整：${snapshot.rpeDeltaSec} 秒")
+            val customPlanIds = allPlans.filter { it.isCustom }.map { it.id }
+            for (id in customPlanIds) {
+                val settings = snapshot.customSettings(id)
+                appendLine("- ${plansById.getValue(id).name}：${settings.sets} 组 × ${settings.reps} 次，收 ${settings.contractSec} 秒 / 放 ${settings.relaxSec} 秒")
+            }
+            snapshot.activePlanId?.takeIf { it in plansById }?.let { id ->
+                val plan = resolvePlan(snapshot, id)
+                val stage = baseStageFor(snapshot, plan)
+                for ((name, offset) in feedbackOffsets(snapshot, plan, stage)) {
+                    val sign = if (offset > 0) "+" else ""
+                    appendLine("- ${escapeMarkdown(name)}体感调整：$sign$offset 秒")
+                }
+            }
             appendLine("- 上次体感：${snapshot.lastRpeLabel?.let(::escapeMarkdown) ?: "未记录"}")
             appendLine()
             appendLine("## 训练提醒")
@@ -573,7 +743,7 @@ class PcTrainerRepository @Inject constructor(
 
     override suspend fun importJson(json: String) {
         val saved = backupJson.decodeFromString<PcTrainerState>(json)
-        require(saved.activePlanId == null || allPlans.any { it.id == saved.activePlanId })
+        require(saved.activePlanId == null || saved.activePlanId in plansById)
         saved.planStartDateIso?.let { LocalDate.parse(it) }
         saved.completedDatesIso.forEach { LocalDate.parse(it) }
         (saved.customReminderTimes + listOf(saved.morningReminderTime, saved.noonReminderTime, saved.nightReminderTime))
@@ -583,11 +753,21 @@ class PcTrainerRepository @Inject constructor(
             if (saved.planStartDateIso == null) prefs.remove(keyPlanStartDate) else prefs[keyPlanStartDate] = saved.planStartDateIso
             if (saved.lastRpeLabel == null) prefs.remove(keyLastRpe) else prefs[keyLastRpe] = saved.lastRpeLabel
             prefs[keyCompletedDates] = saved.completedDatesIso
-            prefs[keyRpeDelta] = saved.rpeDeltaSec.coerceIn(-2, 3)
-            prefs[keyCustomContract] = saved.customContractSec.coerceIn(2, 30)
-            prefs[keyCustomRelax] = saved.customRelaxSec.coerceIn(2, 40)
-            prefs[keyCustomSets] = saved.customSets.coerceIn(1, 8)
-            prefs[keyCustomReps] = saved.customReps.coerceIn(1, 20)
+            prefs[keyRpeDelta] = saved.rpeDeltaSec.coerceIn(-1, 3)
+            val adjustment = saved.timingAdjustment?.takeIf { it.planId == saved.activePlanId }
+            if (adjustment == null) prefs.remove(keyTimingAdjustment)
+            else prefs[keyTimingAdjustment] = backupJson.encodeToString(adjustment)
+            val legacyCustomSettings = saved.legacyCustomSettings
+            if (legacyCustomSettings != null) {
+                saveCustomSettings(prefs, "custom", legacyCustomSettings.withinEditableRange())
+            } else {
+                legacyCustomKeys.forEach { prefs.remove(it) }
+            }
+            prefs[keyCustomPlans] = backupJson.encodeToString(
+                saved.customPlans.filterKeys { id ->
+                    plansById[id]?.let { it.isCustom && it.audience != null } == true
+                }.mapValues { it.value.withinEditableRange() }
+            )
             prefs[keyMorning] = saved.morningReminderEnabled
             prefs[keyNoon] = saved.noonReminderEnabled
             prefs[keyNight] = saved.nightReminderEnabled
@@ -602,63 +782,106 @@ class PcTrainerRepository @Inject constructor(
         }
     }
 
-    fun resolvePlan(state: PcTrainerState, planId: String): TrainingPlan {
-        val base = allPlans.firstOrNull { it.id == planId } ?: allPlans.first()
-        return if (base.id == "custom") {
-            val block = ExerciseBlock(
-                name = "自定义节拍主训练",
-                kind = ExerciseKind.SLOW_HOLD,
-                sets = state.customSets,
-                reps = state.customReps,
-                contractSec = state.customContractSec,
-                relaxSec = state.customRelaxSec,
-                posture = "自由体位",
-                cueHint = "按自定义节奏呼吸发力，小腹与臀部保持松软",
-            )
-            base.copy(
-                summaryLine = "${state.customSets} 组 × ${state.customReps} 次 · 收缩 ${state.customContractSec}s / 放松 ${state.customRelaxSec}s",
-                stages = listOf(
-                    PlanStage(
-                        dayStart = 1,
-                        dayEnd = 21,
-                        rangeLabel = "Day 1–21",
-                        title = "自定义节拍主课表",
-                        posture = "自由体位",
-                        exercises = listOf(block),
-                    )
-                ),
-            )
-        } else {
-            base
+    fun resolveActivePlan(state: PcTrainerState): TrainingPlan? {
+        val plan = plansById[state.activePlanId] ?: return null
+        if (plan.audience == null || plan.audience != state.profileGender) return null
+        return resolvePlan(state, plan.id)
+    }
+
+    private suspend fun matchesProfile(planId: String?): Boolean {
+        val audience = plansById[planId]?.audience ?: return false
+        return audience == profilePreferences.gender.first()
+    }
+
+    fun resolvePlan(
+        state: PcTrainerState,
+        planId: String,
+        customSettings: CustomTrainingSettings = state.customSettings(planId),
+    ): TrainingPlan {
+        val base = plansById[planId] ?: planTemplates.first()
+        if (!base.isCustom) return base
+
+        val stage = base.stages.single()
+        val block = stage.exercises.single().copy(
+            sets = customSettings.sets,
+            reps = customSettings.reps,
+            contractSec = customSettings.contractSec,
+            relaxSec = customSettings.relaxSec,
+        )
+        return base.copy(
+            summaryLine = "${block.sets} 组 × ${block.reps} 次 · 收 ${block.contractSec} 秒 / 放 ${block.relaxSec} 秒",
+            stages = listOf(stage.copy(exercises = listOf(block))),
+        )
+    }
+
+    private fun baseStageFor(state: PcTrainerState, plan: TrainingPlan): PlanStage {
+        val currentDay = (state.trainedDaysCount + 1).coerceIn(1, plan.totalDays)
+        return plan.stages.firstOrNull { currentDay in it.dayStart..it.dayEnd } ?: plan.stages.last()
+    }
+
+    private fun feedbackOffsets(state: PcTrainerState, plan: TrainingPlan, stage: PlanStage): Map<String, Int> {
+        if (state.activePlanId != plan.id && state.activePlanId != plan.familyId) return emptyMap()
+        if (state.profileGender != null && plan.audience != null && state.profileGender != plan.audience) return emptyMap()
+
+        val saved = state.timingAdjustment
+        val offsets = saved?.takeIf { it.planId == plan.id && it.stageStartDay == stage.dayStart }?.offsets.orEmpty()
+        val legacyOffset = state.rpeDeltaSec.takeIf { saved == null && !plan.isCustom } ?: 0
+        return buildMap {
+            for (exercise in stage.exercises) {
+                val offset = exercise.limitFeedbackOffset(offsets[exercise.name] ?: legacyOffset, plan.feedbackMaxSeconds)
+                if (offset != 0) put(exercise.name, offset)
+            }
         }
     }
 
-    /**
-     * Resolves today's exact executable stage for the active plan, applying any RPE adaptive delta.
-     */
     fun resolveTodayStage(state: PcTrainerState, plan: TrainingPlan): PlanStage {
-        val currentDay = (state.trainedDaysCount + 1).coerceIn(1, plan.totalDays)
-        val stage = plan.stages.firstOrNull { currentDay in it.dayStart..it.dayEnd } ?: plan.stages.last()
-        if (state.rpeDeltaSec == 0) return stage
+        val stage = baseStageFor(state, plan)
+        val offsets = feedbackOffsets(state, plan, stage)
+        if (offsets.isEmpty()) return stage
         return stage.copy(
-            exercises = stage.exercises.map { ex ->
-                if (ex.kind == ExerciseKind.SLOW_HOLD || ex.kind == ExerciseKind.PYRAMID) {
-                    ex.copy(contractSec = (ex.contractSec + state.rpeDeltaSec).coerceIn(2, 35))
-                } else {
-                    ex
-                }
+            exercises = stage.exercises.map { exercise ->
+                if (!exercise.acceptsTimingFeedback) return@map exercise
+                val offset = offsets[exercise.name] ?: return@map exercise
+                val seconds = exercise.contractSec + offset
+                exercise.copy(contractSec = seconds, relaxSec = seconds)
             }
         )
     }
 
-    suspend fun selectPlan(planId: String) {
+    private fun clearTimingFeedback(prefs: MutablePreferences) {
+        prefs.remove(keyRpeDelta)
+        prefs.remove(keyTimingAdjustment)
+        prefs.remove(keyLastRpe)
+    }
+
+    suspend fun selectPlan(planId: String, customSettings: CustomTrainingSettings? = null): Boolean {
+        val plan = plansById[planId] ?: return false
+        require(customSettings == null || plan.isCustom)
         val todayIso = LocalDate.now().toString()
+        var allowed = false
         context.pcTrainerDataStore.edit { prefs ->
+            if (!matchesProfile(planId)) return@edit
+            allowed = true
+            val currentId = prefs[keyPlanId]
+            if (customSettings != null) {
+                val settings = customSettings.withinEditableRange()
+                if (currentId == planId) {
+                    val previous = readState(prefs).customSettings(planId)
+                    if (previous.contractSec != settings.contractSec || previous.relaxSec != settings.relaxSec) {
+                        clearTimingFeedback(prefs)
+                    }
+                }
+                saveCustomSettings(prefs, planId, settings)
+            }
+
+            if (currentId == planId) return@edit
             prefs[keyPlanId] = planId
+            if (currentId == plan.familyId) return@edit
+
             prefs[keyPlanStartDate] = todayIso
-            prefs[keyRpeDelta] = 0
-            prefs.remove(keyLastRpe)
+            clearTimingFeedback(prefs)
         }
+        return allowed
     }
 
     /**
@@ -670,7 +893,7 @@ class PcTrainerRepository @Inject constructor(
         val today = LocalDate.now()
         val todayIso = today.toString()
         context.pcTrainerDataStore.edit { prefs ->
-            if (prefs[keyPlanId] == null) return@edit
+            if (!matchesProfile(prefs[keyPlanId])) return@edit
             val oldStart = prefs[keyPlanStartDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val existingDates = prefs[keyCompletedDates] ?: emptySet()
             val remainingDates = existingDates.filterTo(mutableSetOf()) { iso ->
@@ -685,44 +908,52 @@ class PcTrainerRepository @Inject constructor(
             }
             prefs[keyCompletedDates] = remainingDates
             prefs[keyPlanStartDate] = todayIso
-            prefs[keyRpeDelta] = 0
-            prefs.remove(keyLastRpe)
+            clearTimingFeedback(prefs)
         }
     }
 
-    suspend fun updateCustomPlan(contractSec: Int, relaxSec: Int, sets: Int, reps: Int) {
-        context.pcTrainerDataStore.edit {
-            it[keyCustomContract] = contractSec.coerceIn(2, 30)
-            it[keyCustomRelax] = relaxSec.coerceIn(2, 40)
-            it[keyCustomSets] = sets.coerceIn(1, 8)
-            it[keyCustomReps] = reps.coerceIn(1, 20)
+    internal suspend fun recordSessionStarted(day: LocalDate) {
+        context.pcTrainerDataStore.edit { prefs ->
+            prefs[keyLastStartedDay] = day.toEpochDay()
         }
     }
 
-    /**
-     * Records today's training completion into the calendar and applies RPE adaptive linkage
-     * to the active training plan (both built-in plans via rpeDeltaSec and custom plan).
-     */
-    suspend fun recordSessionCompleted(rpeLevel: Int) {
+    suspend fun recordSessionCompleted(planId: String, rpeLevel: Int) {
         val todayIso = LocalDate.now().toString()
         context.pcTrainerDataStore.edit { prefs ->
-            val dates = (prefs[keyCompletedDates] ?: emptySet()).toMutableSet()
-            dates.add(todayIso)
-            prefs[keyCompletedDates] = dates
-
-            val currentDelta = prefs[keyRpeDelta] ?: 0
-            val (nextDelta, label) = when (rpeLevel) {
-                0 -> (currentDelta + 1).coerceAtMost(3) to "上次体感偏轻松，已自动加量 +1s"
-                2 -> (currentDelta - 1).coerceAtLeast(-2) to "上次体感偏吃力，已自动降载 -1s"
-                else -> currentDelta to "上次体感刚刚好，保持当前负荷"
+            if (prefs[keyPlanId] != planId || !matchesProfile(planId)) return@edit
+            val before = readState(prefs)
+            val after = before.copy(completedDatesIso = before.completedDatesIso + todayIso)
+            val plan = resolvePlan(before, planId)
+            val currentStage = baseStageFor(before, plan)
+            val nextStage = baseStageFor(after, plan)
+            val delta = when (rpeLevel) {
+                0 -> 1
+                2 -> -1
+                else -> 0
             }
-            prefs[keyRpeDelta] = nextDelta
-            prefs[keyLastRpe] = label
-
-            if (prefs[keyPlanId] == "custom") {
-                val contract = prefs[keyCustomContract] ?: 5
-                if (rpeLevel == 0) prefs[keyCustomContract] = (contract + 1).coerceAtMost(12)
-                if (rpeLevel == 2) prefs[keyCustomContract] = (contract - 1).coerceAtLeast(2)
+            val previous = if (currentStage.dayStart == nextStage.dayStart) {
+                feedbackOffsets(before, plan, currentStage)
+            } else {
+                emptyMap()
+            }
+            val nextOffsets = buildMap {
+                for (exercise in nextStage.exercises) {
+                    val offset = exercise.limitFeedbackOffset((previous[exercise.name] ?: 0) + delta, plan.feedbackMaxSeconds)
+                    if (offset != 0) put(exercise.name, offset)
+                }
+            }
+            prefs[keyCompletedDates] = after.completedDatesIso
+            prefs.remove(keyRpeDelta)
+            prefs[keyTimingAdjustment] = backupJson.encodeToString(StageTimingAdjustment(planId, nextStage.dayStart, nextOffsets))
+            prefs[keyLastRpe] = when {
+                nextStage.exercises.none { it.acceptsTimingFeedback } -> "已记录体感，下次按课表节拍训练"
+                delta == 0 && nextStage.dayStart != currentStage.dayStart -> "已记录体感，下次按新阶段基础节拍训练"
+                delta == 0 -> "上次体感刚刚好，保持当前调整"
+                nextOffsets == previous && delta > 0 -> "可调主练已达时长上限"
+                nextOffsets == previous -> "可调主练已达时长下限"
+                delta > 0 -> "上次体感偏轻松，已按范围延长下次主练节拍"
+                else -> "上次体感偏吃力，已按范围缩短下次主练节拍"
             }
         }
     }

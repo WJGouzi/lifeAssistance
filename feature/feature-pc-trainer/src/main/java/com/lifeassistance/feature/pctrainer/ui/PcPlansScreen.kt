@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,10 +40,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -60,10 +65,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lifeassistance.core.ui.BackNavigationHeader
+import com.lifeassistance.core.ui.ProfileGender
+import com.lifeassistance.feature.pctrainer.data.CustomTrainingSettings
+import com.lifeassistance.feature.pctrainer.data.ExerciseKind
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
-import com.lifeassistance.feature.pctrainer.data.PcTrainerState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
+import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -72,22 +80,20 @@ import javax.inject.Inject
 @HiltViewModel
 class PcPlansViewModel @Inject constructor(
     val repository: PcTrainerRepository,
+    private val training: PcTrainingSession,
 ) : ViewModel() {
+    val hasTrainingSession = training.hasSession
     val state = repository.state.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PcTrainerState(),
+        initialValue = null,
     )
 
-    suspend fun savePlan(planId: String, contractSec: Int, relaxSec: Int, sets: Int, reps: Int) {
-        if (planId == "custom") {
-            repository.updateCustomPlan(contractSec, relaxSec, sets, reps)
-        }
-        repository.selectPlan(planId)
-    }
+    suspend fun savePlan(planId: String, customSettings: CustomTrainingSettings?): Boolean =
+        !training.isActive && repository.selectPlan(planId, customSettings)
 
     suspend fun resetActivePlanProgress() {
-        repository.resetActivePlanProgress()
+        if (!training.isActive) repository.resetActivePlanProgress()
     }
 }
 
@@ -96,31 +102,37 @@ fun PcPlansScreen(
     onBack: () -> Unit,
     viewModel: PcPlansViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val loadedState by viewModel.state.collectAsStateWithLifecycle()
+    val hasTrainingSession by viewModel.hasTrainingSession.collectAsStateWithLifecycle(initialValue = false)
+    val state = loadedState ?: return
+    val profileGender = state.profileGender
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
-    var selectedTabId by remember(state.activePlanId) {
-        mutableStateOf(state.activePlanId ?: viewModel.repository.allPlans.first().id)
+    val activePlan = state.activePlanId?.let { viewModel.repository.resolvePlan(state, it) }
+    var selectedAudience by rememberSaveable(profileGender) {
+        mutableStateOf(profileGender ?: ProfileGender.MALE)
     }
-    var customContract by remember(state.customContractSec) { mutableIntStateOf(state.customContractSec) }
-    var customRelax by remember(state.customRelaxSec) { mutableIntStateOf(state.customRelaxSec) }
-    var customSets by remember(state.customSets) { mutableIntStateOf(state.customSets) }
-    var customReps by remember(state.customReps) { mutableIntStateOf(state.customReps) }
+    val plans = viewModel.repository.allPlans.filter { it.audience == selectedAudience }
+    var selectedFamilyId by rememberSaveable(state.activePlanId) {
+        mutableStateOf(activePlan?.familyId ?: plans.first().familyId)
+    }
+    val selectedPlan = plans.first { it.familyId == selectedFamilyId }
+    val savedCustom = state.customSettings(selectedPlan.id)
+    var draftCustom by remember(selectedPlan.id, savedCustom) { mutableStateOf(savedCustom) }
+    val previewPlan = viewModel.repository.resolvePlan(state, selectedPlan.id, draftCustom)
+    val isEditingTiming = selectedPlan.isCustom &&
+        (draftCustom.contractSec != savedCustom.contractSec || draftCustom.relaxSec != savedCustom.relaxSec)
 
-    val previewPlan = viewModel.repository.resolvePlan(
-        state = state.copy(
-            customContractSec = customContract,
-            customRelaxSec = customRelax,
-            customSets = customSets,
-            customReps = customReps,
-        ),
-        planId = selectedTabId,
-    )
-
-    val isCurrentActivePlan = state.activePlanId == previewPlan.id
-    val trainedDays = if (isCurrentActivePlan) {
+    val canActivate = profileGender == selectedAudience
+    val isCurrentActivePlan = canActivate && activePlan?.id == previewPlan.id
+    val canKeepLegacyProgress = canActivate && activePlan?.let {
+        it.audience == null && it.familyId == previewPlan.familyId
+    } == true
+    val showsCurrentProgress = isCurrentActivePlan || canKeepLegacyProgress
+    val trainedDays = if (showsCurrentProgress) {
         state.trainedDaysCount.coerceAtMost(previewPlan.totalDays)
     } else {
         0
@@ -132,6 +144,8 @@ fun PcPlansScreen(
     }
     val progressPercent = (progressRatio * 100).toInt()
     val statusLabel = when {
+        !canActivate -> "仅预览"
+        canKeepLegacyProgress -> "可沿用 · $trainedDays/${previewPlan.totalDays} 天"
         !isCurrentActivePlan -> "未开始"
         trainedDays == 0 -> "已选择 · 0/${previewPlan.totalDays} 天"
         trainedDays >= previewPlan.totalDays -> "已完成 · ${previewPlan.totalDays}/${previewPlan.totalDays} 天"
@@ -151,7 +165,13 @@ fun PcPlansScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BackNavigationHeader("训练计划与完整课表", onBack)
+            BackNavigationHeader(
+                title = "训练计划与完整课表",
+                onBack = onBack,
+                titleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+            ) {
+                PcGenderSwitch(selectedAudience) { selectedAudience = it }
+            }
 
             Column(
                 modifier = Modifier
@@ -159,26 +179,26 @@ fun PcPlansScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // 5-dimension horizontal pill tabs
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    viewModel.repository.allPlans.forEach { plan ->
-                        val selected = plan.id == selectedTabId
-                        val isActive = plan.id == state.activePlanId
+                    plans.forEach { plan ->
+                        val selected = plan.id == selectedPlan.id
+                        val isActive = canActivate && plan.id == state.activePlanId
+                        val shape = RoundedCornerShape(999.dp)
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
+                            shape = shape,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 1.dp,
                                 if (selected || isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { selectedTabId = plan.id },
+                            modifier = Modifier.clip(shape).selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { selectedFamilyId = plan.familyId },
+                            ),
                         ) {
                             Text(
                                 text = if (isActive) "✓ ${plan.tabLabel}" else plan.tabLabel,
@@ -209,6 +229,7 @@ fun PcPlansScreen(
                         ) {
                             Text(
                                 text = "🔥 ${previewPlan.name}",
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -221,7 +242,7 @@ fun PcPlansScreen(
                                 },
                             ) {
                                 Text(
-                                    text = "$statusLabel · $progressPercent%",
+                                    text = if (canActivate) "$statusLabel · $progressPercent%" else statusLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isCurrentActivePlan) {
@@ -239,13 +260,14 @@ fun PcPlansScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
+                                .progressSemantics(progressRatio)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
                             if (progressRatio > 0f) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(progressRatio.coerceIn(0.03f, 1f))
+                                        .fillMaxWidth(progressRatio)
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(
@@ -263,12 +285,12 @@ fun PcPlansScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = previewPlan.summaryLine,
+                            text = if (previewPlan.isCustom) "基础节拍 · ${previewPlan.summaryLine}" else previewPlan.summaryLine,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        if (isCurrentActivePlan && !state.lastRpeLabel.isNullOrBlank()) {
+                        if (isCurrentActivePlan && !isEditingTiming && !state.lastRpeLabel.isNullOrBlank()) {
                             Text(
                                 text = "⚡ RPE 联动：${state.lastRpeLabel}",
                                 style = MaterialTheme.typography.labelMedium,
@@ -276,7 +298,7 @@ fun PcPlansScreen(
                             )
                         }
 
-                        if (isCurrentActivePlan) {
+                        if (isCurrentActivePlan && !hasTrainingSession) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
@@ -288,17 +310,33 @@ fun PcPlansScreen(
                             }
                         }
 
-                        if (selectedTabId == "custom") {
+                        if (canKeepLegacyProgress) {
+                            Text(
+                                text = "选择此版本会沿用旧计划的打卡和进度。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        if (canActivate && previewPlan.isCustom) {
                             Spacer(Modifier.height(4.dp))
-                            CustomStepperRow("收缩保持时长", "${customContract} 秒", { if (customContract > 2) customContract-- }, { if (customContract < 30) customContract++ })
-                            CustomStepperRow("彻底放松时长", "${customRelax} 秒", { if (customRelax > 2) customRelax-- }, { if (customRelax < 40) customRelax++ })
-                            CustomStepperRow("每组动作次数", "${customReps} 次", { if (customReps > 1) customReps-- }, { if (customReps < 20) customReps++ })
-                            CustomStepperRow("每日训练组数", "${customSets} 组", { if (customSets > 1) customSets-- }, { if (customSets < 8) customSets++ })
-                            if (customContract >= 15) {
+                            CustomStepperRow("收紧时长", "${draftCustom.contractSec} 秒",
+                                { draftCustom = draftCustom.copy(contractSec = draftCustom.contractSec - 1).withinEditableRange() },
+                                { draftCustom = draftCustom.copy(contractSec = draftCustom.contractSec + 1).withinEditableRange() })
+                            CustomStepperRow("放松时长", "${draftCustom.relaxSec} 秒",
+                                { draftCustom = draftCustom.copy(relaxSec = draftCustom.relaxSec - 1).withinEditableRange() },
+                                { draftCustom = draftCustom.copy(relaxSec = draftCustom.relaxSec + 1).withinEditableRange() })
+                            CustomStepperRow("每组动作次数", "${draftCustom.reps} 次",
+                                { draftCustom = draftCustom.copy(reps = draftCustom.reps - 1).withinEditableRange() },
+                                { draftCustom = draftCustom.copy(reps = draftCustom.reps + 1).withinEditableRange() })
+                            CustomStepperRow("每日训练组数", "${draftCustom.sets} 组",
+                                { draftCustom = draftCustom.copy(sets = draftCustom.sets - 1).withinEditableRange() },
+                                { draftCustom = draftCustom.copy(sets = draftCustom.sets + 1).withinEditableRange() })
+                            if (draftCustom.contractSec > 10) {
                                 Text(
-                                    text = "⚠️ 15~30s 长耐力请保持 5 成亚极量发力、全程匀速呼吸切勿屏气，且放松时长建议 ≥ 收缩时长。",
+                                    text = "常规预设的收紧时间最多 10 秒。需要屏气时请缩短保持时间，出现疼痛或反复难以松开时请暂停训练。",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFF59E0B),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -322,14 +360,20 @@ fun PcPlansScreen(
                             fontWeight = FontWeight.Bold,
                         )
 
-                        val currentDay = if (isCurrentActivePlan) (trainedDays + 1).coerceIn(1, previewPlan.totalDays) else -1
+                        val currentDay = if (showsCurrentProgress) (trainedDays + 1).coerceIn(1, previewPlan.totalDays) else -1
 
-                        previewPlan.stages.forEach { stage ->
-                            val isCurrentStage = currentDay in stage.dayStart..stage.dayEnd
+                        previewPlan.stages.forEach { defaultStage ->
+                            val isCurrentStage = currentDay in defaultStage.dayStart..defaultStage.dayEnd
+                            val stage = if (isCurrentStage && !isEditingTiming) {
+                                viewModel.repository.resolveTodayStage(state, previewPlan)
+                            } else {
+                                defaultStage
+                            }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (isCurrentStage) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                        .compositeOver(MaterialTheme.colorScheme.surface)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant
                                 },
@@ -345,7 +389,8 @@ fun PcPlansScreen(
                                 ) {
                                     // Uncrowded 2-row stage header for vivo X200 Pro mini 347dp width
                                     Text(
-                                        text = "${stage.rangeLabel} · ${stage.title}",
+                                            text = (if (isCurrentStage && !isEditingTiming) "下次训练 · " else "") +
+                                                "${stage.rangeLabel} · ${stage.title}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isCurrentStage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -378,6 +423,9 @@ fun PcPlansScreen(
                                     }
 
                                     stage.exercises.forEachIndexed { idx, ex ->
+                                        val startingCue = if (ex.kind == ExerciseKind.REVERSE_RELAX) "轻吸" else "收"
+                                        val groupRest = if (ex.sets > 1) " · 组休共 ${ex.groupRestSec}s" else ""
+                                        val feedbackLabel = if (ex.acceptsTimingFeedback) " · 体感可调" else ""
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -387,13 +435,13 @@ fun PcPlansScreen(
                                             verticalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
                                             Text(
-                                                text = "${idx + 1}. ${ex.name} · ${ex.kind.label}",
+                                                text = "${idx + 1}. ${ex.name} · ${ex.kind.label}$feedbackLabel",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                             Text(
-                                                text = "${ex.sets} 组 × ${ex.reps} 次 · 夹紧 ${ex.contractSec}s / 放松 ${ex.relaxSec}s · 组休 ${ex.restBetweenSetsSec}s",
+                                                text = "${ex.sets} 组 × ${ex.reps} 次 · $startingCue ${ex.contractSec}s / 放 ${ex.relaxSec}s$groupRest",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -417,7 +465,7 @@ fun PcPlansScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "📚 本阶段科学推荐教程",
+                            text = "发力与放松提示",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -445,26 +493,24 @@ fun PcPlansScreen(
                 Spacer(Modifier.height(6.dp))
             }
 
-            // Bottom button: disabled "已选择训练计划" if already selected, otherwise enabled "✓ 设为当前训练计划"
-            val canSaveCustomUpdate = isCurrentActivePlan && selectedTabId == "custom" && (
-                customContract != state.customContractSec ||
-                    customRelax != state.customRelaxSec ||
-                    customSets != state.customSets ||
-                    customReps != state.customReps
-                )
+            val canSaveCustomUpdate = isCurrentActivePlan && previewPlan.isCustom && draftCustom != savedCustom
 
             Button(
-                enabled = !isCurrentActivePlan || canSaveCustomUpdate,
+                enabled = !hasTrainingSession && canActivate && !isSaving && (!isCurrentActivePlan || canSaveCustomUpdate),
                 onClick = {
                     scope.launch {
-                        viewModel.savePlan(
-                            planId = selectedTabId,
-                            contractSec = customContract,
-                            relaxSec = customRelax,
-                            sets = customSets,
-                            reps = customReps,
-                        )
-                        onBack()
+                        isSaving = true
+                        try {
+                            if (viewModel.savePlan(previewPlan.id, draftCustom.takeIf { previewPlan.isCustom })) {
+                                onBack()
+                            } else {
+                                snackbarHostState.showSnackbar("只能启用与系统性别一致的计划")
+                            }
+                        } catch (_: java.io.IOException) {
+                            snackbarHostState.showSnackbar("训练计划保存失败，请重试")
+                        } finally {
+                            isSaving = false
+                        }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
@@ -479,8 +525,12 @@ fun PcPlansScreen(
             ) {
                 Text(
                     text = when {
+                        hasTrainingSession -> "本次训练结算后可修改计划"
+                        profileGender == null -> "请先在系统设置选择性别"
+                        !canActivate -> "与系统性别不符 · 仅预览"
                         canSaveCustomUpdate -> "✓ 保存自定义参数"
                         isCurrentActivePlan -> "已选择训练计划"
+                        canKeepLegacyProgress -> "沿用进度并启用此版本"
                         else -> "✓ 设为当前训练计划"
                     },
                     style = MaterialTheme.typography.titleMedium,
@@ -490,7 +540,7 @@ fun PcPlansScreen(
         }
     }
 
-    if (showResetConfirmDialog && isCurrentActivePlan) {
+    if (showResetConfirmDialog && isCurrentActivePlan && !hasTrainingSession) {
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
             title = { Text("确认重置训练进度？") },

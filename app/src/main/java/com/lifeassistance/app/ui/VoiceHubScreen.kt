@@ -115,6 +115,7 @@ fun VoiceHubScreen(
     viewModel: VoiceHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val trainingAudioReserved by viewModel.previewPlayer.trainingAudioReserved.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -123,7 +124,7 @@ fun VoiceHubScreen(
     val downloadingProgress = remember { mutableStateMapOf<String, Float>() }
 
     DisposableEffect(Unit) {
-        onDispose { viewModel.previewPlayer.stop() }
+        onDispose { viewModel.previewPlayer.stopPreview() }
     }
 
     LaunchedEffect(Unit) {
@@ -205,6 +206,13 @@ fun VoiceHubScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (trainingAudioReserved) {
+                    Text(
+                        text = "训练语音优先，训练结束后可试听。",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             // Pull-to-refresh list displaying ALL voice packs at once (no search, no local filter, no pagination)
@@ -284,7 +292,7 @@ fun VoiceHubScreen(
                                             ),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .clickable {
+                                                .clickable(enabled = !trainingAudioReserved) {
                                                     previewingId = pack.id
                                                     scope.launch {
                                                         val res = viewModel.previewVoice(pack)
@@ -297,9 +305,13 @@ fun VoiceHubScreen(
                                                 },
                                         ) {
                                             Text(
-                                                text = if (isPreviewing) "🔊 播放中" else "▶ 试听",
+                                                text = if (isPreviewing && !trainingAudioReserved) "🔊 播放中" else "▶ 试听",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (isPreviewing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                color = when {
+                                                    trainingAudioReserved -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                                    isPreviewing -> MaterialTheme.colorScheme.primary
+                                                    else -> MaterialTheme.colorScheme.onSurface
+                                                },
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                                             )
                                         }

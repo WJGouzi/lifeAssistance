@@ -6,141 +6,113 @@ import android.media.AudioTrack
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
-enum class BeatTone {
-    /** Crisp upward bell tone on exact contract/squeeze transition (880Hz, 110ms). */
-    CONTRACT,
+internal const val TRAINING_TONE_SAMPLE_RATE = 44_100
 
-    /** Soft warm downward bell tone on exact relax transition (523Hz, 130ms). */
-    RELAX,
-
-    /** Subtle percussive woodblock tick for 3-2-1 countdown (659Hz, 75ms). */
-    COUNTDOWN,
-
-    /** Gentle two-note chime for inter-set rest & session completion (587Hz -> 880Hz, 180ms). */
-    REST_OR_COMPLETE,
+enum class BeatTone(val durationMs: Long) {
+    CONTRACT(140),
+    RELAX(140),
+    FAST_CONTRACT(105),
+    FAST_RELAX(105),
+    INHALE(120),
+    COUNTDOWN(80),
+    REST_OR_COMPLETE(130),
 }
 
-/**
- * Ultra-low-latency synthesized musical beat tones using pre-baked PCM buffers in AudioTrack
- * (MODE_STATIC). Replaces phone vibration with crisp, non-jarring phase transition cues that
- * fire on the exact millisecond without competing with MediaPlayer voice playback.
- */
 @Singleton
 class TrainingBeatTonePlayer @Inject constructor() {
-
-    private val sampleRate = 44100
-    private val audioAttributes = AudioAttributes.Builder()
+    private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+    private val tracks = mutableMapOf<BeatTone, AudioTrack>()
+    private var volume = 1f
 
-    private val pcmBuffers: Map<BeatTone, ShortArray> by lazy {
-        mapOf(
-            BeatTone.CONTRACT to synthesizeSingleBell(freqHz = 880.0, durationMs = 80, amplitude = 0.28),
-            BeatTone.RELAX to synthesizeSingleBell(freqHz = 523.25, durationMs = 95, amplitude = 0.26),
-            BeatTone.COUNTDOWN to synthesizeSingleBell(freqHz = 659.25, durationMs = 60, amplitude = 0.24),
-            BeatTone.REST_OR_COMPLETE to synthesizeChime(freq1Hz = 587.33, freq2Hz = 880.0, durationMs = 140, amplitude = 0.25),
-        )
+    fun prepare() {
+        BeatTone.entries.forEach { tone -> runCatching { tracks.getOrPut(tone) { createTrack(tone) } } }
     }
 
-    private val tracks = mutableMapOf<BeatTone, AudioTrack>()
-
-    @Synchronized
     fun play(tone: BeatTone) {
         runCatching {
-            val track = tracks.getOrPut(tone) { createStaticTrack(pcmBuffers.getValue(tone)) }
-            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                track.stop()
-            }
+            val track = tracks.getOrPut(tone) { createTrack(tone) }
+            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
             track.reloadStaticData()
             track.play()
         }
     }
 
-    @Synchronized
-    fun release() {
+    fun stop() {
         tracks.values.forEach { track ->
-            runCatching {
-                track.stop()
-                track.release()
-            }
+            runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
         }
-        tracks.clear()
     }
 
-    private fun createStaticTrack(samples: ShortArray): AudioTrack {
-        val byteSize = samples.size * 2
+    fun setVolume(volume: Float) {
+        this.volume = volume
+        tracks.values.forEach { track -> runCatching { track.setVolume(volume) } }
+    }
+
+    private fun createTrack(tone: BeatTone): AudioTrack {
+        val samples = synthesizeTrainingTone(tone)
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(sampleRate)
+            .setSampleRate(TRAINING_TONE_SAMPLE_RATE)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
         return AudioTrack.Builder()
-            .setAudioAttributes(audioAttributes)
+            .setAudioAttributes(attributes)
             .setAudioFormat(format)
-            .setBufferSizeInBytes(byteSize)
+            .setBufferSizeInBytes(samples.size * Short.SIZE_BYTES)
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
             .apply {
                 write(samples, 0, samples.size)
+                setVolume(volume)
             }
     }
+}
 
-    private fun synthesizeSingleBell(
-        freqHz: Double,
-        durationMs: Int,
-        amplitude: Double,
-    ): ShortArray {
-        val count = (sampleRate * durationMs) / 1000
-        val attackSamples = (sampleRate * 8) / 1000 // 8ms smooth fade-in (zero click)
-        val out = ShortArray(count)
-        for (i in 0 until count) {
-            val t = i.toDouble() / sampleRate
-            val progress = i.toDouble() / count
-            val attack = if (i < attackSamples) i.toDouble() / attackSamples else 1.0
-            val decay = exp(-4.8 * progress)
-            // Soft fundamental + gentle 2nd harmonic for warm musical bell timbre
-            val wave = 0.82 * sin(2.0 * PI * freqHz * t) + 0.18 * sin(2.0 * PI * freqHz * 2.0 * t)
-            val sample = (wave * attack * decay * amplitude * Short.MAX_VALUE)
-                .toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            out[i] = sample.toShort()
+internal fun synthesizeTrainingTone(tone: BeatTone): ShortArray {
+    val count = (TRAINING_TONE_SAMPLE_RATE * tone.durationMs / 1_000).toInt()
+    val seconds = tone.durationMs / 1_000.0
+    var glidePhase = 0.0
+    return ShortArray(count) { index ->
+        val time = index.toDouble() / TRAINING_TONE_SAMPLE_RATE
+        val progress = time / seconds
+        val endFade = smoothRise((seconds - time) / (seconds * 0.22))
+        val sample = when (tone) {
+            BeatTone.CONTRACT, BeatTone.FAST_CONTRACT -> {
+                val secondNote = time - seconds / 2
+                woodenNote(time, 440.0, seconds * 0.20, 0.17) +
+                    woodenNote(secondNote, 659.25, seconds * 0.23, 0.395)
+            }
+            BeatTone.RELAX, BeatTone.FAST_RELAX -> {
+                val glide = smoothRise((progress - 0.16) / 0.74)
+                glidePhase += 2 * PI * (587.33 - 257.70 * glide) / TRAINING_TONE_SAMPLE_RATE
+                val envelope = smoothRise(progress / 0.5) * exp(-3.1 * (progress - 0.5).coerceAtLeast(0.0))
+                0.235 * envelope * (sin(glidePhase) + 0.12 * sin(2 * glidePhase))
+            }
+            BeatTone.INHALE -> {
+                val envelope = smoothRise(progress / 0.5) * exp(-2.6 * (progress - 0.5).coerceAtLeast(0.0))
+                val phase = 2 * PI * 392.0 * time
+                0.205 * envelope * (sin(phase) + 0.10 * sin(2 * phase))
+            }
+            BeatTone.COUNTDOWN -> woodenNote(time, 540.0, 0.027, 0.14)
+            BeatTone.REST_OR_COMPLETE -> woodenNote(time, 392.0, 0.042, 0.22) +
+                woodenNote(time - seconds / 2, 523.25, 0.05, 0.27)
         }
-        return out
-    }
-
-    private fun synthesizeChime(
-        freq1Hz: Double,
-        freq2Hz: Double,
-        durationMs: Int,
-        amplitude: Double,
-    ): ShortArray {
-        val count = (sampleRate * durationMs) / 1000
-        val split = (count * 0.42).toInt()
-        val attackSamples = (sampleRate * 8) / 1000
-        val out = ShortArray(count)
-        for (i in 0 until count) {
-            val t = i.toDouble() / sampleRate
-            val note1Env = if (i < count) {
-                val a = if (i < attackSamples) i.toDouble() / attackSamples else 1.0
-                a * exp(-5.2 * (i.toDouble() / count))
-            } else 0.0
-            val note2Env = if (i >= split) {
-                val local = i - split
-                val a = if (local < attackSamples) local.toDouble() / attackSamples else 1.0
-                val p = local.toDouble() / (count - split).coerceAtLeast(1)
-                a * exp(-4.5 * p)
-            } else 0.0
-            val w1 = sin(2.0 * PI * freq1Hz * t) * note1Env
-            val w2 = sin(2.0 * PI * freq2Hz * t) * note2Env
-            val sample = ((w1 * 0.6 + w2 * 0.7) * amplitude * Short.MAX_VALUE)
-                .toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            out[i] = sample.toShort()
-        }
-        return out
+        (sample * endFade * Short.MAX_VALUE).toInt().toShort()
     }
 }
+
+private fun woodenNote(time: Double, frequency: Double, decay: Double, gain: Double): Double {
+    if (time <= 0.0) return 0.0
+    val phase = 2 * PI * frequency * time
+    return gain * smoothRise(time / 0.010) * exp(-time / decay) *
+        (sin(phase) + 0.16 * sin(2 * phase) + 0.04 * sin(3 * phase))
+}
+
+private fun smoothRise(progress: Double): Double = (1 - cos(PI * progress.coerceIn(0.0, 1.0))) / 2

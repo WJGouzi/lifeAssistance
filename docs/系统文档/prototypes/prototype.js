@@ -51,10 +51,10 @@ let originOption = null;
 const originStates = restore('origin', {});
 const originOptions = {startup: '自启动', power: '允许后台耗电'};
 
-function goTo(pageId, message) {
+function goTo(pageId, message, {collapse = false, keepScroll = false} = {}) {
   const nextPage = byId(pageId);
   if (!nextPage?.classList.contains('page')) return;
-  if (currentPageId === 'page-train' && pageId !== currentPageId && session) return;
+  if (currentPageId === 'page-train' && pageId !== currentPageId && session && !collapse) return;
   if (currentPageId === 'page-tutorial' && pageId !== currentPageId) {
     clearTutorialTrial();
     byId('tut-visual-box').replaceChildren();
@@ -69,12 +69,14 @@ function goTo(pageId, message) {
   });
   currentPageId = pageId;
   if (location.hash !== '#' + pageId) history.replaceState({pageId}, '', '#' + pageId);
-  nextPage.scrollTo(0, 0);
+  if (!keepScroll) nextPage.scrollTo(0, 0);
+  renderTrainingViewport();
   if (pageId === 'page-tutorial') renderTutorial();
   if (pageId === 'page-pc-notify') renderReminders();
   if (pageId === 'page-plans') {
-    browsedPlan = currentPlan ?? trainingPlans[0];
-    draftCustom = {...custom};
+    const audience = profileGender || 'male';
+    const familyId = currentPlan?.familyId ?? currentPlan?.id ?? 'beginner';
+    previewPlan(trainingPlans.find(plan => plan.audience === audience && plan.familyId === familyId));
     renderPlan();
   }
   if (message) logAction(message);
@@ -102,6 +104,7 @@ function setThemeMode(control, mode) {
 }
 
 function setProfileGender(value) {
+  if (session) return;
   profileGender = value;
   remember('gender', value);
   for (const tab of byId('profile-gender').children) {
@@ -109,6 +112,7 @@ function setProfileGender(value) {
     tab.classList.toggle('active', selected);
     tab.setAttribute('aria-pressed', String(selected));
   }
+  renderPlanSummary();
 }
 
 function renderOriginCheck() {
@@ -141,11 +145,14 @@ function renderPrivacy() {
   summary.textContent = privateOverview
     ? '今日待办：1 项习惯待完成'
     : '今日待办：PC 肌训练 1 项待完成';
-  if (privateOverview) {
-    byId('dashboard-plan').textContent = currentPlan ? '习惯进度 ' + completedDays.length + '/' + currentPlan.totalDays : '待设定习惯';
-  } else {
-    byId('dashboard-plan').textContent = currentPlan ? currentPlan.name + ' · ' + completedDays.length + '/' + currentPlan.totalDays + '天' : '未选择计划';
-  }
+  const plan = eligiblePlan();
+  const total = plan?.totalDays ?? 0;
+  const completed = Math.min(completedDays.length, total);
+  const days = completed + '/' + total;
+  byId('dashboard-plan').textContent = privateOverview
+    ? (plan ? '习惯进度 ' + days : '待设定习惯')
+    : (plan ? plan.name + ' · ' + days + '天' : '未启用计划');
+  byId('dashboard-progress').style.width = (total > 0 ? 100 * completed / total : 0) + '%';
 }
 
 function toggleBioSetting() {
@@ -168,6 +175,238 @@ function openPcTool() {
 function passBioLock() {
   hideOverlay('modal-bio');
   goTo('page-pc-home');
+}
+
+/* --- 每日简报原型交互 --- */
+let briefingReadToday = restore('briefing-read-today', false);
+let briefingOfflineSim = false;
+let briefingViewMode = 'latest'; // 'latest' | 'archive' | 'snapshot'
+let briefingCategory = 'finance';
+let briefingVotes = restore('briefing-votes', {});
+let currentBriefingArticle = null;
+
+const briefingSampleItems = {
+  finance: [
+    {
+      id: 'fin1',
+      title: '国内成品油新一轮调价窗口临近，92 号汽油预计下调约 0.30 元/升',
+      summary: '国际原油近期持续回落，布伦特累计跌幅超 10%，按 10 个工作日测算机制，12 月 10 日 24 时窗口下调概率较高。',
+      source: '新浪财经',
+      host: 'finance.sina.com.cn',
+      url: 'https://finance.sina.com.cn/oil-forecast-20261208',
+    },
+    {
+      id: 'fin2',
+      title: '年末消费电子换新补贴扩容，多地数码品类纳入线上直补',
+      summary: '多省市公布年末促消费补充细则，支持线上渠道即时核销，覆盖平板、穿戴与智能家居设备。',
+      source: '每日经济新闻',
+      host: 'www.nbd.com.cn',
+      url: 'https://www.nbd.com.cn/articles/2026-12-08/subsidy',
+    },
+  ],
+  tech: [
+    {
+      id: 'tech1',
+      title: 'Android WebView 新版优化低内存保活机制，多页签切换掉帧率下降',
+      summary: '新版本在主进程与渲染进程间改进了可见性调度策略，混合模式应用在返回上一页时滚动状态恢复更稳定。',
+      source: '少数派',
+      host: 'sspai.com',
+      url: 'https://sspai.com/post/android-webview-2026',
+    },
+  ],
+  github: [
+    {
+      id: 'gh1',
+      title: 'open-briefing/reader-kit · ★ 4.2k',
+      summary: '面向静态个人简报的轻量级阅读与归档组件，零后端依赖，支持本地投票记录与多端排版适配。',
+      source: 'GitHub',
+      host: 'github.com',
+      url: 'https://github.com/open-briefing/reader-kit',
+    },
+  ],
+  skill: [
+    {
+      id: 'sk1',
+      title: 'daily-digest-dedup（社区）',
+      summary: '自动比对近 14 天历史简报 JSON，对新闻 URL、GitHub 仓库和旅行路线做跨天去重校验。',
+      source: '社区 Skill',
+      host: 'github.com',
+      url: 'https://github.com/skills/daily-digest-dedup',
+    },
+  ],
+};
+
+function renderBriefingHomeCard() {
+  const badge = byId('briefing-status-badge');
+  if (!badge) return;
+  badge.textContent = briefingReadToday ? '今日已阅' : '今日待阅';
+  badge.classList.toggle('done', briefingReadToday);
+}
+
+function renderBriefingNews() {
+  const list = byId('briefing-news-list');
+  if (!list) return;
+  list.replaceChildren();
+  const items = briefingSampleItems[briefingCategory] || [];
+  for (const item of items) {
+    const vote = briefingVotes[item.id];
+    const card = node('div', '', 'bf-news-card' + (vote === 'down' ? ' disliked' : ''));
+    const title = node('div', item.title, '');
+    title.style.cssText = 'font-size:13px;font-weight:700;line-height:1.4;';
+    const summary = node('div', item.summary, 'muted');
+    summary.style.cssText = 'font-size:11px;line-height:1.5;';
+    const foot = node('div', '', 'bf-news-foot');
+    const source = node('span', vote === 'down' ? '已记录 · 下次少推' : item.source);
+    const votes = node('div', '', 'bf-vote-group');
+    const likeBtn = button('👍', () => voteBriefingItem(item.id, 'up'), 'bf-vote-btn' + (vote === 'up' ? ' liked' : ''));
+    const downBtn = button('👎', () => voteBriefingItem(item.id, 'down'), 'bf-vote-btn' + (vote === 'down' ? ' disliked' : ''));
+    const openBtn = button('原文 ↗', () => openBriefingArticle(item), 'bf-link-btn');
+    votes.append(likeBtn, downBtn, openBtn);
+    foot.append(source, votes);
+    card.append(title, summary, foot);
+    list.append(card);
+  }
+}
+
+function voteBriefingItem(id, dir) {
+  briefingVotes[id] = briefingVotes[id] === dir ? null : dir;
+  remember('briefing-votes', briefingVotes);
+  renderBriefingNews();
+  logAction('每日简报投票：' + id + ' -> ' + (briefingVotes[id] || '取消'));
+}
+
+function switchBriefingCategory(btn, cat) {
+  briefingCategory = cat;
+  for (const tab of byId('briefing-cat-tabs').children) tab.classList.toggle('active', tab === btn);
+  renderBriefingNews();
+}
+
+function pulseBriefingProgress() {
+  const bar = byId('briefing-progress-bar');
+  if (!bar) return;
+  bar.style.opacity = '1';
+  bar.style.width = '45%';
+  setTimeout(() => { bar.style.width = '100%'; }, 120);
+  setTimeout(() => { bar.style.opacity = '0'; bar.style.width = '0%'; }, 420);
+}
+
+function syncBriefingView() {
+  const latest = byId('briefing-view-latest');
+  const archive = byId('briefing-view-archive');
+  const error = byId('briefing-view-error');
+  const latestBtn = byId('briefing-latest-btn');
+  const title = byId('briefing-nav-title');
+  if (!latest || !archive || !error) return;
+  latest.style.display = (!briefingOfflineSim && briefingViewMode !== 'archive') ? 'flex' : 'none';
+  archive.style.display = (!briefingOfflineSim && briefingViewMode === 'archive') ? 'flex' : 'none';
+  error.style.display = briefingOfflineSim ? 'flex' : 'none';
+  latestBtn.style.display = (!briefingOfflineSim && briefingViewMode !== 'latest') ? 'inline-flex' : 'none';
+  if (briefingOfflineSim) title.textContent = '每日简报';
+  else if (briefingViewMode === 'archive') title.textContent = '历史归档';
+  else if (briefingViewMode === 'snapshot') title.textContent = '往期快照';
+  else title.textContent = '每日简报';
+}
+
+function openDailyBriefing() {
+  briefingReadToday = true;
+  remember('briefing-read-today', true);
+  renderBriefingHomeCard();
+  closeBriefingArticle();
+  briefingViewMode = 'latest';
+  syncBriefingView();
+  renderBriefingNews();
+  goTo('page-daily-briefing', '打开「每日简报」（已标记今日已阅，无隐私锁拦截）');
+  pulseBriefingProgress();
+}
+
+function openBriefingArchive() {
+  briefingViewMode = 'archive';
+  syncBriefingView();
+  byId('briefing-web-scroll').scrollTo(0, 0);
+  pulseBriefingProgress();
+  logAction('每日简报：打开站内归档列表');
+}
+
+function openBriefingSnapshot(label) {
+  briefingViewMode = 'snapshot';
+  syncBriefingView();
+  byId('briefing-nav-title').textContent = label;
+  byId('briefing-web-scroll').scrollTo(0, 0);
+  pulseBriefingProgress();
+  logAction('每日简报：打开历史快照 ' + label);
+}
+
+function showBriefingLatest() {
+  briefingViewMode = 'latest';
+  syncBriefingView();
+  byId('briefing-web-scroll').scrollTo(0, 0);
+  pulseBriefingProgress();
+  logAction('每日简报：返回最新一期');
+}
+
+function refreshBriefing() {
+  pulseBriefingProgress();
+  syncBriefingView();
+  logAction('每日简报：刷新当前页面');
+}
+
+function openBriefingArticle(item) {
+  currentBriefingArticle = item;
+  byId('bf-article-title').textContent = item.title;
+  byId('bf-article-host').textContent = item.host;
+  byId('bf-article-source').textContent = item.source;
+  byId('bf-article-heading').textContent = item.title;
+  byId('bf-article-summary').textContent = item.summary;
+  byId('briefing-article-overlay').classList.add('show');
+  logAction('站外链接拦截 -> 打开二级文章页：' + item.host);
+}
+
+function openBriefingArticleDemo() {
+  openDailyBriefing();
+  openBriefingArticle(briefingSampleItems.finance[0]);
+}
+
+function closeBriefingArticle() {
+  byId('briefing-article-overlay')?.classList.remove('show');
+}
+
+function showBriefingToast(text) {
+  const toast = byId('bf-toast');
+  if (!toast) return;
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(showBriefingToast.timer);
+  showBriefingToast.timer = setTimeout(() => toast.classList.remove('show'), 1600);
+}
+
+function copyBriefingArticleUrl() {
+  const url = currentBriefingArticle?.url || 'https://briefing.wjlhm.top/';
+  navigator.clipboard?.writeText(url).catch(() => {});
+  showBriefingToast('已复制链接');
+  logAction('复制原文链接：' + url);
+}
+
+function openBriefingArticleExternal() {
+  const url = currentBriefingArticle?.url || 'https://briefing.wjlhm.top/';
+  showBriefingToast('已调用系统浏览器打开');
+  logAction('系统浏览器打开：' + url);
+}
+
+function toggleBriefingOfflineSim() {
+  briefingOfflineSim = !briefingOfflineSim;
+  byId('sim-briefing-offline-btn').textContent = '🌐 简报源站：' + (briefingOfflineSim ? '断网/不可达' : '在线');
+  syncBriefingView();
+  logAction('模拟简报源站状态：' + (briefingOfflineSim ? '不可达' : '恢复在线'));
+}
+
+function retryBriefingFromError() {
+  if (briefingOfflineSim) {
+    briefingOfflineSim = false;
+    byId('sim-briefing-offline-btn').textContent = '🌐 简报源站：在线';
+  }
+  syncBriefingView();
+  pulseBriefingProgress();
+  logAction('每日简报：重新加载成功');
 }
 
 let savedNasDemo = restore('nas', null);
@@ -253,6 +492,7 @@ function stopPreview() {
 }
 
 function auditionVoice(pack, control) {
+  if (trainingUsesAudio()) return;
   const wasActive = previewControl === control;
   stopPreview();
   if (wasActive) return;
@@ -291,7 +531,12 @@ function renderVoiceLists() {
       const label = node('div');
       label.append(node('strong', pack.emoji + ' ' + pack.title), node('p', pack.local ? '本地导入演示' : '内置离线', 'muted'));
       const controls = node('div', '', 'controls');
-      if (!pack.local) controls.append(button('试听', event => auditionVoice(pack, event.currentTarget)));
+      if (!pack.local) {
+        const preview = button('试听', event => auditionVoice(pack, event.currentTarget));
+        preview.dataset.voicePreview = '';
+        preview.disabled = trainingUsesAudio();
+        controls.append(preview);
+      }
       const choose = button(pack.id === selectedVoice ? '使用中' : '选用', () => selectVoicePack(pack, listId === 'voice-picker-list'));
       choose.setAttribute('aria-pressed', String(pack.id === selectedVoice));
       controls.append(choose);
@@ -342,48 +587,116 @@ function importVoiceDemo(input) {
   input.value = '';
 }
 
-let currentPlan = trainingPlans.find(plan => plan.id === restore('plan', null));
-let browsedPlan = currentPlan ?? trainingPlans[0];
+const savedPlanId = restore('plan', null);
+let currentPlan = [...trainingPlans, ...planTemplates].find(plan => plan.id === savedPlanId);
+let browsedPlan = currentPlan?.audience ? currentPlan : trainingPlans[0];
 let completedDays = restore('completed', []);
-let rpeDelta = restore('rpe', 0);
-const custom = restore('custom-plan', {contract: 6, relax: 7, sets: 4, reps: 10});
-let draftCustom = {...custom};
-const rpeExerciseKinds = ['SLOW_HOLD', 'PYRAMID'];
+let legacyRpeDelta = restore('rpe', 0);
+let timingAdjustment = restore('timing-adjustment', null);
+const legacyCustom = restore('custom-plan', null);
+const customPlans = restore('custom-plans', {});
+let draftCustom = {...customFor(browsedPlan)};
 const customFields = [
   ['contract', '收缩（秒）', 2, 30], ['relax', '放松（秒）', 2, 40],
   ['sets', '组数', 1, 8], ['reps', '每组次数', 1, 20]
 ];
 
-function planDay(plan = currentPlan) {
+function eligiblePlan() {
+  return profileGender && currentPlan?.audience === profileGender ? currentPlan : null;
+}
+
+function planDay(plan = eligiblePlan()) {
   return plan ? Math.min(plan.totalDays, completedDays.length + 1) : 1;
 }
 
-function exercisesFor(plan, stage, parameters = custom) {
-  if (plan.id !== 'custom') return stage.exercises;
-  return [{name: '自定义节拍主训练', kind: 'SLOW_HOLD', ...parameters, rest: 15}];
+function isCustom(plan) {
+  return (plan.familyId ?? plan.id) === 'custom';
 }
 
-function activeExercises(plan) {
-  return exercisesFor(plan, currentStage(plan)).map(ex =>
-    rpeDelta && rpeExerciseKinds.includes(ex.kind)
-      ? {...ex, contract: Math.max(2, Math.min(35, ex.contract + rpeDelta))}
-      : ex);
+function customFor(plan) {
+  const {contract, relax, sets, reps} = plan.stages[0].exercises[0];
+  return customPlans[plan.id] ?? legacyCustom ?? {contract, relax, sets, reps};
+}
+
+function previewPlan(plan) {
+  browsedPlan = plan;
+  draftCustom = {...customFor(plan)};
+}
+
+function exercisesFor(plan, stage, parameters = customFor(plan)) {
+  if (!isCustom(plan)) return stage.exercises;
+  return [{...stage.exercises[0], ...parameters}];
+}
+
+function acceptsTimingFeedback(exercise) {
+  return exercise.adjustableByFeedback && exercise.contract === exercise.relax &&
+    ['SLOW_HOLD', 'PYRAMID'].includes(exercise.kind);
+}
+
+function timingOffsets(plan, exercises, previous, delta = 0) {
+  const limit = isCustom(plan) ? 12 : 10;
+  return Object.fromEntries(exercises.filter(acceptsTimingFeedback).map(exercise => {
+    const minOffset = exercise.contract > 2 ? -1 : 0;
+    const maxOffset = Math.max(0, Math.min(3, limit - exercise.contract));
+    const offset = Math.max(minOffset, Math.min(maxOffset, previous(exercise.name) + delta));
+    return [exercise.name, offset];
+  }).filter(([, offset]) => offset !== 0));
+}
+
+function currentTimingOffsets(plan, stage, exercises) {
+  if (plan !== currentPlan) return {};
+  const saved = timingAdjustment?.planId === plan.id && timingAdjustment.stageStart === stage.start
+    ? timingAdjustment.offsets : null;
+  return timingOffsets(plan, exercises, name => saved?.[name] ??
+    (timingAdjustment || isCustom(plan) ? 0 : legacyRpeDelta));
+}
+
+function activeExercises(plan, parameters = customFor(plan)) {
+  const stage = currentStage(plan);
+  const exercises = exercisesFor(plan, stage, parameters);
+  const offsets = currentTimingOffsets(plan, stage, exercises);
+  return exercises.map(exercise => {
+    if (!acceptsTimingFeedback(exercise) || !offsets[exercise.name]) return exercise;
+    const seconds = exercise.contract + offsets[exercise.name];
+    return {...exercise, contract: seconds, relax: seconds};
+  });
 }
 
 function currentStage(plan) {
   return plan.stages.find(stage => stage.end >= planDay(plan)) ?? plan.stages[0];
 }
 
+function groupRestSeconds(exercise) {
+  return Math.max(exercise.rest, exercise.relax);
+}
+
 function stageDuration(exercises) {
-  const seconds = exercises.reduce((total, ex) => total + ex.sets * ex.reps * (ex.contract + ex.relax) + (ex.sets - 1) * ex.rest, 0);
+  const seconds = exercises.reduce((total, ex) => {
+    const repetitions = ex.sets * ex.reps * (ex.contract + ex.relax);
+    const extraRest = (ex.sets - 1) * (groupRestSeconds(ex) - ex.relax);
+    return total + repetitions + extraRest;
+  }, 0);
   return Math.floor(seconds / 60) + ' 分 ' + pad(seconds % 60) + ' 秒';
 }
 
 function renderPlan() {
+  const audienceTabs = byId('plan-audiences');
+  audienceTabs.replaceChildren(...Object.entries(planAudiences).map(([audience, label]) => {
+    const selected = audience === browsedPlan.audience;
+    const tab = button(audience === 'male' ? '♂' : '♀', () => {
+      if (selected) return;
+      previewPlan(trainingPlans.find(plan => plan.audience === audience && plan.familyId === browsedPlan.familyId));
+      renderPlan();
+    }, 'chip');
+    tab.setAttribute('aria-label', label);
+    tab.setAttribute('aria-pressed', String(selected));
+    return tab;
+  }));
   const tabs = byId('plan-tabs');
-  tabs.replaceChildren(...trainingPlans.map(plan => {
+  tabs.replaceChildren(...trainingPlans.filter(plan => plan.audience === browsedPlan.audience).map(plan => {
     const tab = button(plan.tabLabel, () => {
-      browsedPlan = plan;
+      if (browsedPlan === plan) return;
+      previewPlan(plan);
       renderPlan();
     }, plan === browsedPlan ? 'tab active' : 'tab');
     tab.setAttribute('aria-pressed', String(plan === browsedPlan));
@@ -391,7 +704,8 @@ function renderPlan() {
   }));
   const details = byId('plan-detail-card');
   details.replaceChildren(node('h2', browsedPlan.name, 'card-title'), node('p', browsedPlan.headline, 'muted'));
-  if (browsedPlan.id === 'custom') {
+  const canActivate = browsedPlan.audience === profileGender;
+  if (canActivate && isCustom(browsedPlan)) {
     for (const [key, label, min, max] of customFields) {
       const row = node('div', '', 'row-between');
       row.append(node('span', label, 'muted'));
@@ -409,30 +723,39 @@ function renderPlan() {
       details.append(row);
     }
   }
-  const samePlan = currentPlan === browsedPlan;
+  const samePlan = eligiblePlan() === browsedPlan;
   if (samePlan) {
     const reset = node('button', '长按重置训练进度', 'chip plan-reset-button');
     reset.type = 'button';
-    installPressAndHold(reset, 1200, () => showOverlay('modal-reset-progress'));
+    reset.disabled = Boolean(session);
+    if (!session) installPressAndHold(reset, 1200, () => showOverlay('modal-reset-progress'));
     details.append(reset);
   }
   const save = byId('plan-apply');
-  const customChanged = browsedPlan.id === 'custom' && customFields.some(([key]) => draftCustom[key] !== custom[key]);
-  save.disabled = samePlan && !customChanged;
-  save.textContent = samePlan
-    ? customChanged ? '保存自定义参数' : '已选择训练计划'
-    : '设为当前训练计划';
+  const savedCustom = customFor(browsedPlan);
+  const customChanged = isCustom(browsedPlan) && customFields.some(([key]) => draftCustom[key] !== savedCustom[key]);
+  save.disabled = Boolean(session) || !canActivate || (samePlan && !customChanged);
+  if (session) save.textContent = '本次训练结算后可修改计划';
+  else if (!profileGender) save.textContent = '请先在系统设置选择性别';
+  else if (!canActivate) save.textContent = '与系统性别不符 · 仅预览';
+  else if (samePlan) save.textContent = customChanged ? '保存自定义参数' : '已选择训练计划';
+  else save.textContent = currentPlan?.id === browsedPlan.familyId ? '沿用进度并启用此版本' : '设为当前训练计划';
   const cards = byId('plan-tut-card');
   cards.replaceChildren(node('h2', '分阶段课表', 'card-title'));
   for (const stage of browsedPlan.stages) {
     const section = node('section', '', 'plan-stage');
-    const exercises = exercisesFor(browsedPlan, stage, draftCustom);
-    section.append(node('strong', '第 ' + stage.start + '–' + stage.end + ' 天 · ' + stage.title, 'muted'),
+    const editingTiming = isCustom(browsedPlan) && (draftCustom.contract !== savedCustom.contract || draftCustom.relax !== savedCustom.relax);
+    const nextStage = samePlan && !editingTiming && stage === currentStage(browsedPlan);
+    const exercises = nextStage
+      ? activeExercises(browsedPlan, draftCustom) : exercisesFor(browsedPlan, stage, draftCustom);
+    section.append(node('strong', (nextStage ? '下次训练 · ' : '') + '第 ' + stage.start + '–' + stage.end + ' 天 · ' + stage.title, 'muted'),
       node('p', stage.posture + ' · ' + stageDuration(exercises), 'muted'));
     const list = node('ul');
     for (const ex of exercises) {
       const row = node('li');
-      row.append(node('span', ex.name), node('span', ex.sets + ' 组 × ' + ex.reps + ' 次 · ' + ex.contract + 's / ' + ex.relax + 's', 'muted'));
+      const groupRest = ex.sets > 1 ? ' · 组休共 ' + groupRestSeconds(ex) + 's' : '';
+      const feedbackLabel = acceptsTimingFeedback(ex) ? ' · 体感可调' : '';
+      row.append(node('span', ex.name + feedbackLabel), node('span', ex.sets + ' 组 × ' + ex.reps + ' 次 · ' + (ex.kind === 'REVERSE_RELAX' ? '轻吸 ' : '收 ') + ex.contract + 's / 放 ' + ex.relax + 's' + groupRest, 'muted'));
       list.append(row);
     }
     section.append(list);
@@ -445,36 +768,44 @@ function renderPlan() {
 }
 
 function renderPlanSummary() {
-  byId('dashboard-progress').style.width = currentPlan ? 100 * completedDays.length / currentPlan.totalDays + '%' : '0';
-  byId('pc-home-plan-badge').textContent = currentPlan ? currentPlan.name + ' · 第 ' + planDay() + '/' + currentPlan.totalDays + ' 天' : '未选择训练计划';
-  const blocks = currentPlan && activeExercises(currentPlan);
+  const plan = eligiblePlan();
+  byId('pc-home-plan-badge').textContent = plan ? plan.name + ' · 第 ' + planDay() + '/' + plan.totalDays + ' 天' : '未启用训练计划';
+  const blocks = plan && activeExercises(plan);
   byId('pc-home-plan-sub').textContent =
-    blocks ? '今日课表 · ' + blocks.map(ex => ex.name).join('、') + ' · ' + stageDuration(blocks) : '选择训练计划后查看今日课表';
+    blocks ? '今日课表 · ' + blocks.map(ex => ex.name).join('、') + ' · ' + stageDuration(blocks) : profileGender ? '请启用与系统性别一致的计划' : '请先在系统设置选择性别';
   renderPrivacy();
 }
 
 function applySelectedPlan() {
-  if (currentPlan !== browsedPlan) {
-    currentPlan = browsedPlan;
-    clearPlanProgress();
-  }
+  if (session || !profileGender || browsedPlan.audience !== profileGender) return;
+  if (currentPlan !== browsedPlan && currentPlan?.id !== browsedPlan.familyId) clearPlanProgress();
+  currentPlan = browsedPlan;
   remember('plan', currentPlan.id);
-  if (currentPlan.id === 'custom') {
-    Object.assign(custom, draftCustom);
-    remember('custom-plan', custom);
+  if (isCustom(currentPlan)) {
+    const previous = customFor(currentPlan);
+    if (previous.contract !== draftCustom.contract || previous.relax !== draftCustom.relax) clearTimingAdjustment();
+    customPlans[currentPlan.id] = {...draftCustom};
+    remember('custom-plans', customPlans);
   }
   renderPlanSummary();
   goTo('page-pc-home', '已设为当前训练计划 · ' + currentPlan.name);
 }
 
+function clearTimingAdjustment() {
+  legacyRpeDelta = 0;
+  timingAdjustment = null;
+  remember('rpe', 0);
+  remember('timing-adjustment', null);
+}
+
 function clearPlanProgress() {
   completedDays = [];
-  rpeDelta = 0;
   remember('completed', completedDays);
-  remember('rpe', rpeDelta);
+  clearTimingAdjustment();
 }
 
 function resetTrainingProgress() {
+  if (session) return;
   clearPlanProgress();
   hideOverlay('modal-reset-progress');
   renderPlanSummary();
@@ -498,7 +829,7 @@ function openCalendar() {
     const date = new Date(now.getFullYear(), now.getMonth(), day);
     grid.append(node('span', day, completedDays.includes(dateKey(date)) ? 'done' : ''));
   }
-  byId('calendar-cta').textContent = currentPlan ? '查看完整课表' : '去选择计划';
+  byId('calendar-cta').textContent = eligiblePlan() ? '查看完整课表' : '去选择计划';
   byId('modal-calendar').classList.add('show');
 }
 
@@ -512,7 +843,7 @@ let picker = null;
 let revealedReminder = null;
 
 function renderReminders() {
-  byId('reminder-plan-hint').hidden = !!currentPlan;
+  byId('reminder-plan-hint').hidden = !!eligiblePlan();
   const list = byId('reminder-list');
   list.replaceChildren();
   const sorted = [...reminders].sort((a, b) => a.time.localeCompare(b.time));
@@ -743,14 +1074,14 @@ function clearTutorialTrial() {
 function runTutorialTrial() {
   if (tutorialTrial) return;
   let seconds = 5;
-  byId('tut-try-btn').textContent = '保持夹紧 · 还剩 5 秒';
+  byId('tut-try-btn').textContent = '收 · 还剩 5 秒';
   tutorialTrial = setInterval(() => {
     seconds -= 1;
     if (seconds === 0) {
       clearTutorialTrial();
       logAction('试练完成 · 放松');
     } else {
-      byId('tut-try-btn').textContent = '保持夹紧 · 还剩 ' + seconds + ' 秒';
+      byId('tut-try-btn').textContent = '收 · 还剩 ' + seconds + ' 秒';
     }
   }, 1000);
 }
@@ -758,8 +1089,158 @@ function runTutorialTrial() {
 let session = null;
 let frameId = null;
 let cancelTrainingHold = () => {};
-let wasPausedOnStop = false;
 const miniViewer = byId('train-mini');
+const dashboardTraining = byId('dashboard-training-tool');
+const dashboardPage = byId('page-home');
+const dashboardToolbar = dashboardPage.querySelector('.top-bar');
+const scrollTrainingDemo = byId('sim-scroll-training');
+const scrollTrainingLabel = byId('scroll-training-label');
+const dashboardWorkout = createWorkoutCard(dashboardTraining);
+const floatingWorkout = createWorkoutCard(phoneScreen);
+floatingWorkout.card.classList.add('workout-float');
+const floatingModel = node('iframe', '', 'workout-model');
+floatingModel.title = '三维训练动效';
+floatingModel.tabIndex = -1;
+floatingModel.setAttribute('aria-hidden', 'true');
+floatingWorkout.card.prepend(floatingModel);
+
+function createWorkoutCard(parent) {
+  const card = byId('workout-card-template').content.firstElementChild.cloneNode(true);
+  const title = card.querySelector('.workout-title');
+  const open = card.querySelector('.workout-open');
+  const pause = card.querySelector('.workout-pause');
+  open.addEventListener('click', openTrainingSession);
+  pause.addEventListener('click', toggleTrainPause);
+  parent.append(card);
+  new ResizeObserver(() => fitWorkoutTitle(title)).observe(title);
+  return {card, title, open, pause,
+    pauseIcon: pause.querySelector('[data-pause-icon]'), playIcon: pause.querySelector('[data-play-icon]'),
+    time: card.querySelector('.workout-time'), phase: card.querySelector('.workout-phase'),
+    set: card.querySelector('[data-workout-set]'), rep: card.querySelector('[data-workout-rep]')};
+}
+
+function fitWorkoutTitle(title) {
+  if (!title.clientWidth) return;
+  const overflow = title.firstElementChild.scrollWidth - title.clientWidth;
+  title.toggleAttribute('data-scroll', overflow > 1);
+  if (overflow > 1) {
+    title.style.setProperty('--title-end', -overflow + 'px');
+    title.style.setProperty('--scroll-time', Math.max(2.5, overflow / 22) + 's');
+  }
+}
+
+function toggleTrainingScrollDemo() {
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  if (currentPageId === 'page-home' && session && !dashboardWorkoutVisible()) {
+    dashboardPage.scrollTo({top: 0, behavior});
+    return;
+  }
+
+  if (!session) startTraining(true);
+  if (!session || (currentPageId === 'page-train' && !collapseTraining(false))) return;
+  if (currentPageId !== 'page-home') goTo('page-home');
+
+  const tools = byId('home-more-tools');
+  if (!tools.children.length) tools.append(...Array.from({length: 14}, () => node('div', '', 'tool-card dashed')));
+  tools.hidden = false;
+  const cardBottom = dashboardTraining.getBoundingClientRect().bottom;
+  const viewportTop = dashboardPage.getBoundingClientRect().top;
+  dashboardPage.scrollBy({top: cardBottom - viewportTop + 12, behavior});
+}
+
+function trainingUsesAudio() {
+  return session !== null && session.phase !== 'complete';
+}
+
+function renderTrainingControls() {
+  const active = Boolean(session);
+  const audioInUse = trainingUsesAudio();
+  byId('pc-home-train-icon').textContent = active ? '↗' : '▶';
+  byId('pc-home-train-label').textContent = !active ? '开始今日训练' : audioInUse ? '返回本次训练' : '填写训练体感';
+  byId('pc-home-train-hint').textContent = !active ? '需佩戴耳机' : audioInUse ? '查看当前进度' : '完成今日打卡';
+  byId('profile-gender-training-note').hidden = !active;
+  for (const control of byId('profile-gender').children) control.disabled = active;
+  byId('voice-hub-training-note').hidden = !audioInUse;
+  byId('voice-picker-training-note').hidden = !audioInUse;
+  document.querySelectorAll('[data-voice-preview]').forEach(control => { control.disabled = audioInUse; });
+}
+
+function renderTrainingViewport() {
+  const expanded = currentPageId === 'page-train';
+  phoneScreen.classList.toggle('training-expanded', expanded);
+  byId('dashboard-training-idle').hidden = Boolean(session);
+  dashboardWorkout.card.hidden = !session;
+  const showFloating = Boolean(session) && !expanded && !dashboardWorkoutVisible();
+  floatingWorkout.card.hidden = !showFloating;
+  const showingOffscreenDemo = currentPageId === 'page-home' && showFloating;
+  scrollTrainingDemo.toggleAttribute('data-showing-float', showingOffscreenDemo);
+  const demoLabel = showingOffscreenDemo ? '返回训练卡片' : '模拟滑出视野';
+  if (scrollTrainingLabel.textContent !== demoLabel) scrollTrainingLabel.textContent = demoLabel;
+  if (showFloating && trainingUsesAudio() && !floatingModel.hasAttribute('src')) {
+    floatingModel.src = viewerUrl('pelvic-floor-training.html', session.plan.audience, true);
+  }
+  if (session && !expanded) renderWorkoutMonitor();
+}
+
+function dashboardWorkoutVisible() {
+  if (currentPageId !== 'page-home') return false;
+  const tile = dashboardTraining.getBoundingClientRect();
+  return tile.bottom > dashboardToolbar.getBoundingClientRect().bottom && tile.top < dashboardPage.getBoundingClientRect().bottom;
+}
+
+function renderWorkoutMonitor() {
+  const monitor = floatingWorkout.card.hidden ? dashboardWorkout : floatingWorkout;
+  const {phase, paused, intro, duration, elapsed, set, rep, index, exercises} = session;
+  const exercise = exercises[index];
+  const complete = phase === 'complete';
+  const disconnected = !headsetConnected && !complete;
+  const state = complete ? 'complete' : disconnected ? 'disconnected' : paused ? 'paused' : 'active';
+  const phases = {countdown: '准备', contract: exercise.kind === 'REVERSE_RELAX' ? '轻吸' : '收紧', relax: '放松', rest: '休息'};
+  const seconds = phase === 'countdown' ? intro : Math.ceil(Math.max(0, duration - elapsed) / 1000);
+  const remaining = phase === 'countdown' ? (intro - elapsed / duration) / 3 : 1 - elapsed / duration;
+  const displayPhase = complete ? '待打卡' : disconnected ? '耳机断开' : paused ? '已暂停' : phases[phase];
+  const title = complete ? '训练已完成' : exercise.name;
+  monitor.card.style.setProperty('--ring-offset', complete ? '0' : String(1 - Math.max(0, Math.min(1, remaining))));
+  if (monitor.card.dataset.phase !== phase) monitor.card.dataset.phase = phase;
+  if (monitor.title.firstElementChild.textContent !== title) {
+    monitor.title.firstElementChild.textContent = title;
+    monitor.title.title = title;
+    fitWorkoutTitle(monitor.title);
+  }
+  for (const [element, value] of [[monitor.time, complete ? '✓' : String(seconds)], [monitor.phase, displayPhase],
+    [monitor.set, set + '/' + exercise.sets], [monitor.rep, rep + '/' + exercise.reps]]) {
+    if (element.textContent !== value) element.textContent = value;
+  }
+  const action = complete ? '打开训练体感打卡' : '展开训练 · ' + title + ' · ' + displayPhase;
+  if (monitor.open.getAttribute('aria-label') !== action) monitor.open.setAttribute('aria-label', action);
+  if (monitor.card.dataset.state !== state) {
+    monitor.card.dataset.state = state;
+    monitor.open.title = complete ? '打开训练体感打卡' : '展开训练';
+    monitor.pause.hidden = complete || disconnected;
+    monitor.pauseIcon.toggleAttribute('hidden', paused);
+    monitor.playIcon.toggleAttribute('hidden', !paused);
+    const pauseAction = paused ? '继续训练' : '暂停训练';
+    monitor.pause.setAttribute('aria-label', pauseAction);
+    monitor.pause.title = pauseAction;
+  }
+}
+
+function collapseTraining(focusCard = true) {
+  if (!session || session.phase === 'complete' || session.confirmingStop || currentPageId !== 'page-train') return false;
+  goTo('page-home', '已收起训练到首页卡片', {collapse: true});
+  if (focusCard) dashboardWorkout.open.focus({preventScroll: true});
+  return true;
+}
+
+function openTrainingSession() {
+  if (!session || currentPageId === 'page-train') return;
+  session.returnPage = currentPageId;
+  goTo('page-train', '返回同一次训练');
+  renderTraining();
+  if (session.phase === 'complete') showTrainingFeedback();
+  else if (!headsetConnected) showOverlay('modal-disconnect');
+  else byId('train-collapse').focus({preventScroll: true});
+}
 
 function updateHeadset() {
   byId('headset-pill').classList.toggle('disconnected', !headsetConnected);
@@ -780,11 +1261,16 @@ function toggleHeadsetSim() {
 }
 
 function attemptStartTraining() {
-  if (!currentPlan) {
-    goTo('page-plans', '请先选择训练计划');
+  if (session) {
+    openTrainingSession();
     return;
   }
-  byId('start-training-detail').textContent = currentPlan.name + ' · 第 ' + planDay() + ' 天';
+  const plan = eligiblePlan();
+  if (!plan) {
+    goTo('page-plans', '请启用与系统性别一致的计划');
+    return;
+  }
+  byId('start-training-detail').textContent = plan.name + ' · 第 ' + planDay() + ' 天';
   showOverlay('modal-start-training');
 }
 
@@ -805,20 +1291,24 @@ function connectHeadsetAndUnlock() {
 }
 
 function startTraining(directPreview = false) {
-  if (session) return;
-  const plan = currentPlan ?? (directPreview ? trainingPlans[0] : null);
+  if (session) {
+    openTrainingSession();
+    return;
+  }
+  const plan = eligiblePlan() ?? (directPreview ? trainingPlans.find(item => item.audience === (profileGender || 'male')) : null);
   if (!plan) return;
   if (!headsetConnected) {
     if (directPreview) headsetConnected = true;
     else return;
   }
   updateHeadset();
-  goTo('page-train');
   session = {plan, exercises: activeExercises(plan), phase: 'countdown', index: 0, rep: 1, set: 1,
-    intro: 3, elapsed: 0, duration: 1000, lastTick: null, paused: false};
+    intro: 3, elapsed: 0, duration: 1000, lastTick: null, paused: false, confirmingStop: false, returnPage: null};
+  goTo('page-train');
   byId('train-title').textContent = plan.name;
   byId('sim-complete-btn').hidden = false;
   showMiniViewer();
+  renderTrainingControls();
   renderTraining();
   frameId = requestAnimationFrame(tickTraining);
 }
@@ -838,16 +1328,18 @@ function advanceTraining() {
       else setPhase('contract', ex.contract);
       break;
     case 'contract':
-      setPhase('relax', ex.relax);
+      if (session.rep === ex.reps && session.set < ex.sets) {
+        session.set += 1;
+        session.rep = 1;
+        setPhase('rest', groupRestSeconds(ex));
+      } else {
+        setPhase('relax', ex.relax);
+      }
       break;
     case 'relax':
       if (session.rep < ex.reps) {
         session.rep += 1;
         setPhase('contract', ex.contract);
-      } else if (session.set < ex.sets) {
-        session.set += 1;
-        session.rep = 1;
-        setPhase('rest', ex.rest);
       } else if (session.index < session.exercises.length - 1) {
         session.index += 1;
         session.set = 1;
@@ -865,7 +1357,7 @@ function advanceTraining() {
 
 function tickTraining(now) {
   if (!session || session.phase === 'complete') return;
-  if (!session.paused && session.lastTick !== null) {
+  if (!session.paused && !session.confirmingStop && headsetConnected && session.lastTick !== null) {
     session.elapsed += Math.min(250, now - session.lastTick);
     if (session.elapsed >= session.duration) advanceTraining();
   }
@@ -875,21 +1367,26 @@ function tickTraining(now) {
 }
 
 function renderTraining() {
+  if (currentPageId !== 'page-train') {
+    renderWorkoutMonitor();
+    return;
+  }
   const {exercises, phase, index, set, rep, intro, duration, elapsed, paused} = session;
   const exercise = exercises[index];
   const preparing = phase === 'countdown';
   const reverse = exercise.kind === 'REVERSE_RELAX';
-  const fast = exercise.kind === 'QUICK_PULSE';
   const contracting = phase === 'contract';
   const working = phase === 'relax' || contracting;
-  const labels = {countdown: '准备开始', contract: reverse ? '轻吸准备' : fast ? '⚡ 快收' : '▲ 夹紧',
-    relax: reverse ? '深度舒展' : '▼ 放松', rest: '组间休息', complete: '训练完成'};
+  const labels = {countdown: '准备开始', contract: reverse ? '🌬️ 轻吸' : '▲ 收',
+    relax: '▼ 放', rest: '组间休息', complete: '本次训练任务全部完成'};
   byId('train-phase-title').textContent = labels[phase];
-  byId('train-timer-text').textContent = preparing ? String(intro) : '00:' + (Math.max(0, duration - elapsed) / 1000).toFixed(1).padStart(4, '0');
+  byId('train-timer-text').textContent = phase === 'complete' ? '00:00.0' : preparing ? String(intro) : '00:' + (Math.max(0, duration - elapsed) / 1000).toFixed(1).padStart(4, '0');
   byId('train-ring-arc').style.strokeDashoffset = 502.6 * Math.min(1, elapsed / duration);
   byId('train-set-label').textContent = exercise.name + ' · 第 ' + set + '/' + exercise.sets + ' 组';
   byId('train-session-progress').textContent = '动作 ' + (index + 1) + '/' + exercises.length;
-  byId('train-next-cue').textContent = contracting ? '下一拍：放松 ' + exercise.relax + 's' : '当前：' + labels[phase];
+  const nextIsGroupRest = rep === exercise.reps && set < exercise.sets;
+  const nextCue = nextIsGroupRest ? '组休 ' + groupRestSeconds(exercise) + 's' : '放 ' + exercise.relax + 's';
+  byId('train-next-cue').textContent = contracting ? '下一拍：' + nextCue : '当前：' + labels[phase];
   byId('train-breath-cue').textContent = working && contracting && !reverse ? '呼气 · 向上提拉' : '保持自然呼吸';
   byId('train-mini-indicator').textContent = contracting && !reverse ? '▲' : '▼';
   byId('train-wave').classList.toggle('contracting', contracting);
@@ -906,25 +1403,21 @@ function renderTraining() {
 }
 
 function toggleTrainPause() {
-  if (!session) return;
+  if (!session || session.phase === 'complete' || !headsetConnected || session.confirmingStop) return;
   session.paused = !session.paused;
   renderTraining();
 }
 
 function simulateDisconnectMidSession() {
-  session.paused = true;
   renderTraining();
-  showOverlay('modal-disconnect');
+  if (currentPageId === 'page-train' && !session.confirmingStop) showOverlay('modal-disconnect');
 }
 
 function reconnectMidSession() {
   headsetConnected = true;
   updateHeadset();
-  hideOverlay('modal-disconnect');
-  if (session) {
-    session.paused = false;
-    renderTraining();
-  }
+  if (byId('modal-disconnect').classList.contains('show')) hideOverlay('modal-disconnect');
+  if (session) renderTraining();
 }
 
 function installPressAndHold(control, duration, complete, onProgress = () => {}) {
@@ -963,23 +1456,23 @@ function installPressAndHold(control, duration, complete, onProgress = () => {})
 
 function confirmStop() {
   if (!session || session.phase === 'complete') return;
-  wasPausedOnStop = session.paused;
-  session.paused = true;
+  session.confirmingStop = true;
   showOverlay('modal-confirm-stop');
 }
 
 function cancelStopConfirm() {
   hideOverlay('modal-confirm-stop');
-  session.paused = wasPausedOnStop;
+  session.confirmingStop = false;
+  if (!headsetConnected) showOverlay('modal-disconnect');
   renderTraining();
 }
 
 function showMiniViewer() {
   miniViewer.style.left = phoneScreen.clientWidth - 126 + 'px';
-  miniViewer.style.top = '66px';
+  miniViewer.style.top = '96px';
   miniViewer.hidden = false;
   const frame = byId('train-mini-frame');
-  frame.src = viewerUrl('pelvic-floor-training.html', profileGender || 'male', true);
+  frame.src = viewerUrl('pelvic-floor-training.html', session?.plan.audience || profileGender || 'male', true);
 }
 
 function closeMiniViewer() {
@@ -1004,29 +1497,45 @@ function enableMiniDrag() {
 }
 
 function finishTrainingDemo() {
-  if (!session) return;
+  if (!session || session.phase === 'complete') return;
   session.phase = 'complete';
-  session.paused = true;
+  session.confirmingStop = false;
   cancelAnimationFrame(frameId);
   byId('sim-complete-btn').hidden = true;
+  renderTrainingControls();
+  renderTraining();
+  if (currentPageId === 'page-train') showTrainingFeedback();
+  else logAction('训练已完成，可从小窗填写体感');
+}
+
+function showTrainingFeedback() {
+  hideOverlay('modal-disconnect');
+  hideOverlay('modal-confirm-stop');
   showOverlay('modal-rpe');
+  byId('modal-rpe').querySelector('button').focus({preventScroll: true});
 }
 
 function submitRpe(choice) {
-  if (currentPlan) {
+  if (!session || session.phase !== 'complete') return;
+  if (eligiblePlan() && session?.plan === currentPlan) {
+    const previousStage = currentStage(currentPlan);
+    const previous = currentTimingOffsets(currentPlan, previousStage, exercisesFor(currentPlan, previousStage));
     completedDays = [...new Set([...completedDays, dateKey(new Date())])];
     remember('completed', completedDays);
-    const adjustment = choice === '太轻松' ? 1 : choice === '有点吃力' ? -1 : 0;
-    rpeDelta = Math.max(-2, Math.min(3, rpeDelta + adjustment));
-    remember('rpe', rpeDelta);
-    if (currentPlan.id === 'custom' && adjustment) {
-      custom.contract = adjustment > 0 ? Math.min(12, custom.contract + 1) : Math.max(2, custom.contract - 1);
-      remember('custom-plan', custom);
-    }
+    const nextStage = currentStage(currentPlan);
+    const delta = choice === '太轻松' ? 1 : choice === '有点吃力' ? -1 : 0;
+    const keepOffsets = nextStage.start === previousStage.start;
+    const offsets = timingOffsets(currentPlan, exercisesFor(currentPlan, nextStage),
+      name => (keepOffsets ? previous[name] : 0) ?? 0, delta);
+    timingAdjustment = {planId: currentPlan.id, stageStart: nextStage.start, offsets};
+    legacyRpeDelta = 0;
+    remember('rpe', 0);
+    remember('timing-adjustment', timingAdjustment);
   }
+  const returnPage = session.returnPage ?? 'page-pc-home';
   clearSession();
   renderPlanSummary();
-  goTo('page-pc-home', '已提交体感 · ' + choice);
+  goTo(returnPage, '已提交体感 · ' + choice, {keepScroll: true});
 }
 
 function clearSession() {
@@ -1034,12 +1543,16 @@ function clearSession() {
   cancelTrainingHold();
   session = null;
   closeMiniViewer();
+  floatingModel.removeAttribute('src');
   byId('sim-complete-btn').hidden = true;
+  renderTrainingControls();
 }
 
 function stopAndExitTraining() {
+  if (!session) return;
+  const returnPage = session.returnPage ?? 'page-pc-home';
   clearSession();
-  goTo('page-pc-home', '已提前终止训练');
+  goTo(returnPage, '已提前终止训练', {keepScroll: true});
 }
 
 function setupPrototype() {
@@ -1059,11 +1572,16 @@ function setupPrototype() {
   renderOriginCheck();
   renderNas();
   renderPlanSummary();
+  renderBriefingHomeCard();
+  renderBriefingNews();
+  syncBriefingView();
   renderVoiceLists();
   updateHeadset();
   initializeWheel('reminder-hour', 'hour', 24);
   initializeWheel('reminder-minute', 'minute', 60);
   enableMiniDrag();
+  dashboardPage.addEventListener('scroll', renderTrainingViewport, {passive: true});
+  new ResizeObserver(() => renderTrainingViewport()).observe(dashboardPage);
   cancelTrainingHold = installPressAndHold(byId('train-stop'), 1200, confirmStop, progress => {
     byId('hold-fill-bar').style.width = progress * 100 + '%';
   });
@@ -1082,9 +1600,27 @@ function setupPrototype() {
     } else if (byId('modal-custom-accent').classList.contains('show')) closeCustomAccent();
   });
   addEventListener('hashchange', () => {
-    if (session) history.replaceState({}, '', '#page-train');
-    else if (location.hash !== '#page-train') goTo(location.hash.slice(1));
+    const pageId = location.hash.slice(1);
+    if (pageId === 'page-train') {
+      if (session) openTrainingSession();
+    } else goTo(pageId);
+    if (location.hash !== '#' + currentPageId) history.replaceState({pageId: currentPageId}, '', '#' + currentPageId);
   });
+  const params = new URLSearchParams(location.search);
+  const shot = params.get('shot');
+  if (shot) {
+    document.body.classList.add('shot-mode');
+    if (shot === 'home') {
+      briefingReadToday = false;
+      renderBriefingHomeCard();
+      goTo('page-home');
+    } else if (shot === 'briefing') {
+      openDailyBriefing();
+    } else if (shot === 'article') {
+      openBriefingArticleDemo();
+    }
+    return;
+  }
   const anchor = location.hash.slice(1);
   if (anchor === 'page-train') startTraining(true);
   else goTo(byId(anchor)?.classList.contains('page') ? anchor : 'page-home');

@@ -50,10 +50,10 @@
   @media (max-width: 920px) { .layout { grid-template-columns: 1fr; justify-items: center; } }
 
   /* vivo X200 Pro mini 6.31" 9:19.5 */
-  .phone-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone-stage { --preview-width: 344px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .phone {
-    width: 344px;
-    height: 724px;
+    width: var(--preview-width);
+    height: clamp(380px, calc(100dvh - 86px), 724px);
     background: var(--phone-bg);
     color: var(--text);
     border-radius: 42px;
@@ -78,7 +78,7 @@
     z-index: 5;
   }
   .punch-hole { width: 10px; height: 10px; border-radius: 50%; background: #050709; border: 1px solid #1e293b; }
-  .screen-container { flex: 1; position: relative; overflow: clip; }
+  .screen-container { --viewer-width: 111px; --viewer-height: 123px; flex: 1; position: relative; overflow: clip; }
   .page {
     position: absolute;
     inset: 0;
@@ -87,6 +87,7 @@
     flex-direction: column;
     gap: 11px;
     overflow: hidden auto;
+    scroll-margin-block-start: 120px;
     background: var(--phone-bg);
     color: var(--text);
     opacity: 0;
@@ -97,6 +98,11 @@
   .page::-webkit-scrollbar { display: none; }
   .page.active { opacity: 1; transform: translateX(0); pointer-events: auto; z-index: 2; }
   .page.blurred { filter: blur(10px); }
+  body.shot-mode { padding: 0; background: transparent; min-height: 0; }
+  body.shot-mode .layout { display: block; width: 344px; margin: 0; padding: 0; }
+  body.shot-mode :is(.spec-panel, .scroll-demo) { display: none; }
+  body.shot-mode .phone-stage { gap: 0; }
+  body.shot-mode .phone { height: 724px; box-shadow: none; }
 
   .top-bar { display: flex; align-items: center; justify-content: space-between; min-height: 36px; flex-shrink: 0; }
   .top-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
@@ -121,7 +127,8 @@
   .dot.red { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
   @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
 
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #home-more-tools[hidden] { display: none; }
   .tool-card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -144,6 +151,99 @@
     font-size: 11px; background: var(--card-2);
     padding: 2px 6px; border-radius: 8px; border: 1px solid var(--border);
   }
+  .status-badge {
+    position: absolute; top: 10px; right: 10px;
+    font-size: 10px; font-weight: 600; color: var(--text-dim);
+    background: var(--card-2);
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border);
+  }
+  .status-badge.done {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  /* Daily Briefing hybrid WebView prototype */
+  #page-daily-briefing {
+    padding: 0; gap: 0; overflow: hidden;
+  }
+  .briefing-topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; gap: 8px; flex-shrink: 0;
+    background: var(--bg-soft); border-bottom: 1px solid var(--border);
+  }
+  .briefing-progress {
+    height: 2px; width: 100%; background: transparent; flex-shrink: 0; overflow: hidden;
+  }
+  .briefing-progress-bar {
+    height: 100%; width: 0%; background: var(--accent);
+    transition: width 0.25s ease, opacity 0.2s ease;
+  }
+  .briefing-web {
+    flex: 1; overflow-y: auto; padding: 12px 13px 22px;
+    display: flex; flex-direction: column; gap: 10px;
+    background: var(--bg);
+  }
+  .briefing-web::-webkit-scrollbar { width: 0; }
+  .bf-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--text-dim);
+  }
+  .bf-link-btn {
+    background: var(--card-2); border: 1px solid var(--border);
+    color: var(--accent); border-radius: 999px; padding: 3px 9px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .bf-hero {
+    background: linear-gradient(145deg, var(--card-2), var(--card));
+    border: 1px solid var(--border); border-radius: 16px; padding: 12px 13px;
+  }
+  .bf-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .bf-tab {
+    flex-shrink: 0; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--text-dim); font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .bf-tab.active {
+    background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
+  }
+  .bf-news-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 11px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+    transition: opacity 0.2s ease;
+  }
+  .bf-news-card.disliked { opacity: 0.45; }
+  .bf-news-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 11px; color: var(--text-dim);
+  }
+  .bf-vote-group { display: flex; align-items: center; gap: 5px; }
+  .bf-vote-btn {
+    background: var(--card-2); border: 1px solid var(--border);
+    color: var(--text-dim); border-radius: 8px; padding: 2px 7px;
+    font-size: 11px; cursor: pointer;
+  }
+  .bf-vote-btn.liked { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .bf-vote-btn.disliked { border-color: var(--rose); color: var(--rose); }
+  .bf-article-overlay {
+    position: absolute; inset: 0; z-index: 45;
+    background: var(--bg); display: none; flex-direction: column;
+  }
+  .bf-article-overlay.show { display: flex; }
+  .bf-article-body {
+    flex: 1; overflow-y: auto; padding: 14px 15px 24px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .bf-article-body::-webkit-scrollbar { width: 0; }
+  .bf-toast {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 14px; font-size: 11px; z-index: 60;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  .bf-toast.show { opacity: 1; }
 
   .thumb-zone { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
   .cta-btn {
@@ -215,12 +315,101 @@
   .anatomy-box { min-height: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: #090e1e; }
   .anatomy-box iframe { display: block; width: 100%; height: 310px; border: 0; }
   .viewer-caption { color: var(--cyan); font-size: 11px; }
-  .train-mini { position: absolute; z-index: 3; width: 111px; height: 123px; overflow: hidden; border: 1px solid var(--accent); border-radius: 14px; background: #090e1e; box-shadow: 0 8px 16px #0005; }
+  .train-mini { position: absolute; z-index: 3; width: var(--viewer-width); height: var(--viewer-height); overflow: hidden; border: 1px solid var(--accent); border-radius: 14px; background: #090e1e; box-shadow: 0 8px 16px #0005; }
   .train-mini[hidden] { display: none; }
   .train-mini-top { height: 27px; display: flex; background: #111a2e; color: #cbd5e1; }
   .train-mini-top button { border: 0; color: inherit; background: transparent; cursor: pointer; padding: 0 8px; }
   .train-mini-handle { flex: 1; font-size: 10px; text-align: left; touch-action: none; }
   .train-mini iframe { display: block; width: 100%; height: calc(100% - 27px); border: 0; }
+  .screen-container:not(.training-expanded) .train-mini { display: none; }
+  .training-heading { min-width: 0; margin-right: 8px; }
+  .training-heading span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .training-collapse { width: 44px; height: 44px; flex-shrink: 0; background: transparent; border: 0; }
+  .workout-icon { width: 18px; height: 18px; display: block; }
+  .training-collapse .workout-icon { width: 23px; height: 23px; }
+  .workout-icon [hidden] { display: none; }
+  .training-tool { display: grid; min-width: 0; }
+  .training-tool:has(.workout-card:not([hidden])) {
+    border-radius: 18px;
+    background: radial-gradient(ellipse at 22% 18%, var(--accent-glow), transparent 64%),
+      radial-gradient(ellipse at 95% 100%, #38bdf832, transparent 56%);
+  }
+  .training-tool > [hidden], .workout-card[hidden], .workout-card button[hidden] { display: none; }
+  .workout-card {
+    --ring-color: var(--accent); --ring-size: 73px;
+    --glass-fill: color-mix(in srgb, var(--card) 59%, transparent);
+    --glass-highlight: #ffffff15;
+    position: relative; isolation: isolate; min-width: 0; min-height: 163px;
+    display: grid; grid-template-rows: auto 1fr auto; gap: 5px; padding: 10px;
+    border: 1px solid color-mix(in srgb, var(--ring-color) 35%, var(--border)); border-radius: 18px;
+    background: linear-gradient(145deg, var(--glass-highlight), transparent 63%), var(--glass-fill);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), 0 5px 12px #0002;
+    font-variant-numeric: tabular-nums;
+  }
+  .theme-light .training-tool .workout-card { --glass-fill: #ffffff8c; --glass-highlight: #ffffff88; }
+  .workout-card[data-phase="relax"] { --ring-color: var(--cyan); }
+  .workout-card[data-phase="rest"] { --ring-color: var(--amber); }
+  .workout-card[data-state="paused"], .workout-card[data-state="disconnected"] { --ring-color: var(--muted); }
+  .workout-title { min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; font-weight: 700; }
+  .workout-title span { display: inline-block; }
+  .workout-title[data-scroll] span { animation: workout-title-scroll var(--scroll-time) ease-in-out infinite alternate; }
+  @keyframes workout-title-scroll {
+    0%, 18% { transform: translateX(0); }
+    82%, 100% { transform: translateX(var(--title-end)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .workout-title { text-overflow: ellipsis; }
+    .workout-title[data-scroll] span { display: inline; animation: none; }
+  }
+  .workout-visual { position: relative; display: grid; place-items: center; min-height: var(--ring-size); }
+  .workout-ring { position: relative; width: var(--ring-size); height: var(--ring-size); transform: rotate(-90deg); }
+  .workout-ring circle { fill: none; stroke-width: 4; }
+  .workout-ring circle:first-child { stroke: color-mix(in srgb, var(--ring-color) 21%, transparent); }
+  .workout-ring circle:last-child { stroke: var(--ring-color); stroke-dasharray: 1; stroke-dashoffset: var(--ring-offset, 0); stroke-linecap: round; }
+  .workout-clock { position: absolute; display: grid; justify-items: center; gap: 1px; line-height: 1; }
+  .workout-time { font-size: 25px; font-weight: 750; }
+  .workout-phase { font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .workout-footer { display: flex; align-items: center; justify-content: space-between; gap: 3px; min-height: 34px; }
+  .workout-stats { display: flex; flex-wrap: wrap; gap: 2px 7px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .workout-stats strong { color: var(--text); font-weight: 650; }
+  .workout-open { position: absolute; inset: 0; z-index: 1; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+  .workout-open:hover { background: color-mix(in srgb, var(--ring-color) 6%, transparent); }
+  .workout-pause { position: relative; z-index: 2; width: 38px; height: 34px; flex-shrink: 0; border-color: var(--border); background: var(--card-2); }
+  .workout-open:focus-visible, .workout-pause:focus-visible, .training-collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .workout-float {
+    position: absolute; z-index: 5; right: 12px; bottom: 12px;
+    width: calc(var(--viewer-width) * .6); height: calc(var(--viewer-height) * .6); min-height: 0;
+    --ring-size: 30px; grid-template-rows: 10px minmax(0, 1fr) 20px; gap: 1px; padding: 4px;
+    --glass-fill: #101729bb; --glass-highlight: #9ad0ea26;
+    color: #f1f5f9; border-radius: 12px;
+    --text: #f1f5f9; --muted: #a5b4c8; --card-2: #202b3e; --border: #60738c55;
+    box-shadow: inset 0 1px 0 var(--glass-highlight), 0 5px 20px #0006;
+  }
+  .screen-container:has(.page.active .fixed-bottom) .workout-float { bottom: 76px; }
+  .workout-float :is(.workout-title, .workout-footer) { position: relative; }
+  .workout-float .workout-title { font-size: 9px; line-height: 10px; }
+  .workout-float .workout-visual, .workout-float .workout-footer { min-height: 0; }
+  .workout-model {
+    position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: inherit;
+    background: #090e1e; pointer-events: none; mask-image: linear-gradient(transparent 12%, #000 26% 54%, transparent 66%);
+  }
+  .workout-float .workout-ring { border-radius: 50%; background: #090e1da6; }
+  .workout-float .workout-time { font-size: 12px; }
+  .workout-float .workout-phase { font-size: 7px; color: #d7e2f2; }
+  .workout-float .workout-stats { display: grid; gap: 0; font-size: 8px; line-height: 9px; }
+  .workout-float .workout-pause { width: 24px; height: 20px; border-radius: 6px; }
+  .workout-float .workout-pause .workout-icon { width: 13px; height: 13px; }
+  .workout-float:not([data-state="active"]) .workout-model { visibility: hidden; }
+  .scroll-demo {
+    width: var(--preview-width); min-height: 42px; display: inline-flex; justify-content: center; align-items: center; gap: 8px;
+    border: 1px solid #4f6c75; border-radius: 12px; background: #18262c; color: #f1f5f9;
+    font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .scroll-demo:hover, .scroll-demo[data-showing-float] { border-color: var(--accent); background: #17332d; }
+  .scroll-demo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .voice-row .chip:disabled, #profile-gender .tab:disabled { opacity: .45; cursor: default; }
   .page > .top-bar { position: sticky; top: -10px; z-index: 4; background: var(--phone-bg); }
   .page > .fixed-bottom { position: sticky; bottom: -18px; z-index: 4; margin-top: auto; background: var(--phone-bg); padding: 10px 0 12px; }
   .page > * { flex-shrink: 0; }
@@ -243,7 +432,9 @@
   .reminder-wheel > span:first-child, .reminder-wheel > span:last-child { opacity: .55; }
   .sheet-body.scrollable { max-height: 74%; overflow-y: auto; }
   .sheet-note { color: var(--rose); font-size: 12px; min-height: 1em; }
-  .plan-tabs { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .plan-audiences { display: flex; gap: 3px; flex-shrink: 0; }
+  .plan-audiences .chip[aria-pressed="true"] { color: var(--phone-bg); background: var(--accent); }
+  .plan-tabs { justify-content: flex-start; }
   .plan-tabs .tab { flex: 0 0 auto; }
   .plan-stage { display: grid; gap: 8px; }
   .plan-reset-button { margin-top: 8px; touch-action: none; }
@@ -262,10 +453,10 @@
   .spec-panel a { color: #67d7f6; }
   .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
   button.switch { border: 0; }
-  @media(max-width: 600px) { .phone { height: min(724px, calc(100dvh - 30px)); } }
+  @media(max-width: 600px) { body.shot-mode .phone { height: min(724px, calc(100dvh - 30px)); } }
   @media(max-width: 385px) {
     body { padding-inline: 7px; }
-    .phone { width: calc(100vw - 14px); }
+    .phone-stage { --preview-width: calc(100vw - 14px); }
     .spec-panel { padding: 16px; }
   }
 
@@ -449,6 +640,10 @@
 <div class="layout">
   <!-- LEFT: vivo X200 Pro mini -->
   <div class="phone-stage">
+    <button class="scroll-demo" id="sim-scroll-training" type="button" onclick="toggleTrainingScrollDemo()">
+      <svg class="workout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="8" height="16" rx="2"/><path d="M17 5v14m-2.5-11.5L17 5l2.5 2.5m-5 9L17 19l2.5-2.5M7 9h2m-2 4h2"/></svg>
+      <span id="scroll-training-label">模拟滑出视野</span>
+    </button>
     <div class="phone">
       <div class="status-bar">
         <span>19:05</span>
@@ -489,18 +684,30 @@
           </div>
 
           <div class="grid-2">
-            <div class="tool-card" onclick="openPcTool()">
-              <span class="lock-badge" id="pc-lock-badge">🔒</span>
-              <div style="font-size:24px; margin-bottom:8px;">💪</div>
-              <div style="font-size:14px; font-weight:700;">PC 肌训练</div>
-              <div class="muted" id="dashboard-plan" style="font-size:11px; margin-top:3px;">未选择训练计划</div>
-              <div class="progress-track" style="margin-top:10px; margin-bottom:0;">
-                <div class="progress-fill" id="dashboard-progress" style="width:0%;"></div>
+            <div class="training-tool" id="dashboard-training-tool">
+              <div class="tool-card" id="dashboard-training-idle" onclick="openPcTool()">
+                <span class="lock-badge" id="pc-lock-badge">🔒</span>
+                <div style="font-size:24px; margin-bottom:8px;">💪</div>
+                <div style="font-size:14px; font-weight:700;">PC 肌训练</div>
+                <div class="muted" id="dashboard-plan" style="font-size:11px; margin-top:3px;">未选择训练计划</div>
+                <div class="progress-track" style="margin-top:10px; margin-bottom:0;">
+                  <div class="progress-fill" id="dashboard-progress" style="width:0%;"></div>
+                </div>
               </div>
             </div>
 
+            <div class="tool-card" style="display:flex; flex-direction:column; justify-content:space-between;" onclick="openDailyBriefing()">
+              <span class="status-badge" id="briefing-status-badge">今日待阅</span>
+              <div>
+                <div style="font-size:24px; margin-bottom:8px;">📰</div>
+                <div style="font-size:14px; font-weight:700;">每日简报</div>
+                <div class="muted" style="font-size:11px; margin-top:3px;">天气 · 油价 · 新闻 · 科技</div>
+              </div>
+              <div class="muted" id="briefing-meta-home" style="font-size:10px; margin-top:10px; opacity:0.85;">每日 08:30 更新</div>
+            </div>
+
           </div>
-          <!-- 底部提示性语句已完全移除 -->
+          <div class="grid-2" id="home-more-tools" aria-hidden="true" hidden></div>
         </div>
 
         <!-- PAGE 2: PC 肌训练主页 -->
@@ -530,9 +737,9 @@
 
             <div style="margin: 12px 0;">
               <button class="hero-ring-btn" onclick="attemptStartTraining()">
-                <span style="font-size:28px; margin-bottom:2px;">▶</span>
-                <span style="font-size:16px; font-weight:800;">开始今日训练</span>
-                <span style="font-size:10px; opacity:0.8; margin-top:2px;">需佩戴耳机</span>
+                <span id="pc-home-train-icon" aria-hidden="true" style="font-size:28px; margin-bottom:2px;">▶</span>
+                <span id="pc-home-train-label" style="font-size:16px; font-weight:800;">开始今日训练</span>
+                <span id="pc-home-train-hint" style="font-size:10px; opacity:0.8; margin-top:2px;">需佩戴耳机</span>
               </button>
             </div>
 
@@ -554,8 +761,9 @@
           <div class="top-bar">
             <div class="top-title">
               <button class="icon-btn" onclick="goTo('page-pc-home', '返回 PC 肌主页')">←</button>
-              训练计划与推荐教程
+              训练计划与完整课表
             </div>
+            <div class="plan-audiences" id="plan-audiences" role="group" aria-label="预览训练计划"></div>
           </div>
           <div class="tabs plan-tabs" id="plan-tabs" aria-label="训练计划"></div>
           <div class="card" id="plan-detail-card"></div>
@@ -570,7 +778,7 @@
           <div class="top-bar">
             <div class="top-title"><button class="icon-btn" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>训练定时提醒</div>
           </div>
-          <div class="card muted" id="reminder-plan-hint">尚未选择训练计划。请选择计划后再接收定时提醒。</div>
+          <div class="card muted" id="reminder-plan-hint">启用与系统性别一致的训练计划后，才会收到定时提醒。</div>
           <div id="reminder-list" class="reminder-list"></div>
           <div class="card muted">点击提醒可修改标题和时间，左滑可删除。</div>
           <div class="fixed-bottom"><button class="sec-btn" onclick="openReminderPicker()">＋ 添加自定义提醒时间</button></div>
@@ -607,20 +815,22 @@
         <!-- PAGE 4: 训练执行页 (移除音色切换按钮 Feedback #2) -->
         <div id="page-train" class="page">
           <div class="top-bar">
-            <div class="top-title">
+            <div class="top-title training-heading">
               <span id="train-title">今日训练</span>
             </div>
-            <span class="muted" id="train-session-progress"></span>
+            <button id="train-collapse" class="icon-btn training-collapse" type="button" aria-label="收起训练" title="收起训练" onclick="collapseTraining()">
+              <svg class="workout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 3-8 8m0-7v7h7M3 21l8-8m-7 0h7v7"/></svg>
+            </button>
           </div>
 
-          <div style="text-align:center; font-size:12px; color:var(--muted);" id="train-set-label">第 1 / 4 组 · 第 1 次收缩</div>
+          <div class="muted" style="text-align:center;"><span id="train-session-progress"></span><span aria-hidden="true"> · </span><span id="train-set-label"></span></div>
 
           <div class="ring-wrap">
             <svg class="ring-svg" viewBox="0 0 180 180">
               <circle cx="90" cy="90" r="80" fill="none" stroke="var(--card-2)" stroke-width="10"/>
               <circle id="train-ring-arc" cx="90" cy="90" r="80" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="502.6" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.1s linear;"/>
             </svg>
-            <div id="train-phase-title" style="font-size:12px; color:var(--accent); font-weight:700;">▲ 用力夹紧上提</div>
+            <div id="train-phase-title" style="font-size:12px; color:var(--accent); font-weight:700;">▲ 收</div>
             <div id="train-timer-text" style="font-size:32px; font-weight:800; font-variant-numeric:tabular-nums;">00:05.0</div>
             <div id="train-wave" class="breath-wave contracting">
               <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
@@ -630,7 +840,7 @@
           <div class="card" style="padding:10px 12px;">
             <div class="row-between" style="font-size:11px;">
               <span id="train-rep-label" style="color:var(--cyan); font-weight:600;">本组动作序列</span>
-              <span class="muted" id="train-next-cue">下一拍：彻底放松 5s</span>
+              <span class="muted" id="train-next-cue">下一拍：放 5s</span>
             </div>
             <div class="rep-dots" id="train-reps"></div>
           </div>
@@ -654,6 +864,138 @@
 
             </div>
           </div>
+        </div>
+
+        <!-- PAGE 7: 每日简报 (混合模式：原生顶栏 + WebView 正文) -->
+        <div id="page-daily-briefing" class="page">
+          <div class="briefing-topbar">
+            <div class="top-title" style="font-size:15px;">
+              <button class="icon-btn" aria-label="返回首页" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
+              <span id="briefing-nav-title">每日简报</span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button class="chip" id="briefing-latest-btn" style="display:none;" onclick="showBriefingLatest()">最新一期</button>
+              <button class="icon-btn" title="刷新页面" onclick="refreshBriefing()">↻</button>
+            </div>
+          </div>
+          <div class="briefing-progress"><div class="briefing-progress-bar" id="briefing-progress-bar"></div></div>
+
+          <div class="briefing-web" id="briefing-web-scroll">
+            <!-- 最新一期视图 -->
+            <div id="briefing-view-latest" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="bf-meta">
+                <span>2026-12-08 08:30 · 成都 · 87 条</span>
+                <button class="bf-link-btn" onclick="openBriefingArchive()">归档 ↗</button>
+              </div>
+
+              <div class="bf-hero">
+                <div class="row-between">
+                  <div>
+                    <div style="font-size:11px; color:var(--accent); font-weight:600;">成都 · 阴 · 实况</div>
+                    <div style="font-size:26px; font-weight:800; line-height:1.15; margin-top:2px;">9.0℃</div>
+                  </div>
+                  <div style="text-align:right; font-size:11px; color:var(--text-dim); line-height:1.5;">
+                    <div>最高 11.7℃ / 最低 8.4℃</div>
+                    <div>降水 53% · AQI 134 轻度</div>
+                  </div>
+                </div>
+                <div class="muted" style="font-size:11px; margin-top:7px;">体感 6.6℃，阴冷有雨意，出门带伞并穿厚外套。</div>
+              </div>
+
+              <div class="card" style="padding:11px 12px; gap:4px;">
+                <div class="row-between">
+                  <span style="font-size:12px; font-weight:700;">⛽ 成都油价 · 92# 8.11 元</span>
+                  <span class="chip" style="font-size:10px; padding:2px 7px;">下轮或再降</span>
+                </div>
+                <div class="muted" style="font-size:11px;">12 月 10 日 24 时窗口预计下调 0.30–0.36 元/升（92# 约 7.78 元）</div>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <div class="row-between">
+                  <span style="font-size:13px; font-weight:700;">新闻精选</span>
+                  <span class="muted" style="font-size:11px;">点击原文在二级页阅读</span>
+                </div>
+                <div class="bf-tabs" id="briefing-cat-tabs">
+                  <button class="bf-tab active" onclick="switchBriefingCategory(this, 'finance')">财经</button>
+                  <button class="bf-tab" onclick="switchBriefingCategory(this, 'tech')">科技</button>
+                  <button class="bf-tab" onclick="switchBriefingCategory(this, 'github')">GitHub</button>
+                  <button class="bf-tab" onclick="switchBriefingCategory(this, 'skill')">Skill</button>
+                </div>
+                <div id="briefing-news-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+            </div>
+
+            <!-- 历史归档视图 -->
+            <div id="briefing-view-archive" style="display:none; flex-direction:column; gap:9px;">
+              <div class="bf-meta">
+                <span>历史归档 · 共 27 期</span>
+                <button class="bf-link-btn" onclick="showBriefingLatest()">返回最新</button>
+              </div>
+              <div class="card" style="padding:11px 12px;">
+                <div class="row-between">
+                  <div>
+                    <div style="font-size:13px; font-weight:700;">2026-12-08 08:30 · 第 27 期</div>
+                    <div class="muted" style="font-size:11px; margin-top:2px;">成都 · 87 条 · 7 板块</div>
+                  </div>
+                  <span class="chip" style="opacity:0.6;">当前</span>
+                </div>
+              </div>
+              <div class="card" style="padding:11px 12px;">
+                <div class="row-between">
+                  <div>
+                    <div style="font-size:13px; font-weight:700;">2026-12-07 08:30 · 第 26 期</div>
+                    <div class="muted" style="font-size:11px; margin-top:2px;">成都 · 87 条 · 7 板块</div>
+                  </div>
+                  <button class="bf-link-btn" onclick="openBriefingSnapshot('2026-12-07 08:30')">打开</button>
+                </div>
+              </div>
+              <div class="card" style="padding:11px 12px;">
+                <div class="row-between">
+                  <div>
+                    <div style="font-size:13px; font-weight:700;">2026-12-06 08:30 · 第 25 期</div>
+                    <div class="muted" style="font-size:11px; margin-top:2px;">成都 · 87 条 · 7 板块</div>
+                  </div>
+                  <button class="bf-link-btn" onclick="openBriefingSnapshot('2026-12-06 08:30')">打开</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 断网/源站不可达容错视图 -->
+            <div id="briefing-view-error" style="display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:48px 18px; gap:10px;">
+              <div style="font-size:34px;">📡</div>
+              <div style="font-size:15px; font-weight:700;">暂时无法连接简报源站</div>
+              <div class="muted" style="font-size:12px; line-height:1.5;">请检查手机网络，或确认 Mac 端 briefing.wjlhm.top 服务正在运行。</div>
+              <button class="cta-btn" style="margin-top:6px; width:auto; padding:10px 22px;" onclick="retryBriefingFromError()">重新加载</button>
+            </div>
+          </div>
+
+          <!-- 二级文章阅读页（覆盖在主 WebView 之上，关闭后保活原滚动位置） -->
+          <div id="briefing-article-overlay" class="bf-article-overlay">
+            <div class="briefing-topbar">
+              <div class="top-title" style="font-size:14px; min-width:0; flex:1;">
+                <button class="icon-btn" aria-label="关闭文章页" onclick="closeBriefingArticle()">✕</button>
+                <div style="min-width:0; overflow:hidden;">
+                  <div id="bf-article-title" style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">站外文章标题</div>
+                  <div id="bf-article-host" class="muted" style="font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">example.com</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; flex-shrink:0;">
+                <button class="icon-btn" title="复制链接" onclick="copyBriefingArticleUrl()">📋</button>
+                <button class="icon-btn" title="用浏览器打开" onclick="openBriefingArticleExternal()">↗</button>
+              </div>
+            </div>
+            <div class="briefing-progress"><div class="briefing-progress-bar" style="width:100%; opacity:0.35;"></div></div>
+            <div class="bf-article-body">
+              <span class="chip" id="bf-article-source" style="align-self:flex-start; font-size:10px;">来源媒体</span>
+              <h2 id="bf-article-heading" style="font-size:16px; line-height:1.45; margin:0;">站外原文标题</h2>
+              <p id="bf-article-summary" class="muted" style="font-size:12px; line-height:1.7; margin:0;"></p>
+              <div class="card" style="padding:11px 12px; font-size:11px; color:var(--text-dim); line-height:1.6;">
+                此页面为 App 内嵌二级 WebView，用于浏览简报中的新闻原文、GitHub 仓库与 Skill 详情。点击左上角「✕」关闭后，主简报页不会重载，直接回到上次阅读滚动位置。
+              </div>
+            </div>
+          </div>
+
+          <div id="bf-toast" class="bf-toast"></div>
         </div>
 
         <!-- PAGE 5: 系统设置 (新增主题设置 + 推送保活自检 + 语音包 + NAS配置后生效) -->
@@ -692,6 +1034,7 @@
               <button class="tab" data-gender="male" onclick="setProfileGender('male')">男性</button>
               <button class="tab" data-gender="female" onclick="setProfileGender('female')">女性</button>
             </div>
+            <p class="muted" id="profile-gender-training-note" hidden>本次训练结算后可修改。</p>
           </div>
 
           <div class="card">
@@ -750,6 +1093,7 @@
             <button class="chip" id="refresh-manifest-btn" aria-label="刷新语音清单" onclick="refreshOnlineManifest()">↻</button>
           </div>
           <div class="muted" id="manifest-status-bar">下拉刷新 · 女声语音清单 v5 · 共 7 款</div>
+          <p class="muted" id="voice-hub-training-note" hidden>训练语音优先，训练结束后可试听。</p>
           <div class="voice-list" id="voice-hub-list"></div>
           <div class="fixed-bottom">
             <button class="sec-btn" onclick="document.getElementById('voice-import').click()">从手机导入本地语音包 ZIP</button>
@@ -760,6 +1104,7 @@
         <div id="modal-voice-picker" class="sheet-mask" role="dialog" aria-label="选择训练语音包" onclick="if(event.target===this) closeVoicePickerModal()">
           <div class="sheet-body scrollable">
             <div class="row-between"><strong>选择训练语音包</strong><button class="icon-btn" aria-label="关闭" onclick="closeVoicePickerModal()">×</button></div>
+            <p class="muted" id="voice-picker-training-note" hidden>训练语音优先，训练结束后可试听。</p>
             <div class="voice-list" id="voice-picker-list"></div>
           </div>
         </div>
@@ -885,8 +1230,11 @@
         <div id="modal-disconnect" class="overlay-mask">
           <div style="font-size:40px;">⚠️</div>
           <div style="font-size:16px; font-weight:700; color:#fda4af;">耳机已断开，训练已自动暂停</div>
-          <div class="muted">训练计时已暂停。重连耳机后继续。</div>
-          <button class="cta-btn" style="margin-top:6px;" onclick="reconnectMidSession()">模拟重连耳机并继续</button>
+          <div class="muted">训练计时已暂停。重连耳机后可继续。</div>
+          <button class="cta-btn" style="margin-top:6px;" onclick="reconnectMidSession()">模拟重连耳机</button>
+          <button class="icon-btn training-collapse" type="button" aria-label="收起训练" title="收起训练" onclick="collapseTraining()">
+            <svg class="workout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 3-8 8m0-7v7h7M3 21l8-8m-7 0h7v7"/></svg>
+          </button>
           <button class="sec-btn" onclick="stopAndExitTraining()">结束本次训练</button>
         </div>
 
@@ -900,7 +1248,7 @@
 
         <div id="modal-rpe" class="overlay-mask">
           <div style="font-size:38px;">🎉</div>
-          <div style="font-size:16px; font-weight:700;">本次训练已完成</div>
+          <div style="font-size:16px; font-weight:700;">本次训练任务全部完成</div>
           <div class="muted">刚才的强度体感如何？</div>
           <button class="sec-btn" onclick="submitRpe('太轻松')">😅 太轻松（下次加量）</button>
           <button class="cta-btn" onclick="submitRpe('刚刚好')">👌 刚刚好（保持节奏）</button>
@@ -921,6 +1269,8 @@
       <button class="nav-pill" onclick="goTo('page-sys-settings')">系统设置</button>
       <button class="nav-pill" onclick="goTo('page-voice-hub')">语音包</button>
       <button class="nav-pill" onclick="goTo('page-pc-home')">PC 肌训练</button>
+      <button class="nav-pill" onclick="openDailyBriefing()">每日简报</button>
+      <button class="nav-pill" onclick="openBriefingArticleDemo()">简报二级页</button>
       <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>
       <button class="nav-pill" onclick="goTo('page-pc-notify')">训练提醒</button>
       <button class="nav-pill" onclick="goTo('page-tutorial')">3D 教学</button>
@@ -929,15 +1279,44 @@
     <div class="sim-bar">
       <button class="chip" id="sim-hs-btn" onclick="toggleHeadsetSim()">🎧 耳机：已连接</button>
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
+      <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
       <button class="chip" id="sim-complete-btn" hidden onclick="finishTrainingDemo()">模拟课表结束</button>
     </div>
     <div>
       <h2 class="muted" style="margin-bottom:6px">操作记录</h2>
       <div id="log-box" class="log-box" role="log" aria-live="polite"></div>
     </div>
-    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a></p>
+    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a> · <a href="../../工具文档/每日简报/PRD.md">每日简报 PRD</a></p>
   </aside>
 </div>
+
+<template id="workout-card-template">
+  <div class="workout-card" hidden>
+    <button class="workout-open" type="button" aria-label="展开训练" title="展开训练"></button>
+    <div class="workout-title"><span></span></div>
+    <div class="workout-visual">
+      <svg class="workout-ring" viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r="36"/><circle cx="40" cy="40" r="36" pathLength="1"/>
+      </svg>
+      <div class="workout-clock">
+        <strong class="workout-time"></strong>
+        <span class="workout-phase"></span>
+      </div>
+    </div>
+    <div class="workout-footer">
+      <div class="workout-stats">
+        <span><strong data-workout-set></strong> 组</span>
+        <span><strong data-workout-rep></strong> 次</span>
+      </div>
+      <button class="icon-btn workout-pause" type="button" aria-label="暂停训练" title="暂停训练">
+        <svg class="workout-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path data-pause-icon d="M7 5h3v14H7zm7 0h3v14h-3z"/>
+          <path data-play-icon d="m8 5 11 7-11 7z" hidden/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</template>
 
 <script src="prototype-data.js"></script>
 <script src="accent-picker.js"></script>

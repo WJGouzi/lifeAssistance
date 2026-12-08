@@ -2,8 +2,7 @@
 
 生活助手是面向个人日常使用的 Android 工具箱。应用提供统一的首页、主题、隐私、语音、提醒和备份能力，首个工具为 PC 肌训练。
 
-- 稳定版本 · V1.0.0（Git 标签 `v1.0.0`）
-- 开发版本 · V1.1.0（`develop`）
+- 稳定版本 · V1.1.0（Git 标签 `v1.1.0`）
 - 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
 - Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
 - 应用包名 · `com.wj.personalAssistance`
@@ -14,17 +13,21 @@
 - [文档总目录](./docs/README.md)
 - [生活助手系统 PRD](./docs/系统文档/PRD_V1.0.0.md)
 - [PC 肌训练工具 PRD](./docs/工具文档/PC肌训练/PRD.md)
+- [每日简报工具 PRD](./docs/工具文档/每日简报/PRD.md)
 - [交互式 HTML 原型](./docs/系统文档/prototypes/index.html)
+
+V1.1.0 的 PC 肌训练支持 App 内收起。训练继续时，可从首页训练卡或其他工具页右下角的浮窗暂停、继续和展开。浏览器原型的手机预览上方提供「模拟滑出视野」。 [训练收起交互](./docs/工具文档/PC肌训练/PRD.md#app-内收起训练)
 
 ## 模块结构
 
 | 模块 | 职责 |
 | --- | --- |
-| `app` | 应用壳、首页、系统设置、语音包管理和导航 |
+| `app` | 应用壳、首页、系统设置、语音包管理、导航和跨页面训练浮窗 |
 | `core-ui` / `core-tool-api` | 全局主题和性别偏好、公共界面组件、工具注册和备份协议 |
 | `core-audio` / `core-security` | 耳机状态、节拍提示音与语音包，生物识别和隐私偏好 |
 | `core-notify` / `core-backup` | Android 本地定时通知，本地 JSON 导出和手动 NAS WebDAV 备份 |
-| `feature-pc-trainer` | 训练计划和打卡、3D 教学、音频训练、工具提醒 |
+| `feature-pc-trainer` | 训练计划和打卡、3D 教学、训练会话与播放服务、工具提醒 |
+| `feature-daily-briefing` | 每日简报阅读、归档浏览与站外文章二级阅读页（V1.1.0） |
 
 ## 本地构建
 

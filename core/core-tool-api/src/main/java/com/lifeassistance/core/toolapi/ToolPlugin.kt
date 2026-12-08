@@ -13,6 +13,12 @@ enum class ToolIconType {
     TIMER,
     HEALTH,
     UTILITY,
+    NEWS,
+}
+
+sealed interface ToolHomeCardStyle {
+    data object Progress : ToolHomeCardStyle
+    data class Status(val footerText: String) : ToolHomeCardStyle
 }
 
 /**
@@ -38,6 +44,7 @@ interface ToolPlugin {
     val startRoute: String
     val defaultLocked: Boolean get() = false
     val order: Int get() = 100
+    val homeCardStyle: ToolHomeCardStyle get() = ToolHomeCardStyle.Progress
 
     fun observeDailySummary(): Flow<ToolDailySummary> = flowOf(
         ToolDailySummary(toolId = id, badgeText = "就绪")

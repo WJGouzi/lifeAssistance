@@ -442,13 +442,19 @@
 
     canvas.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0) return;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw: targetHeading, pitch: targetTilt };
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener('pointermove', event => {
       if (!drag || event.pointerId !== drag.id) return;
-      targetHeading = drag.yaw - (event.clientX - drag.x) * .009;
-      targetTilt = drag.pitch + (event.clientY - drag.y) * .009;
+      // Crossing a pole reverses the horizontal orbit in screen space.
+      const headingDirection = Math.cos(tilt) >= 0 ? -1 : 1;
+      heading += (event.clientX - drag.x) * .009 * headingDirection;
+      tilt += (event.clientY - drag.y) * .009;
+      targetHeading = heading;
+      targetTilt = tilt;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
       schedule();
     });
     canvas.addEventListener('lostpointercapture', () => { drag = undefined; });

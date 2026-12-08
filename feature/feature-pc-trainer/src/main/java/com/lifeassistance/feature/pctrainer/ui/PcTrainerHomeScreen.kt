@@ -75,10 +75,12 @@ import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.data.PcTrainerState
 import com.lifeassistance.feature.pctrainer.data.PlanStage
 import com.lifeassistance.feature.pctrainer.data.TrainingPlan
+import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -99,14 +101,16 @@ class PcTrainerHomeViewModel @Inject constructor(
     headsetMonitor: HeadsetMonitor,
     private val voicePackRepository: VoicePackRepository,
     private val pcTrainerRepository: PcTrainerRepository,
+    private val training: PcTrainingSession,
 ) : ViewModel() {
+    val hasTrainingSession = training.hasSession
     val uiState = combine(
         headsetMonitor.state,
         voicePackRepository.packs,
         voicePackRepository.selectedVoiceId,
         pcTrainerRepository.state,
     ) { headset, packs, selectedId, pcState ->
-        val plan = pcState.activePlanId?.let { pcTrainerRepository.resolvePlan(pcState, it) }
+        val plan = pcTrainerRepository.resolveActivePlan(pcState)
         val todayStage = plan?.let { pcTrainerRepository.resolveTodayStage(pcState, it) }
         PcHomeUiState(
             headsetState = headset,
@@ -122,6 +126,14 @@ class PcTrainerHomeViewModel @Inject constructor(
         initialValue = PcHomeUiState(),
     )
 
+    suspend fun startTraining(): Boolean {
+        if (training.isActive) return true
+        val pcState = pcTrainerRepository.state.first()
+        val plan = pcTrainerRepository.resolveActivePlan(pcState) ?: return false
+        val stage = pcTrainerRepository.resolveTodayStage(pcState, plan)
+        return training.start(plan, stage, uiState.value.activeVoice?.id ?: "yujie_v5")
+    }
+
     fun selectVoice(packId: String) {
         viewModelScope.launch { voicePackRepository.selectVoicePack(packId) }
     }
@@ -135,7 +147,7 @@ class PcTrainerHomeViewModel @Inject constructor(
     }
 
     suspend fun resetActivePlanProgress() {
-        pcTrainerRepository.resetActivePlanProgress()
+        if (!training.isActive) pcTrainerRepository.resetActivePlanProgress()
     }
 }
 
@@ -150,6 +162,7 @@ fun PcTrainerHomeScreen(
     viewModel: PcTrainerHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasTrainingSession by viewModel.hasTrainingSession.collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -160,11 +173,26 @@ fun PcTrainerHomeScreen(
     var showResetProgressConfirmDialog by remember { mutableStateOf(false) }
     var startHoldProgress by remember { mutableFloatStateOf(0f) }
 
+    fun startTraining() {
+        scope.launch {
+            val started = try {
+                viewModel.startTraining()
+            } catch (_: java.io.IOException) {
+                false
+            }
+            if (started) {
+                onStartTraining()
+            } else {
+                snackbarHostState.showSnackbar("无法开始训练，请检查当前计划与耳机连接")
+            }
+        }
+    }
+
     // Auto-unlock and start training the moment a headset connects while the gate dialog is open
     LaunchedEffect(state.headsetState, showHeadsetGateDialog) {
         if (showHeadsetGateDialog && state.headsetState is HeadsetState.Connected) {
             showHeadsetGateDialog = false
-            onStartTraining()
+            startTraining()
         }
     }
 
@@ -338,7 +366,11 @@ fun PcTrainerHomeScreen(
                                 text = if (plan != null && todayStage != null) {
                                     "今日课表（${todayStage.rangeLabel}）：${todayStage.title} · ${todayStage.exercises.size} 项动作 (${todayStage.totalMinutesText})"
                                 } else {
-                                    "请先点击右上角「📅 切换计划」选择适合你的科学训练计划"
+                                    when {
+                                        state.pcState.profileGender == null -> "请先在系统设置中选择性别，再启用对应训练计划"
+                                        state.pcState.activePlanId != null -> "请在「切换计划」中启用与系统性别一致的版本"
+                                        else -> "请先在「切换计划」中启用训练计划"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -382,10 +414,12 @@ fun PcTrainerHomeScreen(
                                             )
                                         )
                                     )
-                                    .pointerInput(plan?.id) {
+                                    .pointerInput(plan?.id, hasTrainingSession) {
                                         detectTapGestures(
                                             onTap = {
-                                                if (plan == null) {
+                                                if (hasTrainingSession) {
+                                                    onStartTraining()
+                                                } else if (plan == null) {
                                                     onOpenPlans()
                                                 } else {
                                                     scope.launch {
@@ -394,7 +428,7 @@ fun PcTrainerHomeScreen(
                                                 }
                                             },
                                             onPress = {
-                                                if (plan == null) return@detectTapGestures
+                                                if (plan == null || hasTrainingSession) return@detectTapGestures
                                                 val job = scope.launch {
                                                     val steps = 16 // 16 * 50ms = 800ms
                                                     for (s in 1..steps) {
@@ -421,6 +455,7 @@ fun PcTrainerHomeScreen(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = when {
+                                            hasTrainingSession -> "返回本次训练"
                                             plan == null -> "先选择计划"
                                             startHoldProgress > 0f -> "松手取消 · 蓄力中"
                                             else -> "长按开始训练"
@@ -431,7 +466,11 @@ fun PcTrainerHomeScreen(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = if (plan == null) "点击前往计划页" else "需佩戴耳机 · 长按确认",
+                                        text = when {
+                                            hasTrainingSession -> "点按查看进度"
+                                            plan == null -> "点击前往计划页"
+                                            else -> "需佩戴耳机 · 长按确认"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
                                     )
@@ -660,7 +699,7 @@ fun PcTrainerHomeScreen(
                     onClick = {
                         showStartConfirmDialog = false
                         if (connected != null) {
-                            onStartTraining()
+                            startTraining()
                         } else {
                             showHeadsetGateDialog = true
                         }

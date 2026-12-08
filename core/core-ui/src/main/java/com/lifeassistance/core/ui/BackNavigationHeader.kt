@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 fun BackNavigationHeader(
     title: String,
     onBack: () -> Unit,
+    titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
     trailingContent: @Composable () -> Unit = {},
 ) {
     Row(
@@ -50,7 +52,7 @@ fun BackNavigationHeader(
         Text(
             title,
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge,
+            style = titleStyle,
             fontWeight = FontWeight.Bold,
         )
         trailingContent()

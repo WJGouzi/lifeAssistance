@@ -1,13 +1,28 @@
 package com.lifeassistance.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.lifeassistance.app.ui.HomeDashboardScreen
 import com.lifeassistance.app.ui.SystemSettingsScreen
@@ -16,7 +31,11 @@ import com.lifeassistance.core.toolapi.ToolRegistry
 import com.lifeassistance.core.ui.theme.LifeAssistanceTheme
 import com.lifeassistance.core.ui.theme.ThemeConfig
 import com.lifeassistance.core.ui.theme.ThemeRepository
+import com.lifeassistance.feature.pctrainer.PcTrainerRoutes
+import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
+import com.lifeassistance.feature.pctrainer.ui.PcTrainingMonitor
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
 object AppRoutes {
@@ -34,8 +53,21 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var toolRegistry: ToolRegistry
 
+    @Inject
+    lateinit var training: PcTrainingSession
+
+    private val openTrainingFromNotification = MutableStateFlow(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == PcTrainerRoutes.OPEN_TRAINING_ACTION) openTrainingFromNotification.value = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.action == PcTrainerRoutes.OPEN_TRAINING_ACTION) {
+            openTrainingFromNotification.value = true
+        }
         enableEdgeToEdge()
         setContent {
             val themeConfig by themeRepository.themeConfig.collectAsStateWithLifecycle(
@@ -43,35 +75,70 @@ class MainActivity : FragmentActivity() {
             )
             LifeAssistanceTheme(themeConfig = themeConfig) {
                 val navController = rememberNavController()
-                NavHost(
-                    navController = navController,
-                    startDestination = AppRoutes.HOME,
-                ) {
-                    composable(AppRoutes.HOME) {
-                        HomeDashboardScreen(
-                            activity = this@MainActivity,
-                            onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
-                            onOpenTool = { route -> navController.navigate(route) },
-                        )
+                val hasTrainingSession by training.hasSession.collectAsStateWithLifecycle(initialValue = training.isActive)
+                val entry by navController.currentBackStackEntryAsState()
+                val route = entry?.destination?.route
+                var homeCardVisible by remember { mutableStateOf(true) }
+                val openFromNotification by openTrainingFromNotification.collectAsStateWithLifecycle()
+                val openTraining = {
+                    if (training.isActive) navController.navigate(PcTrainerRoutes.TRAINING) { launchSingleTop = true }
+                }
+                LaunchedEffect(openFromNotification, route) {
+                    if (openFromNotification && route != null) {
+                        openTrainingFromNotification.value = false
+                        openTraining()
                     }
-                    composable(AppRoutes.SETTINGS) {
-                        SystemSettingsScreen(
-                            onBack = { navController.popBackStack() },
-                            onOpenVoiceHub = { navController.navigate(AppRoutes.VOICE_HUB) },
-                        )
-                    }
-                    composable(AppRoutes.VOICE_HUB) {
-                        VoiceHubScreen(
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
+                }
+                val showFloating = hasTrainingSession && route != null && route != PcTrainerRoutes.TRAINING &&
+                    (route != AppRoutes.HOME || !homeCardVisible)
+                Box(Modifier.fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = AppRoutes.HOME,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        composable(AppRoutes.HOME) { homeEntry ->
+                            val revealCard by homeEntry.savedStateHandle
+                                .getStateFlow(PcTrainerRoutes.REVEAL_TRAINING_CARD, false).collectAsStateWithLifecycle()
+                            HomeDashboardScreen(
+                                activity = this@MainActivity,
+                                onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
+                                onOpenTool = { destination -> navController.navigate(destination) },
+                                training = training,
+                                hasTrainingSession = hasTrainingSession,
+                                revealTrainingCard = revealCard,
+                                onTrainingCardRevealed = {
+                                    homeEntry.savedStateHandle[PcTrainerRoutes.REVEAL_TRAINING_CARD] = false
+                                },
+                                onTrainingCardVisibilityChanged = { homeCardVisible = it },
+                                onOpenTraining = openTraining,
+                            )
+                        }
+                        composable(AppRoutes.SETTINGS) {
+                            SystemSettingsScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenVoiceHub = { navController.navigate(AppRoutes.VOICE_HUB) },
+                            )
+                        }
+                        composable(AppRoutes.VOICE_HUB) {
+                            VoiceHubScreen(onBack = { navController.popBackStack() })
+                        }
 
-                    // Auto-register every discovered feature-* ToolPlugin's navigation graph
-                    toolRegistry.tools.forEach { plugin ->
-                        plugin.registerNavGraph(
-                            navGraphBuilder = this,
-                            navController = navController,
-                        )
+                        toolRegistry.tools.forEach { plugin ->
+                            plugin.registerNavGraph(navGraphBuilder = this, navController = navController)
+                        }
+                    }
+                    if (showFloating) {
+                        Box(
+                            Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
+                            contentAlignment = Alignment.BottomEnd,
+                        ) {
+                            PcTrainingMonitor(
+                                training = training,
+                                onExpand = openTraining,
+                                floating = true,
+                            )
+                        }
                     }
                 }
             }

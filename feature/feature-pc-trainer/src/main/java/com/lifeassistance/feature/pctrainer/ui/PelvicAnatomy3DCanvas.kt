@@ -154,7 +154,7 @@ fun PelvicAnatomy3DCanvas(
             .pointerInput(Unit) {
                 detectDragGestures { change, drag ->
                     change.consume()
-                    userYaw = (userYaw + drag.x * 0.0075f).coerceIn(-0.75f, 0.75f)
+                    userYaw = (userYaw - drag.x * 0.0075f).coerceIn(-0.75f, 0.75f)
                     userPitch = (userPitch + drag.y * 0.0065f).coerceIn(-0.34f, 0.40f)
                     lastDragMs = System.currentTimeMillis()
                 }

@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "updatedAt": "2026-12-07",
+  "updatedAt": "2026-12-08",
   "packs": [
     {
       "id": "yujie_v5",
@@ -8,13 +8,13 @@
       "name": "御姐风",
       "title": "御姐风 · 成熟磁性",
       "styleTag": "酷飒掌控女声 · 分阶段自然交互",
-      "description": "内置离线 · 594 KB · 酷飒掌控女声 · 分阶段自然交互",
-      "sizeMb": 0.58,
+      "description": "内置离线 · 433 KB · 酷飒掌控女声 · 分阶段自然交互",
+      "sizeMb": 0.42,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/yujie_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/yujie_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "听我的口令，别分心。呼气慢慢上提，稳住呼吸节奏，很好，彻底放松。"
+      "previewLine": "听好节拍。收，轻轻上提。放，慢慢松开。保持自然呼吸。"
     },
     {
       "id": "sichuan_sweet_v5",
@@ -22,13 +22,13 @@
       "name": "甜美川妹子",
       "title": "甜美川妹子 · 温柔四川话",
       "styleTag": "甜糯成都妹子 · 亲切陪伴交互",
-      "description": "内置离线 · 580 KB · 甜糯成都妹子 · 亲切陪伴交互",
-      "sizeMb": 0.57,
+      "description": "内置离线 · 407 KB · 甜糯成都妹子 · 亲切陪伴交互",
+      "sizeMb": 0.4,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/sichuan_sweet_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/sichuan_sweet_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "宝儿，准备好了莫得？跟到我慢慢提起来嘛，莫慌哦，要得，放轻松，巴适得很哟。"
+      "previewLine": "宝儿，跟到节拍哈。收，轻轻提。放，松开嘛。"
     },
     {
       "id": "chunyu_v5",
@@ -36,13 +36,13 @@
       "name": "纯欲风",
       "title": "纯欲风 · 温柔贴耳",
       "styleTag": "轻柔贴耳女声 · 分阶段自然交互",
-      "description": "内置离线 · 619 KB · 轻柔贴耳女声 · 分阶段自然交互",
-      "sizeMb": 0.6,
+      "description": "内置离线 · 422 KB · 轻柔贴耳女声 · 分阶段自然交互",
+      "sizeMb": 0.41,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/chunyu_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/chunyu_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "乖，戴好耳机了吗？跟着我的呼吸慢慢收紧，别着急，很好，现在彻底放松下来哦。"
+      "previewLine": "跟着我慢慢来哦。收，轻轻上提。放，把力气松开。"
     },
     {
       "id": "energetic_f_v5",
@@ -50,13 +50,13 @@
       "name": "活力女私教",
       "title": "活力女私教 · 清亮元气",
       "styleTag": "热血元气女声 · 分阶段自然交互",
-      "description": "内置离线 · 576 KB · 热血元气女声 · 分阶段自然交互",
-      "sizeMb": 0.56,
+      "description": "内置离线 · 403 KB · 热血元气女声 · 分阶段自然交互",
+      "sizeMb": 0.39,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/energetic_f_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/energetic_f_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "嗨！欢迎回来，调整呼吸跟着我的节拍收紧，动作非常标准，好，彻底放松！"
+      "previewLine": "听好节拍！收，向上提。放，完全松开。就这个节奏！"
     },
     {
       "id": "midnight_v5",
@@ -64,13 +64,13 @@
       "name": "深夜助眠风",
       "title": "深夜助眠风 · 气声低语",
       "styleTag": "舒缓治愈女声 · 分阶段自然交互",
-      "description": "内置离线 · 849 KB · 舒缓治愈女声 · 分阶段自然交互",
-      "sizeMb": 0.83,
+      "description": "内置离线 · 599 KB · 舒缓治愈女声 · 分阶段自然交互",
+      "sizeMb": 0.59,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/midnight_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/midnight_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "夜深了，放空思绪，顺着呼吸轻轻收紧片刻，然后把全身压力彻底放空。"
+      "previewLine": "跟着轻柔的节拍。收，柔和上提。放，缓缓松开。"
     },
     {
       "id": "taiwan_soft_v5",
@@ -78,13 +78,13 @@
       "name": "软糯台腔",
       "title": "软糯台腔 · 甜美陪伴",
       "styleTag": "甜美夸夸女声 · 分阶段自然交互",
-      "description": "内置离线 · 613 KB · 甜美夸夸女声 · 分阶段自然交互",
-      "sizeMb": 0.6,
+      "description": "内置离线 · 401 KB · 甜美夸夸女声 · 分阶段自然交互",
+      "sizeMb": 0.39,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/taiwan_soft_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/taiwan_soft_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "哈喽，我会一直在耳机里陪着你喔！跟着呼吸轻轻收紧，节奏好稳喔，彻底放松啰。"
+      "previewLine": "跟着节拍喔。收，轻轻往上提。放，慢慢松开啰。"
     },
     {
       "id": "shaanxi_warm_v5",
@@ -92,13 +92,13 @@
       "name": "邻家学姐",
       "title": "邻家学姐 · 亲切自然",
       "styleTag": "知心学姐女声 · 分阶段自然交互",
-      "description": "内置离线 · 632 KB · 知心学姐女声 · 分阶段自然交互",
-      "sizeMb": 0.62,
+      "description": "内置离线 · 429 KB · 知心学姐女声 · 分阶段自然交互",
+      "sizeMb": 0.42,
       "sampleUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/shaanxi_warm_v5/preview.mp3",
       "downloadUrl": "https://raw.githubusercontent.com/WJGouzi/lifeAssistance/main/assets-src/voice-packs/packs/shaanxi_warm_v5.zip",
       "isBuiltIn": true,
       "isDownloaded": true,
-      "previewLine": "放轻松不用有压力，顺着呼气慢慢找准位置，节奏很稳，好，现在彻底放松。"
+      "previewLine": "我带你跟节拍。收，稳稳上提。放，完全松开。"
     }
   ]
 }

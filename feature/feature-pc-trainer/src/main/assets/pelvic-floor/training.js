@@ -390,14 +390,20 @@ const root = document.getElementById('pelvic-floor-training');
     });
     canvas.addEventListener('pointerdown', (event) => {
       if (!event.isPrimary || event.button !== 0) return;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw: targetYaw, pitch: targetPitch };
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
       canvas.toggleAttribute('data-dragging', true);
     });
     canvas.addEventListener('pointermove', (event) => {
       if (pointer?.id !== event.pointerId) return;
-      targetYaw = pointer.yaw - (event.clientX - pointer.x) * .009;
-      targetPitch = pointer.pitch - (event.clientY - pointer.y) * .009;
+      // Crossing a pole reverses the horizontal orbit in screen space.
+      const yawDirection = Math.cos(pitch) >= 0 ? -1 : 1;
+      yaw += (event.clientX - pointer.x) * .009 * yawDirection;
+      pitch += (event.clientY - pointer.y) * .009;
+      targetYaw = yaw;
+      targetPitch = pitch;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
       redraw();
     });
     canvas.addEventListener('lostpointercapture', () => { pointer = null; canvas.removeAttribute('data-dragging'); });

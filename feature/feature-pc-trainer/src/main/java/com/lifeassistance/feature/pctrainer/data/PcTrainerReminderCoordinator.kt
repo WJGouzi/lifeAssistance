@@ -82,11 +82,10 @@ class PcTrainerReminderCoordinator @Inject constructor(
         label: String,
     ): ReminderNotificationContent? {
         val state = repository.state.first()
-        val planId = state.activePlanId
-        if (planId.isNullOrBlank() || !isSlotEnabledInState(state, requestCode)) return null
+        if (!isSlotEnabledInState(state, requestCode)) return null
+        val plan = repository.resolveActivePlan(state) ?: return null
 
         val privacyMode = privacyPreferencesRepository.settings.first().maskHomeOverview
-        val plan = repository.resolvePlan(state, planId)
         val dayIndex = (state.trainedDaysCount + 1).coerceIn(1, plan.totalDays)
         val preset = presetFor(requestCode)
 
@@ -101,7 +100,7 @@ class PcTrainerReminderCoordinator @Inject constructor(
         } else {
             when (preset) {
                 PcReminderPreset.MORNING -> "PC 肌训练 · 早间唤醒" to "「${plan.name}」第 $dayIndex 天，先来一组晨间仰卧激活"
-                PcReminderPreset.NOON -> "PC 肌训练 · 午间快收" to "「${plan.name}」第 $dayIndex 天，坐姿即可轻松完成午间训练"
+                PcReminderPreset.NOON -> "PC 肌训练 · 午间训练" to "「${plan.name}」第 $dayIndex 天，坐姿即可轻松完成午间训练"
                 PcReminderPreset.NIGHT -> "PC 肌训练 · 晚间耐力" to "「${plan.name}」第 $dayIndex 天，睡前巩固耐力并做好逆向放松"
                 null -> "PC 肌训练 · 定时提醒" to "「${plan.name}」第 $dayIndex 天，预约的训练时间到了"
             }

@@ -17,14 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Female
-import androidx.compose.material.icons.rounded.Male
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -53,6 +50,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lifeassistance.core.ui.BackNavigationHeader
+import com.lifeassistance.core.ui.ProfileGender
 import com.lifeassistance.core.audio.VoiceCue
 import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.core.audio.VoicePreviewPlayer
@@ -82,7 +80,8 @@ fun PcForceTutorialScreen(
     val context = LocalContext.current
     val voiceId by viewModel.selectedVoiceId.collectAsStateWithLifecycle()
 
-    var isMale by remember { mutableStateOf(true) }
+    var selectedGender by remember { mutableStateOf(ProfileGender.MALE) }
+    val isMale = selectedGender == ProfileGender.MALE
     var selectedTab by remember { mutableIntStateOf(0) }
     var trialRunning by remember { mutableStateOf(false) }
     var trialSecondsLeft by remember { mutableIntStateOf(5) }
@@ -96,7 +95,7 @@ fun PcForceTutorialScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { viewModel.voicePlayer.stop() }
+        onDispose { viewModel.voicePlayer.stopPreview() }
     }
 
     LaunchedEffect(trialRunning) {
@@ -133,44 +132,7 @@ fun PcForceTutorialScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BackNavigationHeader("零基础教学指南", onBack) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        listOf(
-                            Triple(true, Icons.Rounded.Male, "男性"),
-                            Triple(false, Icons.Rounded.Female, "女性"),
-                        ).forEach { (maleOption, icon, desc) ->
-                            val active = isMale == maleOption
-                            Surface(
-                                shape = CircleShape,
-                                color = if (active) primary else Color.Transparent,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .clickable { isMale = maleOption },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = desc,
-                                        tint = if (active) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                PcGenderSwitch(selectedGender) { selectedGender = it }
             }
 
             Column(
@@ -372,7 +334,7 @@ fun PcForceTutorialScreen(
             ) {
                 Text(
                     text = if (trialRunning) {
-                        "▲ 保持夹紧 · 还剩 ${trialSecondsLeft} 秒"
+                        "▲ 收 · 还剩 ${trialSecondsLeft} 秒"
                     } else {
                         "🖐 跟着 3D 动效试练 1 次 (5秒)"
                     },

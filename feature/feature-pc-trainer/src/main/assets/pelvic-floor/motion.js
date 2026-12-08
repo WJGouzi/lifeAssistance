@@ -638,14 +638,16 @@
     let gesture;
     canvas.addEventListener('pointerdown', (event) => {
       if (!event.isPrimary || event.button !== 0) return;
-      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch };
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
       canvas.toggleAttribute('data-dragging', true);
     });
     canvas.addEventListener('pointermove', (event) => {
       if (event.pointerId !== gesture?.id) return;
-      yaw = THREE.MathUtils.clamp(gesture.yaw + (event.clientX - gesture.x) * .34, -44, 44);
-      pitch = THREE.MathUtils.clamp(gesture.pitch + (event.clientY - gesture.y) * .0044, -.23, .27);
+      yaw = THREE.MathUtils.clamp(yaw + (event.clientX - gesture.x) * .34, -44, 44);
+      pitch = THREE.MathUtils.clamp(pitch + (event.clientY - gesture.y) * .0044, -.23, .27);
+      gesture.x = event.clientX;
+      gesture.y = event.clientY;
       angle.value = Math.round(yaw);
       requestFrame();
     });
