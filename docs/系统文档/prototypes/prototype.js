@@ -51,9 +51,12 @@ let originOption = null;
 const originStates = restore('origin', {});
 const originOptions = {startup: '自启动', power: '允许后台耗电'};
 
-function goTo(pageId, message, {collapse = false, keepScroll = false} = {}) {
+function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent = 'page-sys-settings'} = {}) {
   const nextPage = byId(pageId);
   if (!nextPage?.classList.contains('page')) return;
+  if ((pageId.startsWith('page-pc-') || ['page-plans', 'page-tutorial', 'page-train'].includes(pageId)) &&
+      !canOpenPrototypeTool('pc-trainer')) return;
+  if (pageId === 'page-daily-briefing' && !canOpenPrototypeTool('daily-briefing')) return;
   if (currentPageId === 'page-train' && pageId !== currentPageId && session && !collapse) return;
   if (currentPageId === 'page-tutorial' && pageId !== currentPageId) {
     clearTutorialTrial();
@@ -61,6 +64,12 @@ function goTo(pageId, message, {collapse = false, keepScroll = false} = {}) {
     delete byId('tut-visual-box').dataset.src;
   }
   if (currentPageId !== pageId) stopPreview();
+  if (currentPageId === 'page-tool-management' && pageId !== currentPageId) {
+    closeToolManagementSheet();
+    cancelManagedToolDrag();
+    setToolEditing(false);
+  }
+  if (pageId === 'page-tool-management' && currentPageId !== pageId) toolManagementParent = toolParent;
   document.querySelectorAll('.overlay-mask.show, .sheet-mask.show').forEach(layer => layer.classList.remove('show'));
   document.querySelectorAll('.page').forEach(page => {
     page.classList.toggle('active', page === nextPage);
@@ -308,6 +317,7 @@ function syncBriefingView() {
 }
 
 function openDailyBriefing() {
+  if (!canOpenPrototypeTool('daily-briefing')) return;
   briefingReadToday = true;
   remember('briefing-read-today', true);
   renderBriefingHomeCard();
@@ -317,6 +327,7 @@ function openDailyBriefing() {
   renderBriefingNews();
   goTo('page-daily-briefing', '打开「每日简报」（已标记今日已阅，无隐私锁拦截）');
   pulseBriefingProgress();
+  return true;
 }
 
 function openBriefingArchive() {
@@ -362,8 +373,7 @@ function openBriefingArticle(item) {
 }
 
 function openBriefingArticleDemo() {
-  openDailyBriefing();
-  openBriefingArticle(briefingSampleItems.finance[0]);
+  if (openDailyBriefing()) openBriefingArticle(briefingSampleItems.finance[0]);
 }
 
 function closeBriefingArticle() {
@@ -1130,6 +1140,7 @@ function fitWorkoutTitle(title) {
 }
 
 function toggleTrainingScrollDemo() {
+  if (!canOpenPrototypeTool('pc-trainer')) return;
   const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   if (currentPageId === 'page-home' && session && !dashboardWorkoutVisible()) {
     dashboardPage.scrollTo({top: 0, behavior});
@@ -1153,6 +1164,7 @@ function trainingUsesAudio() {
 }
 
 function renderTrainingControls() {
+  renderManagedToolAvailability();
   const active = Boolean(session);
   const audioInUse = trainingUsesAudio();
   byId('pc-home-train-icon').textContent = active ? '↗' : '▶';
@@ -1183,7 +1195,7 @@ function renderTrainingViewport() {
 }
 
 function dashboardWorkoutVisible() {
-  if (currentPageId !== 'page-home') return false;
+  if (currentPageId !== 'page-home' || dashboardTraining.hidden) return false;
   const tile = dashboardTraining.getBoundingClientRect();
   return tile.bottom > dashboardToolbar.getBoundingClientRect().bottom && tile.top < dashboardPage.getBoundingClientRect().bottom;
 }
@@ -1291,6 +1303,7 @@ function connectHeadsetAndUnlock() {
 }
 
 function startTraining(directPreview = false) {
+  if (!canOpenPrototypeTool('pc-trainer')) return;
   if (session) {
     openTrainingSession();
     return;
@@ -1573,6 +1586,7 @@ function setupPrototype() {
   renderNas();
   renderPlanSummary();
   renderBriefingHomeCard();
+  setupToolManagement();
   renderBriefingNews();
   syncBriefingView();
   renderVoiceLists();
@@ -1598,6 +1612,16 @@ function setupPrototype() {
     if (currentPageId === 'page-train' || byId('modal-reminder-picker').classList.contains('show')) {
       event.preventDefault();
     } else if (byId('modal-custom-accent').classList.contains('show')) closeCustomAccent();
+    else if (currentPageId === 'page-tool-management') {
+      event.preventDefault();
+      backFromToolManagement();
+    } else if (currentPageId === 'page-about') {
+      event.preventDefault();
+      goTo('page-sys-settings', undefined, {keepScroll: true});
+    } else if (currentPageId === 'page-open-source') {
+      event.preventDefault();
+      goTo('page-about', undefined, {keepScroll: true});
+    }
   });
   addEventListener('hashchange', () => {
     const pageId = location.hash.slice(1);

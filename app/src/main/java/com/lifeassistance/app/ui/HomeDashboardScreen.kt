@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import com.lifeassistance.core.security.PrivacySettings
 import com.lifeassistance.core.toolapi.ToolHomeCardStyle
 import com.lifeassistance.core.toolapi.ToolIconType
 import com.lifeassistance.core.toolapi.ToolPlugin
+import com.lifeassistance.core.toolapi.ToolVisibility
 import com.lifeassistance.feature.pctrainer.PcTrainerRoutes
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
@@ -77,6 +79,7 @@ import javax.inject.Inject
 
 data class HomeUiState(
     val tools: List<ToolPlugin> = emptyList(),
+    val toolIcons: Map<String, HomeToolIcon> = emptyMap(),
     val privacy: PrivacySettings = PrivacySettings(),
     val nasConfig: NasConfig = NasConfig(),
     val hasPendingPcTraining: Boolean = false,
@@ -84,7 +87,8 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeDashboardViewModel @Inject constructor(
-    private val toolOrder: HomeToolOrder,
+    private val toolLayout: HomeToolLayout,
+    private val toolVisibility: ToolVisibility,
     private val privacyRepository: PrivacyPreferencesRepository,
     nasConfigRepository: NasConfigRepository,
     pcTrainerRepository: PcTrainerRepository,
@@ -93,22 +97,28 @@ class HomeDashboardViewModel @Inject constructor(
     val uiState = combine(
         privacyRepository.settings,
         nasConfigRepository.config,
-        toolOrder.tools,
+        toolLayout.state,
+        toolVisibility.state,
         pcTrainerRepository.hasPendingTrainingToday,
-    ) { privacy, nas, tools, hasPendingPcTraining ->
+    ) { privacy, nas, layout, availability, hasPendingPcTraining ->
         HomeUiState(
-            tools = tools,
+            tools = layout.tools.filterNot { it.id in availability.hiddenIds },
+            toolIcons = layout.icons,
             privacy = privacy,
             nasConfig = nas,
-            hasPendingPcTraining = hasPendingPcTraining,
+            hasPendingPcTraining = hasPendingPcTraining && PcTrainerRoutes.TOOL_ID !in availability.hiddenIds,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HomeUiState(tools = toolOrder.tools.value),
+        initialValue = HomeUiState(
+            tools = toolLayout.state.value.tools.filterNot { toolVisibility.isHidden(it.id) },
+            toolIcons = toolLayout.state.value.icons,
+        ),
     )
 
-    fun moveTool(toolId: String, targetId: String): Boolean = toolOrder.move(toolId, targetId)
+    fun moveTool(toolId: String, targetId: String): Boolean =
+        toolLayout.move(toolId, targetId, toolVisibility.state.value.hiddenIds)
 
     fun toggleOverviewMask() {
         viewModelScope.launch {
@@ -128,6 +138,7 @@ class HomeDashboardViewModel @Inject constructor(
 fun HomeDashboardScreen(
     activity: FragmentActivity,
     onOpenSettings: () -> Unit,
+    onOpenToolManagement: () -> Unit,
     onOpenTool: (String) -> Unit,
     training: PcTrainingSession,
     hasTrainingSession: Boolean,
@@ -308,11 +319,33 @@ fun HomeDashboardScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = "长按拖动排序",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                )
+                if (state.tools.size > 1) {
+                    Text(
+                        text = "长按拖动排序",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    )
+                }
+            }
+
+            if (state.tools.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("首页没有显示工具", fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = onOpenToolManagement, modifier = Modifier.fillMaxWidth()) {
+                            Text("管理工具")
+                        }
+                    }
+                }
+                return@Column
             }
 
             HomeToolGrid(
@@ -331,6 +364,7 @@ fun HomeDashboardScreen(
                 val isLocked = plugin.id in state.privacy.lockedToolIds
                 ToolPluginCard(
                     plugin = plugin,
+                    customIcon = state.toolIcons[plugin.id],
                     isLocked = isLocked,
                     masked = state.privacy.maskHomeOverview,
                     clickable = !isPreview,
@@ -377,6 +411,7 @@ private fun SquareIconButton(
 @Composable
 private fun ToolPluginCard(
     plugin: ToolPlugin,
+    customIcon: HomeToolIcon?,
     isLocked: Boolean,
     masked: Boolean,
     clickable: Boolean,
@@ -408,7 +443,7 @@ private fun ToolPluginCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                ToolCardIcon(plugin.icon)
+                ToolCardIcon(plugin.icon, customIcon)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (isLocked) ToolLockBadge()
                     if (statusCard != null) {
@@ -441,7 +476,10 @@ private fun ToolPluginCard(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = plugin.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -456,7 +494,7 @@ private fun ToolPluginCard(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -481,10 +519,14 @@ private fun ToolPluginCard(
 }
 
 @Composable
-private fun ToolCardIcon(icon: ToolIconType) {
+internal fun ToolCardIcon(icon: ToolIconType, customIcon: HomeToolIcon? = null, size: Int = 32) {
+    if (customIcon != null) {
+        Text(text = customIcon.glyph, fontSize = (size - 4).sp)
+        return
+    }
     val imageVector = when (icon) {
         ToolIconType.FITNESS -> {
-            Text(text = "💪", fontSize = 28.sp)
+            Text(text = "💪", fontSize = (size - 4).sp)
             return
         }
         ToolIconType.TIMER -> Icons.Rounded.Timer
@@ -496,7 +538,7 @@ private fun ToolCardIcon(icon: ToolIconType) {
         imageVector = imageVector,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(32.dp),
+        modifier = Modifier.size(size.dp),
     )
 }
 

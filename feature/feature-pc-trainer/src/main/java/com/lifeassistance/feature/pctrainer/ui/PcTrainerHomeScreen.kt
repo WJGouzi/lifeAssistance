@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Headset
@@ -71,6 +70,7 @@ import com.lifeassistance.core.audio.HeadsetMonitor
 import com.lifeassistance.core.audio.HeadsetState
 import com.lifeassistance.core.audio.VoicePack
 import com.lifeassistance.core.audio.VoicePackRepository
+import com.lifeassistance.core.ui.BackNavigationButton
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.data.PcTrainerState
 import com.lifeassistance.feature.pctrainer.data.PlanStage
@@ -226,23 +226,7 @@ fun PcTrainerHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onBack),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回",
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
+                    BackNavigationButton(onBack = onBack)
                     Text(
                         text = "PC 肌训练",
                         style = MaterialTheme.typography.titleLarge,

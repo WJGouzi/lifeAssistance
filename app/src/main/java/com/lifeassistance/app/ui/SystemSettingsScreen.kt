@@ -31,10 +31,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -197,6 +200,8 @@ class SystemSettingsViewModel @Inject constructor(
 fun SystemSettingsScreen(
     onBack: () -> Unit,
     onOpenVoiceHub: () -> Unit,
+    onOpenToolManagement: () -> Unit,
+    onOpenAbout: () -> Unit,
     viewModel: SystemSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -302,12 +307,22 @@ fun SystemSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            BackNavigationHeader("系统设置", onBack)
+            BackNavigationHeader("系统设置", onBack) {
+                IconButton(onClick = onOpenAbout) {
+                    Icon(Icons.Rounded.ErrorOutline, contentDescription = "关于生活助手")
+                }
+            }
 
             Column(
                 modifier = Modifier.weight(1f).verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                SettingsNavigationCard(
+                    title = "工具管理",
+                    subtitle = "首页显示、排序和图标",
+                    leading = Icons.Rounded.GridView,
+                    onClick = onOpenToolManagement,
+                )
                 // 1. Theme & Global Accent matching 05_sys_settings.png
                 SettingsCard(emoji = "🎨", title = "主题与全局配色") {
                     Row(

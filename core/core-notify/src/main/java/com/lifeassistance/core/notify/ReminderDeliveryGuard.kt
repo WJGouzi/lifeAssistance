@@ -1,5 +1,7 @@
 package com.lifeassistance.core.notify
 
+import java.io.Closeable
+
 /**
  * Tool-specific notification payload resolved right before posting a local reminder.
  */
@@ -14,6 +16,9 @@ data class ReminderNotificationContent(
  * and rescheduling between :core:core-notify and feature modules.
  */
 interface ReminderDeliveryGuard {
+    /** Reserves this tool for delivery or rejects a suppressed or stale alarm. */
+    fun beginDelivery(requestCode: Int, scheduledAtMillis: Long?): Closeable?
+
     /**
      * Returns true if the reminder slot identified by [requestCode] is still enabled/configured.
      */

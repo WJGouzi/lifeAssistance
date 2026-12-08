@@ -43,6 +43,7 @@ interface ToolPlugin {
     val icon: ToolIconType
     val startRoute: String
     val defaultLocked: Boolean get() = false
+    val hasScheduledReminders: Boolean get() = false
     val order: Int get() = 100
     val homeCardStyle: ToolHomeCardStyle get() = ToolHomeCardStyle.Progress
 

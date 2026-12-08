@@ -4,6 +4,8 @@ import com.lifeassistance.core.notify.LocalAlarmScheduler
 import com.lifeassistance.core.notify.ReminderDeliveryGuard
 import com.lifeassistance.core.notify.ReminderNotificationContent
 import com.lifeassistance.core.security.PrivacyPreferencesRepository
+import com.lifeassistance.core.toolapi.ToolVisibility
+import java.io.Closeable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -20,6 +22,7 @@ class PcTrainerReminderCoordinator @Inject constructor(
     private val repository: PcTrainerRepository,
     private val alarmScheduler: LocalAlarmScheduler,
     private val privacyPreferencesRepository: PrivacyPreferencesRepository,
+    private val visibility: ToolVisibility,
 ) : ReminderDeliveryGuard {
 
     companion object {
@@ -34,22 +37,22 @@ class PcTrainerReminderCoordinator @Inject constructor(
 
     private val schedulingMutex = Mutex()
 
-    suspend fun setPresetEnabled(preset: PcReminderPreset, enabled: Boolean) = updateSchedule {
+    suspend fun setPresetEnabled(preset: PcReminderPreset, enabled: Boolean) = updateSchedule(Unit) {
         repository.setPresetEnabled(preset, enabled)
         schedulePreset(repository.state.first(), preset)
     }
 
-    suspend fun savePreset(preset: PcReminderPreset, time: LocalTime, title: String) = updateSchedule {
+    suspend fun savePreset(preset: PcReminderPreset, time: LocalTime, title: String) = updateSchedule(Unit) {
         repository.savePresetReminder(preset, formatTime(time), title)
         schedulePreset(repository.state.first(), preset)
     }
 
-    suspend fun deletePreset(preset: PcReminderPreset) = updateSchedule {
+    suspend fun deletePreset(preset: PcReminderPreset) = updateSchedule(Unit) {
         repository.deletePresetReminder(preset)
         alarmScheduler.cancelDailyReminder(preset.requestCode)
     }
 
-    suspend fun saveCustom(oldTime: String?, time: LocalTime, title: String): Boolean = updateSchedule {
+    suspend fun saveCustom(oldTime: String?, time: LocalTime, title: String): Boolean = updateSchedule(false) {
         val formatted = formatTime(time)
         if (!repository.saveCustomReminder(oldTime, formatted, title)) return@updateSchedule false
         if (oldTime != null && oldTime != formatted) {
@@ -59,30 +62,40 @@ class PcTrainerReminderCoordinator @Inject constructor(
         true
     }
 
-    suspend fun setCustomEnabled(time: String, enabled: Boolean) = updateSchedule {
+    suspend fun setCustomEnabled(time: String, enabled: Boolean) = updateSchedule(Unit) {
         repository.setCustomReminderEnabled(time, enabled)
         scheduleCustom(repository.state.first(), time)
     }
 
-    suspend fun deleteCustom(time: String) = updateSchedule {
+    suspend fun deleteCustom(time: String) = updateSchedule(Unit) {
         repository.deleteCustomReminder(time)
         alarmScheduler.cancelDailyReminder(customRequestCode(LocalTime.parse(time)))
     }
 
-    private suspend fun <T> updateSchedule(action: suspend () -> T): T = schedulingMutex.withLock {
-        // Once the edit starts, finish reconciling the alarm even if the user leaves the screen.
-        withContext(NonCancellable) { action() }
+    private suspend fun <T> updateSchedule(whenHidden: T, action: suspend () -> T): T {
+        val task = visibility.tryStartTask(TOOL_ID) ?: return whenHidden
+        return task.use {
+            schedulingMutex.withLock {
+                // Finish reconciling the alarm even if the user leaves the screen during an edit.
+                withContext(NonCancellable) { action() }
+            }
+        }
+    }
+
+    override fun beginDelivery(requestCode: Int, scheduledAtMillis: Long?): Closeable? {
+        if (presetFor(requestCode) == null && customTimeFor(requestCode) == null) return null
+        return visibility.tryStartTask(TOOL_ID, scheduledAtMillis)
     }
 
     override suspend fun isReminderEnabled(requestCode: Int): Boolean =
-        isSlotEnabledInState(repository.state.first(), requestCode)
+        !visibility.isHidden(TOOL_ID) && isSlotEnabledInState(repository.state.first(), requestCode)
 
     override suspend fun resolveNotificationContent(
         requestCode: Int,
         label: String,
     ): ReminderNotificationContent? {
         val state = repository.state.first()
-        if (!isSlotEnabledInState(state, requestCode)) return null
+        if (visibility.isHidden(TOOL_ID) || !isSlotEnabledInState(state, requestCode)) return null
         val plan = repository.resolveActivePlan(state) ?: return null
 
         val privacyMode = privacyPreferencesRepository.settings.first().maskHomeOverview
@@ -125,7 +138,7 @@ class PcTrainerReminderCoordinator @Inject constructor(
     }
 
     private fun schedulePreset(state: PcTrainerState, preset: PcReminderPreset) {
-        if (state.presetEnabled(preset)) {
+        if (!visibility.isHidden(TOOL_ID) && state.presetEnabled(preset)) {
             val time = LocalTime.parse(state.presetTime(preset))
             alarmScheduler.scheduleDailyReminder(preset.requestCode, time.hour, time.minute, state.presetTitle(preset))
         } else {
@@ -136,7 +149,7 @@ class PcTrainerReminderCoordinator @Inject constructor(
     private fun scheduleCustom(state: PcTrainerState, storedTime: String) {
         val time = runCatching { LocalTime.parse(storedTime) }.getOrNull() ?: return
         val requestCode = customRequestCode(time)
-        if (state.customReminderEnabled(storedTime)) {
+        if (!visibility.isHidden(TOOL_ID) && state.customReminderEnabled(storedTime)) {
             alarmScheduler.scheduleDailyReminder(requestCode, time.hour, time.minute, state.customTitle(storedTime))
         } else {
             alarmScheduler.cancelDailyReminder(requestCode)

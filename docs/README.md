@@ -5,6 +5,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [生活助手系统 PRD](./系统文档/PRD_V1.0.0.md) | 首页工具卡、训练浮窗、系统设置、工具注册、隐私和语音包 |
+| [工具管理原型](./系统文档/prototypes/index.html#page-tool-management) · [关于生活助手原型](./系统文档/prototypes/index.html#page-about) · [开源技术原型](./系统文档/prototypes/index.html#page-open-source) | 首页显示、长按编辑、图标、任务运行时的开关和应用信息 |
 | [系统通知与定时提醒](./系统文档/SYSTEM_NOTIFICATIONS.md) | 本地调度、训练状态通知、权限、自检、工具接入和真机测试记录 |
 | [本地通知文案与运营审核](./系统文档/PUSH_COPY_OPS_REVIEW.md) | 各工具共用的通知文案规范和接入模板 |
 | [本地导出与 NAS 备份](./系统文档/NAS_BACKUP.md) | WebDAV 配置、目录结构、覆盖规则和失败处理 |

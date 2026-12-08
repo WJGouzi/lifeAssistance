@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.Closeable
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -66,9 +67,15 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             var attempt: ReminderDeliveryAttempt? = null
+            var delivery: Closeable? = null
             var outcome = ReminderDeliveryOutcome.FAILED
             try {
                 attempt = diagnostics.received(requestCode, scheduledAt, receivedAt)
+                delivery = deliveryGuard.beginDelivery(requestCode, scheduledAt)
+                if (delivery == null) {
+                    outcome = ReminderDeliveryOutcome.DISABLED
+                    return@launch
+                }
                 if (!deliveryGuard.isReminderEnabled(requestCode)) {
                     alarmScheduler.cancelDailyReminder(requestCode)
                     outcome = ReminderDeliveryOutcome.DISABLED
@@ -150,6 +157,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             } catch (error: RuntimeException) {
                 Log.e(ReminderDiagnostics.LOG_TAG, "reminder failed request=$requestCode", error)
             } finally {
+                delivery?.close()
                 try {
                     attempt?.let { diagnostics.finished(it, outcome) }
                 } finally {

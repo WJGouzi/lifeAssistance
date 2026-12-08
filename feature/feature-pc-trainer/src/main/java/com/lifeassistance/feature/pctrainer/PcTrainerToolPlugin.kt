@@ -2,12 +2,13 @@ package com.lifeassistance.feature.pctrainer
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
 import com.lifeassistance.core.notify.ReminderDeliveryGuard
 import com.lifeassistance.core.toolapi.BackupContributor
 import com.lifeassistance.core.toolapi.ToolDailySummary
 import com.lifeassistance.core.toolapi.ToolIconType
 import com.lifeassistance.core.toolapi.ToolPlugin
+import com.lifeassistance.core.toolapi.ToolVisibility
+import com.lifeassistance.core.toolapi.toolDestination
 import com.lifeassistance.feature.pctrainer.data.PcTrainerReminderCoordinator
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.ui.PcForceTutorialScreen
@@ -39,6 +40,7 @@ object PcTrainerRoutes {
 @Singleton
 class PcTrainerToolPlugin @Inject constructor(
     private val repository: PcTrainerRepository,
+    private val visibility: ToolVisibility,
 ) : ToolPlugin {
     override val id: String = PcTrainerRoutes.TOOL_ID
     override val title: String = "PC 肌训练"
@@ -46,6 +48,7 @@ class PcTrainerToolPlugin @Inject constructor(
     override val icon: ToolIconType = ToolIconType.FITNESS
     override val startRoute: String = PcTrainerRoutes.HOME
     override val defaultLocked: Boolean = true
+    override val hasScheduledReminders: Boolean = true
     override val order: Int = 10
 
     override fun observeDailySummary(): Flow<ToolDailySummary> = repository.state.map { s ->
@@ -74,7 +77,7 @@ class PcTrainerToolPlugin @Inject constructor(
         navGraphBuilder: NavGraphBuilder,
         navController: NavHostController,
     ) {
-        navGraphBuilder.composable(PcTrainerRoutes.HOME) {
+        navGraphBuilder.toolDestination(PcTrainerRoutes.HOME, id, visibility, navController) {
             PcTrainerHomeScreen(
                 onBack = { navController.popBackStack() },
                 onOpenPlans = { navController.navigate(PcTrainerRoutes.PLANS) },
@@ -83,22 +86,22 @@ class PcTrainerToolPlugin @Inject constructor(
                 onStartTraining = { navController.navigate(PcTrainerRoutes.TRAINING) { launchSingleTop = true } },
             )
         }
-        navGraphBuilder.composable(PcTrainerRoutes.PLANS) {
+        navGraphBuilder.toolDestination(PcTrainerRoutes.PLANS, id, visibility, navController) {
             PcPlansScreen(
                 onBack = { navController.popBackStack() },
             )
         }
-        navGraphBuilder.composable(PcTrainerRoutes.REMINDERS) {
+        navGraphBuilder.toolDestination(PcTrainerRoutes.REMINDERS, id, visibility, navController) {
             PcRemindersScreen(
                 onBack = { navController.popBackStack() },
             )
         }
-        navGraphBuilder.composable(PcTrainerRoutes.TUTORIAL) {
+        navGraphBuilder.toolDestination(PcTrainerRoutes.TUTORIAL, id, visibility, navController) {
             PcForceTutorialScreen(
                 onBack = { navController.popBackStack() },
             )
         }
-        navGraphBuilder.composable(PcTrainerRoutes.TRAINING) {
+        navGraphBuilder.toolDestination(PcTrainerRoutes.TRAINING, id, visibility, navController) {
             PcTrainingActiveScreen(
                 onExit = { navController.popBackStack() },
                 onMinimize = {

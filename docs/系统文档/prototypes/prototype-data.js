@@ -1,3 +1,28 @@
+// 关于页根据当前版本与 releaseRuntimeClasspath 校对，Three.js 版本读取自内置脚本。
+const previewAppVersion = '1.2.0';
+const previewAppIntro = '生活助手包含 PC 肌训练和每日简报，支持隐私保护、定时提醒和数据备份。';
+const previewOpenSourceTechnologies = [
+  ['Kotlin', '2.1.0'],
+  ['Jetpack Compose', '1.7.6'],
+  ['Material 3', '1.3.1'],
+  ['AndroidX Activity Compose', '1.9.3'],
+  ['AndroidX AppCompat', '1.7.0'],
+  ['AndroidX Biometric', '1.1.0'],
+  ['AndroidX Core KTX', '1.15.0'],
+  ['AndroidX DataStore', '1.1.1'],
+  ['AndroidX Lifecycle', '2.8.7'],
+  ['AndroidX Navigation Compose', '2.8.5'],
+  ['AndroidX WebKit', '1.12.1'],
+  ['AndroidX WorkManager', '2.10.0'],
+  ['Hilt', '2.54'],
+  ['Hilt Navigation Compose', '1.2.0'],
+  ['Kotlin Coroutines', '1.9.0'],
+  ['Kotlin Serialization', '1.7.3'],
+  ['Media3', '1.5.1'],
+  ['OkHttp', '4.12.0'],
+  ['Three.js', 'r179'],
+];
+
 // 男女课表对应 Android 训练计划。内置音色对应 voice-packs/manifest.json。
 const planTemplates = [
   {

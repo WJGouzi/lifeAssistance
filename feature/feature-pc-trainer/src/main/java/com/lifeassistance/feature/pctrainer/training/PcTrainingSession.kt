@@ -8,6 +8,8 @@ import com.lifeassistance.core.audio.HeadsetMonitor
 import com.lifeassistance.core.audio.HeadsetState
 import com.lifeassistance.core.audio.TrainingBeatTonePlayer
 import com.lifeassistance.core.audio.VoicePreviewPlayer
+import com.lifeassistance.core.toolapi.ToolVisibility
+import com.lifeassistance.feature.pctrainer.PcTrainerRoutes
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
 import com.lifeassistance.feature.pctrainer.data.PlanStage
 import com.lifeassistance.feature.pctrainer.data.TrainingPlan
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.Closeable
 import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
@@ -50,6 +53,7 @@ class PcTrainingSession @Inject constructor(
     private val repository: PcTrainerRepository,
     private val voice: VoicePreviewPlayer,
     private val tones: TrainingBeatTonePlayer,
+    private val visibility: ToolVisibility,
 ) {
     private enum class Mode { PLAY, PAUSE, END }
 
@@ -60,11 +64,14 @@ class PcTrainingSession @Inject constructor(
     val isActive: Boolean get() = current.value != null
     private var lastId = 0L
     private var audioSessionId: Long? = null
+    private val taskHandles = mutableMapOf<Long, Closeable>()
 
     internal fun start(plan: TrainingPlan, stage: PlanStage, voicePackId: String): Boolean {
         if (current.value != null) return true
         if (stage.exercises.isEmpty() || headset.state.value !is HeadsetState.Connected) return false
+        val task = visibility.tryStartTask(PcTrainerRoutes.TOOL_ID) ?: return false
         val pending = RunningTraining(++lastId, plan, stage, voicePackId)
+        taskHandles[pending.id] = task
         audioSessionId = pending.id
         voice.setTrainingAudioReserved(true)
         current.value = pending
@@ -86,7 +93,8 @@ class PcTrainingSession @Inject constructor(
     internal fun setStopConfirmation(open: Boolean) = update { it.copy(isStopConfirmationOpen = open) }
 
     internal fun stop() {
-        if (current.value?.isSavingFeedback == false) current.value = null
+        val session = current.value ?: return
+        if (!session.isSavingFeedback) clearSession(session.id)
     }
 
     internal fun submitFeedback(rpeLevel: Int) {
@@ -96,7 +104,7 @@ class PcTrainingSession @Inject constructor(
         persistenceScope.launch {
             try {
                 repository.recordSessionCompleted(session.plan.id, rpeLevel)
-                if (current.value?.id == session.id) current.value = null
+                clearSession(session.id)
             } catch (error: IOException) {
                 Log.w(TAG, "Unable to save training feedback", error)
                 update(session.id) { it.copy(isSavingFeedback = false, feedbackError = true) }
@@ -106,7 +114,7 @@ class PcTrainingSession @Inject constructor(
 
     internal fun discardUnfinished(id: Long?) {
         val session = current.value
-        if (session != null && session.id == id && session.progress.phase != TrainingPhase.COMPLETED) current.value = null
+        if (session != null && session.id == id && session.progress.phase != TrainingPhase.COMPLETED) clearSession(session.id)
         releaseAudio(id)
     }
 
@@ -115,6 +123,7 @@ class PcTrainingSession @Inject constructor(
             audioSessionId = null
             voice.setTrainingAudioReserved(false)
         }
+        if (id != null) releaseFinishedTask(id)
     }
 
     internal fun releaseAudioIfIdle() {
@@ -176,13 +185,23 @@ class PcTrainingSession @Inject constructor(
 
     private fun recordStart() {
         val startedOn = LocalDate.now()
+        val task = visibility.tryStartTask(PcTrainerRoutes.TOOL_ID) ?: return
         persistenceScope.launch {
             try {
-                repository.recordSessionStarted(startedOn)
+                task.use { repository.recordSessionStarted(startedOn) }
             } catch (error: IOException) {
                 Log.w(TAG, "Unable to save training start date", error)
             }
         }
+    }
+
+    private fun clearSession(id: Long) {
+        if (current.value?.id == id) current.value = null
+        releaseFinishedTask(id)
+    }
+
+    private fun releaseFinishedTask(id: Long) {
+        if (current.value?.id != id && audioSessionId != id) taskHandles.remove(id)?.close()
     }
 
     private inline fun update(id: Long? = current.value?.id, transform: (RunningTraining) -> RunningTraining) {

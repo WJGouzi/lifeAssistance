@@ -25,7 +25,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.lifeassistance.app.ui.HomeDashboardScreen
+import com.lifeassistance.app.ui.AboutAppScreen
+import com.lifeassistance.app.ui.OpenSourceScreen
 import com.lifeassistance.app.ui.SystemSettingsScreen
+import com.lifeassistance.app.ui.ToolManagementScreen
 import com.lifeassistance.app.ui.VoiceHubScreen
 import com.lifeassistance.core.toolapi.ToolRegistry
 import com.lifeassistance.core.ui.theme.LifeAssistanceTheme
@@ -42,6 +45,9 @@ object AppRoutes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val VOICE_HUB = "voice_hub"
+    const val TOOL_MANAGEMENT = "tool_management"
+    const val ABOUT = "about"
+    const val OPEN_SOURCE = "open_source"
 }
 
 @AndroidEntryPoint
@@ -103,6 +109,7 @@ class MainActivity : FragmentActivity() {
                             HomeDashboardScreen(
                                 activity = this@MainActivity,
                                 onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
+                                onOpenToolManagement = { navController.navigate(AppRoutes.TOOL_MANAGEMENT) },
                                 onOpenTool = { destination -> navController.navigate(destination) },
                                 training = training,
                                 hasTrainingSession = hasTrainingSession,
@@ -118,10 +125,24 @@ class MainActivity : FragmentActivity() {
                             SystemSettingsScreen(
                                 onBack = { navController.popBackStack() },
                                 onOpenVoiceHub = { navController.navigate(AppRoutes.VOICE_HUB) },
+                                onOpenToolManagement = { navController.navigate(AppRoutes.TOOL_MANAGEMENT) },
+                                onOpenAbout = { navController.navigate(AppRoutes.ABOUT) },
                             )
                         }
                         composable(AppRoutes.VOICE_HUB) {
                             VoiceHubScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable(AppRoutes.TOOL_MANAGEMENT) {
+                            ToolManagementScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable(AppRoutes.ABOUT) {
+                            AboutAppScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenSource = { navController.navigate(AppRoutes.OPEN_SOURCE) },
+                            )
+                        }
+                        composable(AppRoutes.OPEN_SOURCE) {
+                            OpenSourceScreen(onBack = { navController.popBackStack() })
                         }
 
                         toolRegistry.tools.forEach { plugin ->

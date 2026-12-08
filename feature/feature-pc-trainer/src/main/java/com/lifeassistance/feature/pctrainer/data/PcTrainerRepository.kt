@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lifeassistance.core.toolapi.BackupContributor
+import com.lifeassistance.core.toolapi.ToolVisibility
 import com.lifeassistance.core.toolapi.observeLocalDay
 import com.lifeassistance.core.ui.ProfileGender
 import com.lifeassistance.core.ui.ProfilePreferencesRepository
@@ -215,6 +216,7 @@ data class PcTrainerState(
 class PcTrainerRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val profilePreferences: ProfilePreferencesRepository,
+    private val visibility: ToolVisibility,
 ) : BackupContributor {
     override val key: String = "pc_trainer"
     override val backupFolderName: String = "PC肌训练"
@@ -857,31 +859,34 @@ class PcTrainerRepository @Inject constructor(
     suspend fun selectPlan(planId: String, customSettings: CustomTrainingSettings? = null): Boolean {
         val plan = plansById[planId] ?: return false
         require(customSettings == null || plan.isCustom)
-        val todayIso = LocalDate.now().toString()
-        var allowed = false
-        context.pcTrainerDataStore.edit { prefs ->
-            if (!matchesProfile(planId)) return@edit
-            allowed = true
-            val currentId = prefs[keyPlanId]
-            if (customSettings != null) {
-                val settings = customSettings.withinEditableRange()
-                if (currentId == planId) {
-                    val previous = readState(prefs).customSettings(planId)
-                    if (previous.contractSec != settings.contractSec || previous.relaxSec != settings.relaxSec) {
-                        clearTimingFeedback(prefs)
+        val task = visibility.tryStartTask(key) ?: return false
+        return task.use {
+            val todayIso = LocalDate.now().toString()
+            var allowed = false
+            context.pcTrainerDataStore.edit { prefs ->
+                if (!matchesProfile(planId)) return@edit
+                allowed = true
+                val currentId = prefs[keyPlanId]
+                if (customSettings != null) {
+                    val settings = customSettings.withinEditableRange()
+                    if (currentId == planId) {
+                        val previous = readState(prefs).customSettings(planId)
+                        if (previous.contractSec != settings.contractSec || previous.relaxSec != settings.relaxSec) {
+                            clearTimingFeedback(prefs)
+                        }
                     }
+                    saveCustomSettings(prefs, planId, settings)
                 }
-                saveCustomSettings(prefs, planId, settings)
+
+                if (currentId == planId) return@edit
+                prefs[keyPlanId] = planId
+                if (currentId == plan.familyId) return@edit
+
+                prefs[keyPlanStartDate] = todayIso
+                clearTimingFeedback(prefs)
             }
-
-            if (currentId == planId) return@edit
-            prefs[keyPlanId] = planId
-            if (currentId == plan.familyId) return@edit
-
-            prefs[keyPlanStartDate] = todayIso
-            clearTimingFeedback(prefs)
+            allowed
         }
-        return allowed
     }
 
     /**
@@ -890,25 +895,28 @@ class PcTrainerRepository @Inject constructor(
      * resets planStartDate to today, and clears RPE adaptive delta/feedback.
      */
     suspend fun resetActivePlanProgress() {
-        val today = LocalDate.now()
-        val todayIso = today.toString()
-        context.pcTrainerDataStore.edit { prefs ->
-            if (!matchesProfile(prefs[keyPlanId])) return@edit
-            val oldStart = prefs[keyPlanStartDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            val existingDates = prefs[keyCompletedDates] ?: emptySet()
-            val remainingDates = existingDates.filterTo(mutableSetOf()) { iso ->
-                val d = runCatching { LocalDate.parse(iso) }.getOrNull()
-                if (d == null) {
-                    false
-                } else if (oldStart != null) {
-                    d.isBefore(oldStart) && d != today
-                } else {
-                    false
+        val task = visibility.tryStartTask(key) ?: return
+        task.use {
+            val today = LocalDate.now()
+            val todayIso = today.toString()
+            context.pcTrainerDataStore.edit { prefs ->
+                if (!matchesProfile(prefs[keyPlanId])) return@edit
+                val oldStart = prefs[keyPlanStartDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val existingDates = prefs[keyCompletedDates] ?: emptySet()
+                val remainingDates = existingDates.filterTo(mutableSetOf()) { iso ->
+                    val d = runCatching { LocalDate.parse(iso) }.getOrNull()
+                    if (d == null) {
+                        false
+                    } else if (oldStart != null) {
+                        d.isBefore(oldStart) && d != today
+                    } else {
+                        false
+                    }
                 }
+                prefs[keyCompletedDates] = remainingDates
+                prefs[keyPlanStartDate] = todayIso
+                clearTimingFeedback(prefs)
             }
-            prefs[keyCompletedDates] = remainingDates
-            prefs[keyPlanStartDate] = todayIso
-            clearTimingFeedback(prefs)
         }
     }
 

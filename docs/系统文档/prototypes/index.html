@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
 <title>生活助手 · 交互原型</title>
 <link rel="icon" href="../../../app/src/main/res/mipmap-mdpi/ic_launcher.png">
+<link rel="stylesheet" href="tool-management.css">
 <style>
   :root {
     --bg: #070a0e;
@@ -114,6 +115,11 @@
     transition: transform 0.14s cubic-bezier(.34,1.56,.64,1);
   }
   .icon-btn:active { transform: scale(0.9); }
+  .nav-back {
+    width: 44px; height: 44px; flex: none;
+    padding: 0; border: 0; border-radius: 0; background: transparent;
+    color: var(--text); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
+  }
 
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 13px 14px; }
   .card-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
@@ -668,7 +674,7 @@
               <span>📅 今日概览</span>
               <span class="chip" id="privacy-chip" onclick="toggleDesensitize()">隐私：开启</span>
             </div>
-            <div id="overview-line" style="display:flex; align-items:center; gap:8px; font-size:12px;">
+            <div id="overview-line" style="align-items:center; gap:8px; font-size:12px;">
               <span class="dot"></span>
               <span>今日待办：1 项习惯待完成</span>
             </div>
@@ -680,14 +686,14 @@
 
           <div class="row-between" style="margin-top:2px;">
             <span class="muted" style="font-weight:600;">我的工具</span>
-            <span class="muted" style="font-size:11px;">长按可排序</span>
+            <span class="muted" id="home-tool-sort-hint" style="font-size:11px;">长按可排序</span>
           </div>
 
-          <div class="grid-2">
+          <div class="grid-2" id="home-tools">
             <div class="training-tool" id="dashboard-training-tool">
               <div class="tool-card" id="dashboard-training-idle" onclick="openPcTool()">
                 <span class="lock-badge" id="pc-lock-badge">🔒</span>
-                <div style="font-size:24px; margin-bottom:8px;">💪</div>
+                <div id="home-icon-pc-trainer" style="font-size:24px; margin-bottom:8px;" aria-hidden="true">💪</div>
                 <div style="font-size:14px; font-weight:700;">PC 肌训练</div>
                 <div class="muted" id="dashboard-plan" style="font-size:11px; margin-top:3px;">未选择训练计划</div>
                 <div class="progress-track" style="margin-top:10px; margin-bottom:0;">
@@ -696,16 +702,20 @@
               </div>
             </div>
 
-            <div class="tool-card" style="display:flex; flex-direction:column; justify-content:space-between;" onclick="openDailyBriefing()">
+            <div class="tool-card" id="dashboard-briefing-tool" onclick="openDailyBriefing()">
               <span class="status-badge" id="briefing-status-badge">今日待阅</span>
               <div>
-                <div style="font-size:24px; margin-bottom:8px;">📰</div>
+                <div id="home-icon-daily-briefing" style="font-size:24px; margin-bottom:8px;" aria-hidden="true">📰</div>
                 <div style="font-size:14px; font-weight:700;">每日简报</div>
                 <div class="muted" style="font-size:11px; margin-top:3px;">天气 · 油价 · 新闻 · 科技</div>
               </div>
               <div class="muted" id="briefing-meta-home" style="font-size:10px; margin-top:10px; opacity:0.85;">每日 08:30 更新</div>
             </div>
 
+          </div>
+          <div class="card tool-home-empty" id="home-tools-empty" hidden>
+            <strong>首页没有显示工具</strong>
+            <button class="sec-btn" type="button" onclick="openToolManagementFromHome()">管理工具</button>
           </div>
           <div class="grid-2" id="home-more-tools" aria-hidden="true" hidden></div>
         </div>
@@ -714,7 +724,7 @@
         <div id="page-pc-home" class="page">
           <div class="top-bar">
             <div class="top-title">
-              <button class="icon-btn" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
+              <button class="nav-back" aria-label="返回首页" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
               PC 肌训练
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
@@ -760,7 +770,7 @@
         <div id="page-plans" class="page">
           <div class="top-bar">
             <div class="top-title">
-              <button class="icon-btn" onclick="goTo('page-pc-home', '返回 PC 肌主页')">←</button>
+              <button class="nav-back" aria-label="返回训练主页" onclick="goTo('page-pc-home', '返回 PC 肌主页')">←</button>
               训练计划与完整课表
             </div>
             <div class="plan-audiences" id="plan-audiences" role="group" aria-label="预览训练计划"></div>
@@ -776,7 +786,7 @@
         <!-- 训练定时提醒 -->
         <div id="page-pc-notify" class="page">
           <div class="top-bar">
-            <div class="top-title"><button class="icon-btn" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>训练定时提醒</div>
+            <div class="top-title"><button class="nav-back" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>训练定时提醒</div>
           </div>
           <div class="card muted" id="reminder-plan-hint">启用与系统性别一致的训练计划后，才会收到定时提醒。</div>
           <div id="reminder-list" class="reminder-list"></div>
@@ -787,7 +797,7 @@
         <!-- 零基础教学 -->
         <div id="page-tutorial" class="page">
           <div class="top-bar">
-            <div class="top-title"><button class="icon-btn" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>零基础教学指南</div>
+            <div class="top-title"><button class="nav-back" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>零基础教学指南</div>
             <div class="row-between" id="tutorial-body">
               <button class="chip" aria-label="男性模型" aria-pressed="true" onclick="setTutorialBody('male')">♂</button>
               <button class="chip" aria-label="女性模型" aria-pressed="false" onclick="setTutorialBody('female')">♀</button>
@@ -870,7 +880,7 @@
         <div id="page-daily-briefing" class="page">
           <div class="briefing-topbar">
             <div class="top-title" style="font-size:15px;">
-              <button class="icon-btn" aria-label="返回首页" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
+              <button class="nav-back" aria-label="返回首页" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
               <span id="briefing-nav-title">每日简报</span>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
@@ -973,7 +983,7 @@
           <div id="briefing-article-overlay" class="bf-article-overlay">
             <div class="briefing-topbar">
               <div class="top-title" style="font-size:14px; min-width:0; flex:1;">
-                <button class="icon-btn" aria-label="关闭文章页" onclick="closeBriefingArticle()">✕</button>
+                <button class="nav-back" aria-label="关闭文章页" onclick="closeBriefingArticle()">✕</button>
                 <div style="min-width:0; overflow:hidden;">
                   <div id="bf-article-title" style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">站外文章标题</div>
                   <div id="bf-article-host" class="muted" style="font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">example.com</div>
@@ -1002,10 +1012,21 @@
         <div id="page-sys-settings" class="page">
           <div class="top-bar">
             <div class="top-title">
-              <button class="icon-btn" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
+              <button class="nav-back" aria-label="返回首页" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
               系统设置
             </div>
+            <button class="nav-action" type="button" aria-label="关于生活助手" title="关于生活助手" onclick="goTo('page-about')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><circle cx="12" cy="16.5" r="1" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
           </div>
+
+          <button class="card tool-settings-entry" type="button" onclick="goTo('page-tool-management')">
+            <span class="tool-entry-icon" aria-hidden="true">⊞</span>
+            <span><strong>工具管理</strong><small>首页显示、排序和图标</small></span>
+            <span class="tool-entry-arrow" aria-hidden="true">›</span>
+          </button>
 
           <!-- 主题设置 (Feedback #3) -->
           <div class="card">
@@ -1086,10 +1107,72 @@
           </div>
         </div>
 
+        <div id="page-about" class="page">
+          <div class="top-bar">
+            <h1 class="top-title"><button class="nav-back" type="button" aria-label="返回系统设置" onclick="goTo('page-sys-settings', undefined, {keepScroll: true})">←</button>关于生活助手</h1>
+          </div>
+          <div class="about-app-identity">
+            <img src="../../../app/src/main/res/mipmap-xhdpi/ic_launcher_round.png" alt="" width="64" height="64" />
+            <strong>生活助手</strong>
+            <p id="about-app-version" class="muted"></p>
+            <p id="about-app-intro"></p>
+          </div>
+          <button class="card tool-settings-entry about-tech-entry" type="button" onclick="goTo('page-open-source')">
+            <strong>开源技术</strong>
+            <span class="tool-entry-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <div id="page-open-source" class="page">
+          <div class="top-bar">
+            <h1 class="top-title"><button class="nav-back" type="button" aria-label="返回关于生活助手" onclick="goTo('page-about', undefined, {keepScroll: true})">←</button>开源技术</h1>
+          </div>
+          <dl class="card about-app-details" id="about-open-source-list"></dl>
+        </div>
+
+        <div id="page-tool-management" class="page">
+          <div class="top-bar">
+            <h1 class="top-title"><button class="nav-back" id="tool-management-back" type="button" aria-label="返回" onclick="backFromToolManagement()">←</button>工具管理</h1>
+            <button class="nav-action" id="finish-tool-edit" type="button" aria-label="完成编辑" hidden onclick="setToolEditing(false)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m5 12 4.5 4.5L19 7"/>
+              </svg>
+            </button>
+          </div>
+          <div class="tool-management-content">
+            <h2 class="tool-list-label">首页工具</h2>
+            <ul id="managed-tools" aria-label="工具列表"></ul>
+            <p class="muted" id="tool-edit-hint"></p>
+            <button class="tool-text-button tool-restore" id="restore-tool-layout" type="button" hidden onclick="openRestoreToolLayout(this)">恢复默认</button>
+            <p class="tool-sr-only" id="tool-order-status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div id="tool-management-sheet" class="sheet-mask" role="dialog" aria-modal="true" aria-labelledby="tool-sheet-title" onclick="if(event.target===this) closeToolManagementSheet()">
+          <div class="sheet-body tool-sheet-body">
+            <div class="row-between">
+              <h2 id="tool-sheet-title"></h2>
+              <button class="icon-btn" id="tool-sheet-close" type="button" aria-label="关闭" onclick="closeToolManagementSheet()">×</button>
+            </div>
+            <div id="tool-icon-panel" hidden>
+              <div class="tool-icon-preview">
+                <span class="managed-tool-icon" id="tool-icon-preview" aria-hidden="true"></span>
+                <div><strong id="tool-icon-preview-name"></strong><p class="muted">首页图标预览</p></div>
+              </div>
+              <div class="tool-icon-options" id="tool-icon-options" role="group" aria-label="可用图标"></div>
+            </div>
+            <p class="muted" id="restore-tool-description" hidden>所有工具都会重新显示在首页，并恢复默认顺序和图标。原先开启的定时推送将恢复。</p>
+            <div class="tool-sheet-actions">
+              <button class="sec-btn" type="button" onclick="closeToolManagementSheet()">取消</button>
+              <button class="cta-btn" id="tool-sheet-confirm" type="button"></button>
+            </div>
+          </div>
+        </div>
+
         <!-- 系统语音包 -->
         <div id="page-voice-hub" class="page">
           <div class="top-bar">
-            <div class="top-title"><button class="icon-btn" aria-label="返回系统设置" onclick="goTo('page-sys-settings')">←</button>系统语音包管理</div>
+            <div class="top-title"><button class="nav-back" aria-label="返回系统设置" onclick="goTo('page-sys-settings')">←</button>系统语音包管理</div>
             <button class="chip" id="refresh-manifest-btn" aria-label="刷新语音清单" onclick="refreshOnlineManifest()">↻</button>
           </div>
           <div class="muted" id="manifest-status-bar">下拉刷新 · 女声语音清单 v5 · 共 7 款</div>
@@ -1266,7 +1349,9 @@
     </div>
     <nav class="nav-pills" aria-label="页面直达">
       <button class="nav-pill" onclick="goTo('page-home')">生活助手首页</button>
+      <button class="nav-pill" onclick="goTo('page-tool-management')">工具管理</button>
       <button class="nav-pill" onclick="goTo('page-sys-settings')">系统设置</button>
+      <button class="nav-pill" onclick="goTo('page-about')">关于生活助手</button>
       <button class="nav-pill" onclick="goTo('page-voice-hub')">语音包</button>
       <button class="nav-pill" onclick="goTo('page-pc-home')">PC 肌训练</button>
       <button class="nav-pill" onclick="openDailyBriefing()">每日简报</button>
@@ -1280,6 +1365,7 @@
       <button class="chip" id="sim-hs-btn" onclick="toggleHeadsetSim()">🎧 耳机：已连接</button>
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
       <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
+      <button class="chip" onclick="simulateToolReminder()">模拟已开启的训练提醒到点</button>
       <button class="chip" id="sim-complete-btn" hidden onclick="finishTrainingDemo()">模拟课表结束</button>
     </div>
     <div>
@@ -1320,6 +1406,7 @@
 
 <script src="prototype-data.js"></script>
 <script src="accent-picker.js"></script>
+<script src="tool-management.js"></script>
 <script src="prototype.js"></script>
 </body>
 </html>

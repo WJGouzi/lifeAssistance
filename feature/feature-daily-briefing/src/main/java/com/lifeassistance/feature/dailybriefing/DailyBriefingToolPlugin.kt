@@ -3,11 +3,12 @@ package com.lifeassistance.feature.dailybriefing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
 import com.lifeassistance.core.toolapi.ToolDailySummary
 import com.lifeassistance.core.toolapi.ToolHomeCardStyle
 import com.lifeassistance.core.toolapi.ToolIconType
 import com.lifeassistance.core.toolapi.ToolPlugin
+import com.lifeassistance.core.toolapi.ToolVisibility
+import com.lifeassistance.core.toolapi.toolDestination
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -21,6 +22,7 @@ import javax.inject.Singleton
 @Singleton
 class DailyBriefingToolPlugin @Inject constructor(
     private val readingPreferences: BriefingReadingPreferences,
+    private val visibility: ToolVisibility,
 ) : ToolPlugin {
     override val id = "daily_briefing"
     override val title = "每日简报"
@@ -39,8 +41,8 @@ class DailyBriefingToolPlugin @Inject constructor(
     }
 
     override fun registerNavGraph(navGraphBuilder: NavGraphBuilder, navController: NavHostController) {
-        navGraphBuilder.composable(startRoute) {
-            LaunchedEffect(Unit) { readingPreferences.recordOpened() }
+        navGraphBuilder.toolDestination(startRoute, id, visibility, navController) {
+            LaunchedEffect(Unit) { visibility.tryStartTask(id)?.use { readingPreferences.recordOpened() } }
             DailyBriefingScreen(title = title, onExit = { navController.popBackStack() })
         }
     }

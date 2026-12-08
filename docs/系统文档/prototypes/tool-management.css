@@ -1,0 +1,279 @@
+.tool-settings-entry {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.tool-settings-entry small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tool-entry-icon {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  font-size: 24px;
+}
+.tool-entry-arrow { color: var(--muted); font-size: 24px; }
+.nav-action {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.nav-action svg { width: 22px; height: 22px; }
+.nav-action[hidden] { display: none; }
+#finish-tool-edit { color: color-mix(in srgb, var(--accent) 65%, var(--text)); }
+
+#page-tool-management { overflow: hidden; }
+.tool-management-content {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-height: 0;
+  overflow: auto;
+  margin-inline: -10px;
+  padding: 4px 11px 24px;
+}
+.tool-list-label { padding: 0 12px; color: var(--muted); font-size: 12px; font-weight: 600; }
+#tool-edit-hint { padding: 0 12px; }
+.tool-text-button {
+  min-height: 44px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--accent) 65%, var(--text));
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tool-restore { justify-self: start; color: var(--muted); }
+.tool-text-button[hidden], .tool-grip[hidden], .managed-tool-icon[hidden] { display: none; }
+#managed-tools {
+  --tool-drag-scale: 1.045;
+  position: relative;
+  isolation: isolate;
+  list-style: none;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.managed-tool {
+  position: relative;
+  user-select: none;
+}
+.managed-tool + .managed-tool::after {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto 62px;
+  border-top: 1px solid var(--border);
+  pointer-events: none;
+}
+.managed-tool-content {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 70px;
+  align-items: center;
+  gap: 10px;
+  min-height: 72px;
+  padding: 10px 12px;
+}
+#managed-tools[data-editing] .managed-tool-content {
+  grid-template-columns: 44px minmax(0, 1fr) 70px 36px;
+  gap: 8px;
+  padding-right: 6px;
+}
+.managed-tool-name { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.tool-task-note { margin-top: 3px; font-size: 11px; overflow-wrap: anywhere; }
+.managed-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  position: relative;
+  border-radius: 12px;
+  border: 0;
+  background: var(--card-2);
+  color: var(--text);
+  font-size: 22px;
+}
+button.managed-tool-icon { box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; }
+button.managed-tool-icon::after {
+  content: '✎';
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  border-radius: 5px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font: 12px/14px sans-serif;
+}
+.tool-visibility, .tool-grip {
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.tool-visibility { cursor: pointer; }
+.tool-switch-track {
+  position: relative;
+  display: grid;
+  align-items: center;
+  width: 64px;
+  min-height: 29px;
+  border-radius: 20px;
+  padding: 0 23px 0 7px;
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 64%, var(--text));
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+  pointer-events: none;
+}
+.tool-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: currentColor;
+  transition: transform 170ms ease-out;
+}
+.tool-visibility[aria-checked='false'] .tool-switch-track {
+  padding: 0 7px 0 23px;
+  background: var(--card-2);
+  color: var(--muted);
+}
+.tool-visibility[aria-checked='false'] .tool-switch-track::after { transform: translateX(-35px); }
+.tool-visibility:disabled { cursor: default; }
+.tool-visibility:disabled .tool-switch-track { opacity: 0.55; }
+.tool-grip { cursor: grab; user-select: none; touch-action: none; }
+.tool-grip::before {
+  content: '';
+  width: 12px;
+  height: 18px;
+  background: radial-gradient(circle, currentColor 1.4px, transparent 1.7px) 0 0 / 6px 6px;
+}
+.managed-tool[data-dragging], .managed-tool[data-settling] { z-index: 1; }
+.managed-tool-content::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 22%, transparent);
+  -webkit-backdrop-filter: blur(1.15px) saturate(.8);
+  backdrop-filter: blur(1.15px) saturate(.8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 145ms ease-out;
+}
+#managed-tools[data-reordering] .managed-tool:not([data-dragging]) .managed-tool-content::after { opacity: 1; }
+.managed-tool[data-dragging] .managed-tool-content::after { transition: none; }
+.managed-tool[data-dragging]::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 56%, var(--border));
+  border-radius: 14px;
+  background: var(--accent-soft);
+}
+.managed-tool[data-dragging] .managed-tool-content,
+.managed-tool[data-settling] .managed-tool-content {
+  border-radius: 14px;
+  background: var(--card-2);
+  box-shadow: 0 7px 19px #0005, inset 0 0 0 1px var(--border);
+  pointer-events: none;
+}
+.managed-tool[data-dragging] .managed-tool-content {
+  translate: 0 var(--tool-drag-offset, 0px);
+  scale: var(--tool-drag-scale);
+  transition: scale 145ms cubic-bezier(.18,.8,.28,1.12);
+}
+.managed-tool[data-dragging] .tool-grip { cursor: grabbing; color: var(--text); }
+.about-app-identity #about-app-intro { max-width: 25ch; margin-top: 4px; text-align: center; font-size: 14px; line-height: 1.65; }
+.about-tech-entry { grid-template-columns: 1fr auto; }
+.tool-sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+#overview-line:not([hidden]) { display: flex; }
+#dashboard-briefing-tool:not([hidden]) { display: flex; flex-direction: column; justify-content: space-between; }
+#home-tools[hidden], #home-tools-empty[hidden], #tool-icon-panel[hidden] { display: none; }
+.tool-home-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px 14px;
+  font-size: 14px;
+}
+
+.tool-sheet-body { max-height: 100%; overflow: auto; gap: 14px; }
+.tool-sheet-body h2 { font-size: 17px; }
+.tool-icon-preview {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 14px;
+}
+.tool-icon-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.tool-icon-option {
+  min-height: 58px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-2);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.tool-icon-option span:first-child { font-size: 19px; }
+.tool-icon-option[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.tool-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tool-sheet-actions button { min-height: 44px; }
+
+.about-app-identity {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px 0 12px;
+  font-size: 18px;
+}
+.about-app-details > div { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; }
+.about-app-details > div + div { border-top: 1px solid var(--border); }
+.about-app-details dd { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .tool-switch-track::after { transition: none; }
+  .managed-tool[data-dragging] .managed-tool-content { scale: 1; transition: none; }
+  .managed-tool-content::after { display: none; }
+}
