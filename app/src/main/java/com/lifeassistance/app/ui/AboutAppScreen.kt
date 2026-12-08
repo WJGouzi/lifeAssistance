@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.lifeassistance.core.ui.BackNavigationHeader
 
-private const val APP_INTRO = "生活助手包含 PC 肌训练和每日简报，支持隐私保护、定时提醒和数据备份。"
+private const val APP_INTRO = "内置 PC 肌训练和每日简报，支持工具管理、主题、隐私保护、定时提醒和数据备份。"
 
 // Release runtime versions, plus the revision of the bundled Three.js script.
 private val openSourceTechnologies = listOf(
