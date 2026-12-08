@@ -271,19 +271,13 @@ fun PcTrainerHomeScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    IconButton(
+                        onClick = onOpenReminders,
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenReminders)
                             .semantics { contentDescription = "时间设置" },
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("⏰", fontSize = 16.sp)
-                        }
+                        Text("⏰", fontSize = 16.sp)
                     }
                 }
             }

@@ -114,6 +114,9 @@
     transition: transform 0.14s cubic-bezier(.34,1.56,.64,1);
   }
   .icon-btn:active { transform: scale(0.9); }
+  .icon-btn.bare-icon-btn { background: transparent; border: 0; }
+  .overview-privacy-eye { width: 19px; height: 19px; }
+  .overview-privacy-eye[hidden] { display: none; }
 
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 13px 14px; }
   .card-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
@@ -327,6 +330,7 @@
   .training-collapse { width: 44px; height: 44px; flex-shrink: 0; background: transparent; border: 0; }
   .workout-icon { width: 18px; height: 18px; display: block; }
   .training-collapse .workout-icon { width: 23px; height: 23px; }
+  #train-collapse .workout-icon { width: 16.1px; height: 16.1px; }
   .workout-icon [hidden] { display: none; }
   .training-tool { display: grid; min-width: 0; }
   .training-tool:has(.workout-card:not([hidden])) {
@@ -658,8 +662,8 @@
           <div class="top-bar">
             <div class="top-title">生活助手</div>
             <div style="display:flex; gap:8px;">
-              <button class="icon-btn" title="切换工具隐私锁" onclick="toggleBioSetting()">🔒</button>
-              <button class="icon-btn" title="系统设置" onclick="goTo('page-sys-settings', '点击首页 [⚙️] -> 进入系统设置')">⚙️</button>
+              <button class="icon-btn bare-icon-btn" title="切换工具隐私锁" onclick="toggleBioSetting()">🔒</button>
+              <button class="icon-btn bare-icon-btn" title="系统设置" onclick="goTo('page-sys-settings', '点击首页 [⚙️] -> 进入系统设置')">⚙️</button>
             </div>
           </div>
 
@@ -668,7 +672,15 @@
               <span>📅 今日概览</span>
               <span style="display:flex; align-items:center; gap:8px;">
                 <span class="chip" id="home-nas-status" role="status" hidden></span>
-                <span class="chip" id="privacy-chip" onclick="toggleDesensitize()">隐私：开启</span>
+                <button class="icon-btn bare-icon-btn" id="overview-privacy" type="button" aria-label="今日概览隐私" aria-pressed="true" onclick="toggleDesensitize()">
+                  <svg class="overview-privacy-eye" id="overview-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M3.5 10.5C5.7 13.4 8.5 15 12 15C15.5 15 18.3 13.4 20.5 10.5M6.5 13.5 5 16M12 15v2.8m5.5-4.3L19 16"/>
+                  </svg>
+                  <svg class="overview-privacy-eye" id="overview-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <path d="M2.5 12C4.7 8 8 5.8 12 5.8C16 5.8 19.3 8 21.5 12C19.3 16 16 18.2 12 18.2C8 18.2 4.7 16 2.5 12Z"/>
+                    <circle cx="12" cy="12" r="2.5"/>
+                  </svg>
+                </button>
               </span>
             </div>
             <div id="overview-line" style="display:flex; align-items:center; gap:8px; font-size:12px;">
@@ -718,7 +730,7 @@
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
               <button class="chip" onclick="goTo('page-plans', '进入训练计划与科学推荐教程')">📅 切换计划</button>
-              <button class="icon-btn" title="本工具定时推送" onclick="goTo('page-pc-notify')">⏰</button>
+              <button class="icon-btn bare-icon-btn" title="训练提醒" onclick="goTo('page-pc-notify')">⏰</button>
             </div>
           </div>
 

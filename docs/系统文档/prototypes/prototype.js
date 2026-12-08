@@ -140,7 +140,11 @@ function confirmOriginCheck(value) {
 function renderPrivacy() {
   byId('pc-lock-badge').hidden = !bioLockEnabled;
   byId('sim-bio-btn').textContent = '🔒 PC 肌隐私锁：' + (bioLockEnabled ? '开启' : '关闭');
-  byId('privacy-chip').textContent = '隐私：' + (privateOverview ? '开启' : '关闭');
+  const privacyButton = byId('overview-privacy');
+  privacyButton.setAttribute('aria-pressed', String(privateOverview));
+  privacyButton.title = privateOverview ? '隐私已开启' : '隐私已关闭';
+  byId('overview-eye-closed').toggleAttribute('hidden', !privateOverview);
+  byId('overview-eye-open').toggleAttribute('hidden', privateOverview);
   const summary = byId('overview-line').lastElementChild;
   summary.textContent = privateOverview
     ? '今日待办：1 项习惯待完成'
