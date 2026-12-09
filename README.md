@@ -6,7 +6,7 @@
 - 开发版本 · V1.2.1（`develop`）
 - 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
 - Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
-- 应用包名 · `com.wj.personalAssistance`
+- 应用包名 · 正式版 `com.wj.personalAssistance`，测试版 `com.wj.personalAssistance.debug`
 
 ## 文档
 
@@ -41,4 +41,6 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 ./gradlew :app:assembleDebug
 ```
 
-调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。从仓库根目录运行 `python3 -m http.server 8765` 后，可通过浏览器打开原型，使用仓库内的 3D 和试听资源。[原型使用说明](./docs/系统文档/PRD_V1.0.0.md#原型与验收)
+调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。安装后显示为「生活助手测试版」，可与正式版同时安装。旧版 Debug 的数据通过签名轮换覆盖安装迁移。 [签名与覆盖安装](./docs/系统文档/GIT_WORKFLOW.md#54-签名与覆盖安装)
+
+从仓库根目录运行 `python3 -m http.server 8765` 后，可通过浏览器打开原型，使用仓库内的 3D 和试听资源。 [原型使用说明](./docs/系统文档/PRD_V1.0.0.md#原型与验收)
