@@ -121,6 +121,52 @@ develop     ──●──●───────────────●�
 2. 将验证通过的提交合入 `main`，在该提交上创建小写 `v` 前缀的附注标签，例如 `v1.0.0`，并推送 `main` 和标签。对应的签名 APK 可随 GitHub Releases 分发。
 3. 将发布提交同步到 `develop`，单独提交下一版的 `versionName`，递增 `versionCode`，并推送 `develop`。
 
-### 5.4 语音包资源发布
+### 5.4 签名与覆盖安装
+
+| 构建 | 应用包名 | 安装与更新 |
+| --- | --- | --- |
+| Release | `com.wj.personalAssistance` | 首次安装用正式版 APK。日常更新使用同一 Release 密钥覆盖安装 |
+| Debug | `com.wj.personalAssistance.debug` | 独立安装，桌面以「测试版」角标标识 |
+| 首次迁移 APK | `com.wj.personalAssistance` | 给仍使用原应用包名、签名为旧 Debug 证书的设备覆盖安装。从此使用正式版 APK 更新 |
+
+Release 签名读取仓库根目录的 `signing.properties`。也可用环境变量 `LIFETOOLS_SIGNING_PROPERTIES` 指定仓库外的文件。文件包含 `storeFile`、`storePassword` 和 `keyAlias`，可选 `storeType`（默认 `PKCS12`）和 `keyPassword`（默认与密钥库密码相同）。相对的 `storeFile` 路径以配置文件目录为准。私下备份密钥库和密码，后续每个正式版继续使用这把密钥。
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export LIFETOOLS_SIGNING_PROPERTIES="$HOME/.android/lifetools/signing.properties"
+./gradlew :app:assembleRelease
+```
+
+有签名配置时，产物是 `app/build/outputs/apk/release/app-release.apk`。无签名配置时，`assembleRelease` 仍可生成用于构建验证的 unsigned APK。封版前用 `apksigner verify --print-certs` 核对产物的签名证书。
+
+**保留旧 Debug 数据。** 先从 App 导出一份 JSON 留存，再核对手机内旧 APK 与原 Debug 密钥库的证书 SHA-256 指纹。已安装 APK 的路径可用 `adb shell pm path com.wj.personalAssistance` 查询。将其中的 `base.apk` 拉到本地，用 `apksigner verify --print-certs` 查看指纹。用相同命令检查当初用该 Debug 密钥签出的 APK。若指纹不同，需要找回实际使用过的原密钥。当前 JSON 备份仅支持导出。 [本地导出与 NAS 备份](./NAS_BACKUP.md)
+
+用旧 Debug 密钥与新 Release 密钥创建一次签名谱系。保留旧证书的应用数据和权限能力，让 Android 保留私有数据并接受 AndroidX 的同名签名权限声明。禁止回退到旧证书。以下示例在 JDK 17、Android SDK Build Tools 35 和本机 PKCS12 密钥库上执行，密码可在构建工具提示时输入。
+
+```bash
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+signing_dir="$HOME/.android/lifetools"
+apksigner rotate --out "$signing_dir/debug-to-release.lineage" \
+    --old-signer --ks "$HOME/.android/debug.keystore" --ks-type PKCS12 \
+    --ks-key-alias androiddebugkey --set-installed-data true --set-permission true \
+    --set-shared-uid false --set-rollback false --set-auth false \
+    --new-signer --ks "$signing_dir/release.keystore" --ks-type PKCS12 \
+    --ks-key-alias lifetools-release
+
+mkdir -p app/build/migration
+apksigner sign --ks "$signing_dir/release.keystore" --ks-type PKCS12 \
+    --ks-key-alias lifetools-release --lineage "$signing_dir/debug-to-release.lineage" \
+    --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false \
+    --v3-signing-enabled true --v4-signing-enabled false \
+    --out app/build/migration/app-release-migration.apk \
+    app/build/outputs/apk/release/app-release.apk
+apksigner verify --verbose --print-certs app/build/migration/app-release-migration.apk
+```
+
+用 `adb install -r app/build/migration/app-release-migration.apk` 覆盖旧版。迁移包的 `versionCode` 应大于或等于已安装版本。安装失败时保留手机上的旧版，并检查错误原因。打开正式版确认训练记录与设置仍在，再安装独立的测试版。
+
+2026-12-09 在 Android 15 模拟器验证 V1.2.1 旧 Debug 可覆盖迁移至签名 Release。迁移、日常覆盖更新及测试版卸载重装前后，正式版的模拟隐私设置和私有测试文件一致。两版均可启动，Debug 和 Release 构建、Release Lint 及 4 项单测通过。待用实际手机核对旧包证书并验证覆盖迁移。 [桌面图标对照](./PRD_V1.0.0.md#桌面入口与并存安装)
+
+### 5.5 语音包资源发布
 
 语音包 v5 清单和 ZIP 位于 [assets-src/voice-packs](../../assets-src/voice-packs)。更新清单时一并放置其引用的试听文件、压缩包和 APK 内置素材。应用当前优先读取 GitHub Raw 的 `main/assets-src/voice-packs/manifest.json`，jsDelivr 提供备用入口。

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,14 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+val externalSigningFile = providers.environmentVariable("LIFETOOLS_SIGNING_PROPERTIES")
+    .map { path ->
+        rootProject.file(path).also { file ->
+            require(file.isFile) { "LIFETOOLS_SIGNING_PROPERTIES must point to a signing properties file." }
+        }
+    }
+val releaseSigningFile = externalSigningFile.orElse(rootProject.file("signing.properties")).get()
 
 android {
     namespace = "com.lifeassistance.app"
@@ -20,8 +30,29 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseSigning = releaseSigningFile.takeIf { it.isFile }?.let { file ->
+        val properties = Properties().apply { file.inputStream().use { load(it) } }
+        fun required(name: String): String =
+            requireNotNull(properties.getProperty(name)?.takeIf { it.isNotBlank() }) {
+                "Release signing properties must define $name."
+            }
+
+        signingConfigs.create("production") {
+            storeFile = file.parentFile.resolve(required("storeFile"))
+            storeType = properties.getProperty("storeType", "PKCS12")
+            storePassword = required("storePassword")
+            keyAlias = required("keyAlias")
+            keyPassword = properties.getProperty("keyPassword", storePassword)
+        }
+    }
+
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
+            signingConfig = releaseSigning
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
