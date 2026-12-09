@@ -17,7 +17,6 @@ class TrainingAudioFocus(
     private val scope: CoroutineScope,
     private val onDuckingChanged: (Boolean) -> Unit,
     private val onFocusInterrupted: () -> Unit,
-    private val onFocusLost: () -> Unit,
 ) {
     private enum class State { RELEASED, HELD, DUCKED, INTERRUPTED }
 
@@ -70,7 +69,7 @@ class TrainingAudioFocus(
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 release()
-                onFocusLost()
+                onFocusInterrupted()
             }
         }
     }

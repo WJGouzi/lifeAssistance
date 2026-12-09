@@ -42,7 +42,6 @@ internal class PcTrainingPlayback(
     private val voicePackId: String,
     private val voice: VoicePreviewPlayer,
     private val tones: TrainingBeatTonePlayer,
-    private val onFocusLost: () -> Unit,
     private val onProgress: (TrainingProgress) -> Unit,
 ) {
     private var phase = TrainingPhase.INTRO_GREETING
@@ -87,10 +86,6 @@ internal class PcTrainingPlayback(
                 tones.setVolume(volume)
             },
             onFocusInterrupted = ::stopAudio,
-            onFocusLost = {
-                stopAudio()
-                onFocusLost()
-            },
         )
 
         fun alternate(category: String, first: VoiceCue, second: VoiceCue): VoiceCue {

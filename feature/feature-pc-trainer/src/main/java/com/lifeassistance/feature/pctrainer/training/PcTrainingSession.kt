@@ -137,7 +137,6 @@ class PcTrainingSession @Inject constructor(
             voicePackId = session.voicePackId,
             voice = voice,
             tones = tones,
-            onFocusLost = { update(session.id) { it.copy(isPaused = true) } },
             onProgress = { progress -> update(session.id) { it.copy(progress = progress) } },
         )
         val finished = CompletableDeferred<Unit>()
