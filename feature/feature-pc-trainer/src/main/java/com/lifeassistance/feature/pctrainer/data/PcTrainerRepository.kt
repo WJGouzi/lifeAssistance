@@ -201,6 +201,8 @@ data class PcTrainerState(
     fun customReminderEnabled(time: String): Boolean =
         time in customReminderTimes && time !in disabledCustomReminderTimes
 
+    fun completedDaysFor(plan: TrainingPlan): Int = trainedDaysCount.coerceAtMost(plan.totalDays)
+
     val trainedDaysCount: Int
         get() {
             val start = planStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

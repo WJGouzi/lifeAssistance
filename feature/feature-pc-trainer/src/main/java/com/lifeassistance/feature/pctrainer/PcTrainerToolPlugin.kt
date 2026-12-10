@@ -62,7 +62,7 @@ class PcTrainerToolPlugin @Inject constructor(
                 targetCount = 1,
             )
         } else {
-            val trained = s.trainedDaysCount.coerceAtMost(plan.totalDays)
+            val trained = s.completedDaysFor(plan)
             ToolDailySummary(
                 toolId = id,
                 badgeText = "${plan.name} · ${trained}/${plan.totalDays}天",

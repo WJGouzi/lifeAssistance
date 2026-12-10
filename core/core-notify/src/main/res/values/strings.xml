@@ -1,0 +1,3 @@
+<resources>
+    <string name="reminder_notification_title_format">%1$s</string>
+</resources>

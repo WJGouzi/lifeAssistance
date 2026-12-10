@@ -133,7 +133,7 @@ fun PcPlansScreen(
     } == true
     val showsCurrentProgress = isCurrentActivePlan || canKeepLegacyProgress
     val trainedDays = if (showsCurrentProgress) {
-        state.trainedDaysCount.coerceAtMost(previewPlan.totalDays)
+        state.completedDaysFor(previewPlan)
     } else {
         0
     }

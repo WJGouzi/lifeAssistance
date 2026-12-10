@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">生活助手测试版</string>
+    <string name="reminder_notification_title_format">测试版 · %1$s</string>
 </resources>

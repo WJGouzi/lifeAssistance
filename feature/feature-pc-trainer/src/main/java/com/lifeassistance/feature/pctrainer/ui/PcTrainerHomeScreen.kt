@@ -202,7 +202,7 @@ fun PcTrainerHomeScreen(
     val todayStage = state.todayStage
     val connected = state.headsetState as? HeadsetState.Connected
     val primary = MaterialTheme.colorScheme.primary
-    val trainedDays = if (plan != null) state.pcState.trainedDaysCount.coerceAtMost(plan.totalDays) else 0
+    val trainedDays = plan?.let(state.pcState::completedDaysFor) ?: 0
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },

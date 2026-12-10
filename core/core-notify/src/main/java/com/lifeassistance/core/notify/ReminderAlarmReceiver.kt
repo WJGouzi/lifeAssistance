@@ -131,7 +131,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
                 val notification = NotificationCompat.Builder(context, LocalAlarmScheduler.CHANNEL_REMINDER_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                    .setContentTitle(content.title)
+                    .setContentTitle(context.getString(R.string.reminder_notification_title_format, content.title))
                     .setContentText(content.body)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setPriority(NotificationCompat.PRIORITY_MAX)

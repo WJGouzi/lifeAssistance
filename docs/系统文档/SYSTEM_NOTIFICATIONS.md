@@ -16,6 +16,8 @@
 
 Android 通知渠道 ID 为 `life_assistance_local_reminders_v2`，设备显示名称为「本地习惯定时提醒」。维护这一渠道的系统设置时，应保留与设备上已建立渠道一致的 ID。vivo 可能对未完成本地通知分类的渠道采用仅在下拉通知栏展示的规则。 [Android 通知渠道](https://developer.android.com/develop/ui/compose/notifications/channels) · [vivo 本地通知分类指南](https://dev.vivo.com.cn/documentCenter/doc/930)
 
+正式版 `com.wj.personalAssistance` 和测试版 `com.wj.personalAssistance.debug` 各自保存打卡记录、调度闹钟和发布通知。两包并存时，测试版定时提醒在标题前显示「测试版 · 」，通知点开对应的应用。
+
 ## 调度与恢复
 
 1. 工具保存用户选择的时间和启用状态。`LocalAlarmScheduler` 用稳定的 `requestCode` 登记、替换或取消闹钟。精确权限可用时采用 `AlarmManager.setAlarmClock()`，否则采用 `setAndAllowWhileIdle()`。 [Android 闹钟调度](https://developer.android.com/develop/background-work/services/alarms)
@@ -56,6 +58,10 @@ PC 肌训练的预置和自定义提醒在同一列表按时间从早到晚排�
 | 从最近任务手动划掉、开启上述两项设置 | 22:02 由系统重新启动进程，22:02、22:03 两条均在半秒内入栏。中途保持熄屏且没有手动打开 App。 |
 
 移除云推送 SDK 后的调试 APK 已在 Android 15 模拟器复测。开启飞行模式、熄屏且 App 在后台时，22:23 的提醒在到点后约 0.17 秒进入了本地通知渠道。
+
+2026-12-10 在 Android 15 模拟器复现旧版已打卡 2 天时通知显示「第 3 天」。修复后，正式版与测试版同一时刻的自定义闹钟分别显示各自的 2/7 与 3/7 天，保留自定义标题，测试版标题带「测试版 · 」前缀。三条预置提醒也已逐项验证，通知的启动目标均为发出通知的应用。另核对 0/7、7/7 和隐私文案，隐私开启时仅显示中性提醒。
+
+同日在 vivo V2419A 完成两版的覆盖安装，确认正式版已重新登记闹钟。真机到点入栏待复验。
 
 过夜待机、重启恢复、铃声及锁屏亮屏列为独立验收项。过夜测试使用已登记的次日时刻，睡前断开 USB 与充电器并锁屏静置。到点后先查看锁屏或通知栏，再打开 App。记录预定时间及实际入栏时间。 [Android 待机模式测试](https://developer.android.com/training/monitoring-device-state/doze-standby)
 
