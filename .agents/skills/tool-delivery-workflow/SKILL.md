@@ -74,7 +74,7 @@ description: >-
    ./gradlew testDebugUnitTest
    ```
 2. **真机 / 模拟器验收**：
-   - 若物理设备已通过 USB 连接（`adb devices` 可见），直接安装构建包至真机验证。
+   - 真机调试和验收只安装当前调试分支构建的 Debug APK。先核对 APK 包名为 `com.wj.personalAssistance.debug` 且 `debuggable=true`，再指定设备序列号安装。保留手机上的 Release 包及其数据，安装后核对两版共存。 [真机调试规则](../../../AGENTS.md#真机调试规则)
    - 逐项核对 PRD 中的「验收清单」，覆盖正常流程、返回键栈、断网/异常态、隐私遮罩与训练浮窗共存。
 3. **Bug 修复与回归**：
    - 发现问题后定位根因、修复并复测，按 Conventional Commits（`fix(<scope>): <subject>`）提交；如交互行为因技术约束有微调，记录待同步至文档。

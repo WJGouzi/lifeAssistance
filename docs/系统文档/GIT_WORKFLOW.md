@@ -129,6 +129,8 @@ develop     ──●──●───────────────●�
 | Debug | `com.wj.personalAssistance.debug` | 独立安装，桌面以「测试版」角标标识 |
 | 首次迁移 APK | `com.wj.personalAssistance` | 给仍使用原应用包名、签名为旧 Debug 证书的设备覆盖安装。从此使用正式版 APK 更新 |
 
+Release 和首次迁移 APK 仅用于明确安排的正式安装、更新或迁移。真机调试统一安装独立的 Debug APK。 [真机调试步骤](#56-真机调试)
+
 Release 签名读取仓库根目录的 `signing.properties`。也可用环境变量 `LIFETOOLS_SIGNING_PROPERTIES` 指定仓库外的文件。文件包含 `storeFile`、`storePassword` 和 `keyAlias`，可选 `storeType`（默认 `PKCS12`）和 `keyPassword`（默认与密钥库密码相同）。相对的 `storeFile` 路径以配置文件目录为准。私下备份密钥库和密码，后续每个正式版继续使用这把密钥。
 
 ```bash
@@ -170,3 +172,19 @@ apksigner verify --verbose --print-certs app/build/migration/app-release-migrati
 ### 5.5 语音包资源发布
 
 语音包 v5 清单和 ZIP 位于 [assets-src/voice-packs](../../assets-src/voice-packs)。更新清单时一并放置其引用的试听文件、压缩包和 APK 内置素材。应用当前优先读取 GitHub Raw 的 `main/assets-src/voice-packs/manifest.json`，jsDelivr 提供备用入口。
+
+### 5.6 真机调试
+
+从要验证的分支构建 Debug APK。确认 `adb devices -l` 中目标真机的状态是 `device`，将下面的序列号替换为该真机的序列号。使用 JDK 17，并将 Android SDK 的 `adb` 和 `apkanalyzer` 加入 `PATH`。
+
+```bash
+serial='<真机序列号>'
+apk='app/build/outputs/apk/debug/app-debug.apk'
+
+./gradlew :app:assembleDebug &&
+  [ "$(apkanalyzer manifest application-id "$apk")" = 'com.wj.personalAssistance.debug' ] &&
+  [ "$(apkanalyzer manifest debuggable "$apk")" = 'true' ] &&
+  adb -s "$serial" install -r "$apk"
+```
+
+APK 校验未通过时停止安装。安装前后核对 `adb -s "$serial" shell pm path com.wj.personalAssistance`，确认已安装的正式版路径一致。安装完成后用 `adb -s "$serial" shell pm path com.wj.personalAssistance.debug` 确认测试版已安装，并打开「生活助手测试版」验收。
