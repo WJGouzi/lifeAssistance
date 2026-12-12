@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(ellipse at 48% 57%, #153749, transparent 66%),
+                radial-gradient(ellipse at 82% 18%, #2c1b52, transparent 62%), #090e1e;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  #stage canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  .sc-anatomy-leaders, .sc-anatomy-labels { position: absolute; inset: 0; pointer-events: none; }
+  .sc-anatomy-leaders polyline { fill: none; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+  .sc-anatomy-leaders polyline[data-tint="bone"] { stroke: rgba(159,198,250,.65); }
+  .sc-anatomy-leaders circle[data-tint="bone"] { fill: #9fc6fa; }
+  .sc-anatomy-leaders polyline[data-tint="muscle"] { stroke: rgba(116,241,214,.88); }
+  .sc-anatomy-leaders circle[data-tint="muscle"] { fill: #74f1d6; }
+  .sc-anatomy-labels span {
+    position: absolute; font-size: 11px; font-weight: 600; line-height: 1.2;
+    padding: 2px 7px; border-radius: 999px; background: rgba(9,14,30,.78); white-space: nowrap;
+  }
+  .sc-anatomy-labels span[data-tint="bone"] { color: #b7cef7; border: 1px solid rgba(159,198,250,.32); }
+  .sc-anatomy-labels span[data-tint="muscle"] { color: #7af5d6; border: 1px solid rgba(116,241,214,.46); }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="vendor.js"></script>
+<script src="rig-data.js"></script>
+<script src="anatomy-data.js"></script>
+<script src="shoulder-care-rig.js"></script>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const initialLesson = params.get('lesson') || 'chin';
+  const workoutMode = params.get('workout') === '1';
+  const stage = document.getElementById('stage');
+  let rig = null;
+  try {
+    rig = mountShoulderCoach(stage, 'lin', () => {}, { interactive: true, workoutMode });
+    rig.pose(initialLesson, 0, 1, 'move', 0, 0);
+  } catch (e) {
+    console.error(e);
+  }
+  window.shoulderViewer = {
+    pose(id, fraction, side, phase, beat, angleMix) {
+      if (rig) rig.pose(id, fraction, side, phase, beat, angleMix);
+    },
+    setShellVisible(visible) {
+      if (rig && rig.setShellVisible) rig.setShellVisible(Boolean(visible));
+    },
+    reset() {
+      if (rig && rig.reset) rig.reset();
+    }
+  };
+})();
+</script>
+</body>
+</html>

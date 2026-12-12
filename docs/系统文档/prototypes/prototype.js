@@ -57,6 +57,11 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
   if ((pageId.startsWith('page-pc-') || ['page-plans', 'page-tutorial', 'page-train'].includes(pageId)) &&
       !canOpenPrototypeTool('pc-trainer')) return;
   if (pageId === 'page-daily-briefing' && !canOpenPrototypeTool('daily-briefing')) return;
+  if (pageId === shoulderCare.page && !canOpenPrototypeTool('neck_shoulder_care')) return;
+  if (currentPageId === shoulderCare.page && pageId !== currentPageId && shoulderCare.active()) {
+    shoulderCare.back();
+    return;
+  }
   if (currentPageId === 'page-train' && pageId !== currentPageId && session && !collapse) return;
   if (currentPageId === 'page-tool-management') {
     if (pageId === currentPageId && toolSheet) return;
@@ -67,7 +72,11 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
     byId('tut-visual-box').replaceChildren();
     delete byId('tut-visual-box').dataset.src;
   }
-  if (currentPageId !== pageId) stopPreview();
+  if (currentPageId !== pageId) {
+    if (byId('modal-voice-picker').classList.contains('show')) closeVoicePickerModal({restoreFocus:false});
+    else stopPreview();
+    if (byId('modal-reminder-picker').classList.contains('show')) closeReminderPicker({restoreFocus:false});
+  }
   if (currentPageId === 'page-tool-management' && pageId !== currentPageId) {
     closeToolManagementSheet();
     cancelManagedToolDrag();
@@ -80,12 +89,16 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
     page.classList.remove('blurred');
     page.inert = page !== nextPage;
   });
+  const previousPageId = currentPageId;
   currentPageId = pageId;
+  if (previousPageId === shoulderCare.page && pageId !== previousPageId) shoulderCare.exit();
+  if (pageId === shoulderCare.page && previousPageId !== pageId) shoulderCare.home();
   if (location.hash !== '#' + pageId) history.replaceState({pageId}, '', '#' + pageId);
   if (!keepScroll) nextPage.scrollTo(0, 0);
   renderTrainingViewport();
   if (pageId === 'page-tutorial') renderTutorial();
   if (pageId === 'page-pc-notify') renderReminders();
+  if (pageId === 'page-role-settings') shoulderCare.renderRoleSettings();
   if (pageId === 'page-plans') {
     const audience = profileGender || 'male';
     const familyId = currentPlan?.familyId ?? currentPlan?.id ?? 'beginner';
@@ -93,6 +106,7 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
     renderPlan();
   }
   if (message) logAction(message);
+  return true;
 }
 
 function showOverlay(id) {
@@ -506,17 +520,25 @@ function exportBackupDemo() {
   logAction('已导出演示数据');
 }
 
-let voices = [...builtInVoices];
+let voices = [...builtInVoices, ...shoulderPacks];
 let selectedVoice = restore('voice', 'yujie_v5');
 if (!voices.some(pack => pack.id === selectedVoice)) selectedVoice = 'yujie_v5';
 let previewAudio = null;
 let previewControl = null;
+let voicePickerTrigger = null;
 
 function stopPreview() {
   if (previewAudio) previewAudio.pause();
-  if (previewControl) previewControl.textContent = '试听';
+  if (previewControl) paintVoicePreview(previewControl,false);
   previewAudio = null;
   previewControl = null;
+}
+
+function paintVoicePreview(control, playing) {
+  if (control.dataset.iconPreview) {
+    shoulderLabelControl(control,(playing?'停止试听 ':'试听 ')+control.dataset.iconPreview);
+    control.replaceChildren(shoulderGlyph(playing?'stop':'volume'));
+  } else control.textContent=playing?'停止':'试听';
 }
 
 function auditionVoice(pack, control) {
@@ -524,10 +546,12 @@ function auditionVoice(pack, control) {
   const wasActive = previewControl === control;
   stopPreview();
   if (wasActive) return;
-  const audio = new Audio(voiceBase + pack.id + '/preview.mp3');
+  const cue=control.dataset.iconPreview?'neck_chin_action':'preview';
+  const audio = new Audio(pack.coach ? 'data:audio/mpeg;base64,' + shoulderAudioAssets.voice[pack.coach][cue]
+    : voiceBase + pack.id + '/preview.mp3');
   previewAudio = audio;
   previewControl = control;
-  control.textContent = '停止';
+  paintVoicePreview(control,true);
   audio.addEventListener('ended', () => {
     if (previewAudio === audio) stopPreview();
   }, {once: true});
@@ -551,36 +575,64 @@ function renderVoiceLists() {
   const selection = voices.find(pack => pack.id === selectedVoice) ?? voices[0];
   byId('pc-home-voice-chip').textContent = '🎙 ' + selection.name + ' ▾';
   byId('sys-voice-name').textContent = selection.name;
+  shoulderCare.refreshVoice();
   for (const listId of ['voice-hub-list', 'voice-picker-list']) {
     const list = byId(listId);
+    const shoulderSheet = listId==='voice-picker-list' && byId('modal-voice-picker').dataset.tool==='shoulder';
+    const shown = shoulderSheet?voices.filter(pack=>pack.coach):voices;
+    const current=shoulderSheet?shoulderCare.trainingVoiceId():selectedVoice;
     list.replaceChildren();
-    for (const pack of voices) {
+    for (const pack of shown) {
       const row = node('div', '', 'voice-row card');
       const label = node('div');
-      label.append(node('strong', pack.emoji + ' ' + pack.title), node('p', pack.local ? '本地导入演示' : '内置离线', 'muted'));
+      label.append(node('strong', pack.emoji + ' ' + pack.title),
+        node('p',shoulderSheet?'肩颈训练语音'
+          :pack.local?'本地导入演示':pack.coach?'肩颈保健与 PC 肌共用':'内置离线','muted'));
       const controls = node('div', '', 'controls');
       if (!pack.local) {
-        const preview = button('试听', event => auditionVoice(pack, event.currentTarget));
+        const listen = event=>auditionVoice(pack,event.currentTarget);
+        const preview = shoulderSheet?shoulderIcon('试听 '+pack.name,'volume',listen):button('试听',listen);
+        if (shoulderSheet) preview.dataset.iconPreview=pack.name;
         preview.dataset.voicePreview = '';
         preview.disabled = trainingUsesAudio();
         controls.append(preview);
       }
-      const choose = button(pack.id === selectedVoice ? '使用中' : '选用', () => selectVoicePack(pack, listId === 'voice-picker-list'));
+      const choosePack = ()=>selectVoicePack(pack,listId==='voice-picker-list');
+      const isSelected=pack.id===current;
+      const choose=shoulderSheet?shoulderIcon((isSelected?'使用中 ':'选用 ')+pack.name,isSelected?'checked':'select',choosePack)
+        :button(isSelected?'使用中':'选用',choosePack);
       choose.setAttribute('aria-pressed', String(pack.id === selectedVoice));
       controls.append(choose);
       row.append(label, controls);
+      if (shoulderSheet) shoulderCell(row,choose);
       list.append(row);
     }
   }
 }
 
-function openVoicePickerModal() {
-  byId('modal-voice-picker').classList.add('show');
+function openVoicePickerModal({shoulder=false}={}) {
+  const modal=byId('modal-voice-picker');
+  const close=byId('voice-picker-close');
+  voicePickerTrigger=document.activeElement;
+  modal.dataset.tool=shoulder?'shoulder':'pc';
+  close.className=shoulder?'sc-icon-button':'icon-btn';
+  if (shoulder) close.replaceChildren(shoulderGlyph('cross'));
+  else close.textContent='×';
+  renderVoiceLists();
+  modal.classList.add('show');
+  if (shoulder) byId(shoulderCare.page).inert=true;
+  modal.focus();
 }
 
-function closeVoicePickerModal() {
+function closeVoicePickerModal({restoreFocus=true}={}) {
   stopPreview();
-  byId('modal-voice-picker').classList.remove('show');
+  const modal=byId('modal-voice-picker');
+  if (modal.dataset.tool==='shoulder' && currentPageId===shoulderCare.page && modal.classList.contains('show')) {
+    byId(shoulderCare.page).inert=false;
+  }
+  modal.classList.remove('show');
+  if (restoreFocus && voicePickerTrigger?.isConnected) voicePickerTrigger.focus();
+  voicePickerTrigger=null;
 }
 
 async function refreshOnlineManifest() {
@@ -592,7 +644,7 @@ async function refreshOnlineManifest() {
     const manifest = await response.json();
     if (manifest.version < 5 || !Array.isArray(manifest.packs)) throw Error('清单版本不匹配');
     stopPreview();
-    voices = [...manifest.packs, ...voices.filter(pack => pack.local)];
+    voices = [...manifest.packs, ...shoulderPacks, ...voices.filter(pack => pack.local)];
     renderVoiceLists();
     status.textContent = '下拉刷新 · 仓库清单 v' + manifest.version + ' · 共 ' + voices.length + ' 款';
   } catch {
@@ -874,74 +926,102 @@ function renderReminders() {
   byId('reminder-plan-hint').hidden = !!eligiblePlan();
   const list = byId('reminder-list');
   list.replaceChildren();
-  const sorted = [...reminders].sort((a, b) => a.time.localeCompare(b.time));
-  if (!sorted.length) list.append(node('p', '暂无提醒', 'card muted'));
-  for (const reminder of sorted) {
-    const row = node('div', '', 'reminder-row');
-    row.dataset.time = reminder.time;
-    const reveal = visible => {
-      if (revealedReminder && revealedReminder !== row) {
-        revealedReminder.classList.remove('reveal');
-        revealedReminder.querySelector('.reminder-delete').hidden = true;
-      }
-      row.classList.toggle('reveal', visible);
-      remove.hidden = !visible;
-      revealedReminder = visible ? row : null;
-    };
-    const remove = button('删除', () => {
-      reminders = reminders.filter(item => item.id !== reminder.id);
-      remember('reminders', reminders);
-      revealedReminder = null;
-      renderReminders();
-      logAction('已删除 ' + reminder.time + ' ' + reminder.title);
-    }, 'reminder-delete');
-    remove.hidden = true;
-    remove.setAttribute('aria-label', '删除' + reminder.title);
-    const front = node('div', '', 'reminder-front');
-    let swipeOrigin = null;
-    let swiped = false;
-    front.addEventListener('pointerdown', event => {
-      swipeOrigin = event.clientX;
-      swiped = false;
-    });
-    front.addEventListener('pointerup', event => {
-      if (swipeOrigin === null) return;
-      const dx = event.clientX - swipeOrigin;
-      const trigger = Math.abs(dx) > 32;
-      if (trigger) reveal(dx < 0);
-      swiped = trigger;
-      swipeOrigin = null;
-    });
-    front.addEventListener('pointercancel', () => { swipeOrigin = null; });
-    front.addEventListener('contextmenu', event => {
-      event.preventDefault();
-      reveal(!row.classList.contains('reveal'));
-    });
-    const edit = button('', () => {
-      if (!swiped) openReminderPicker(reminder);
-      swiped = false;
-    }, 'reminder-edit');
-    edit.addEventListener('keydown', event => {
-      if (event.key === 'ArrowLeft') {
-        reveal(true);
-        remove.focus();
+  if (!reminders.length) list.append(node('p', '暂无提醒', 'card muted'));
+  for (const reminder of [...reminders].sort((a,b)=>a.time.localeCompare(b.time))) {
+    const row=createReminderCell(reminder,{
+      edit:()=>openReminderPicker(reminder),
+      remove:()=>{
+        reminders=reminders.filter(item=>item.id!==reminder.id);
+        remember('reminders',reminders);
+        renderReminders();
+        logAction('已删除 '+reminder.time+' '+reminder.title);
+      },
+      toggle:enabled=>{
+        reminder.enabled=enabled;
+        remember('reminders',reminders);
+        logAction('已'+(enabled?'开启 ':'关闭 ')+reminder.time+' '+reminder.title);
       }
     });
-    edit.append(node('strong', reminder.time), node('span', reminder.title));
-    const toggle = button('', () => {
-      reminder.enabled = !reminder.enabled;
-      toggle.classList.toggle('off', !reminder.enabled);
-      toggle.setAttribute('aria-checked', String(reminder.enabled));
-      remember('reminders', reminders);
-      logAction('已' + (reminder.enabled ? '开启 ' : '关闭 ') + reminder.time + ' ' + reminder.title);
-    }, 'switch' + (reminder.enabled ? '' : ' off'));
-    toggle.setAttribute('role', 'switch');
-    toggle.setAttribute('aria-label', reminder.title);
-    toggle.setAttribute('aria-checked', String(reminder.enabled));
-    front.append(edit, toggle);
-    row.append(remove, front);
     list.append(row);
   }
+}
+
+function createReminderCell(reminder, handlers, shoulder=false) {
+  const row=node('div','','reminder-row');
+  row.dataset.time=reminder.time;
+  const name=reminder.time+' '+reminder.title;
+  const remove=shoulder?shoulderIcon('删除 '+name,'trash',handlers.remove):button('删除',handlers.remove);
+  remove.classList.add('reminder-delete');
+  if (!shoulder) remove.setAttribute('aria-label','删除'+reminder.title);
+  remove.hidden=true;
+  const front=node('div','','reminder-front');
+  const edit=shoulder?node('div','','reminder-edit'):button('',open,'reminder-edit');
+  if (shoulder) {
+    edit.tabIndex=0;
+    edit.setAttribute('role','button');
+    edit.setAttribute('aria-label','编辑 '+name);
+    edit.onclick=open;
+  }
+  let origin;
+  let swiped=false;
+  let enabled=reminder.enabled;
+  function open() {
+    if (!swiped) handlers.edit();
+    swiped=false;
+  }
+  function reveal(visible) {
+    if (revealedReminder && revealedReminder!==row) {
+      revealedReminder.classList.remove('reveal');
+      revealedReminder.querySelector('.reminder-delete').hidden=true;
+    }
+    row.classList.toggle('reveal',visible);
+    remove.hidden=!visible;
+    revealedReminder=visible?row:null;
+  }
+  front.addEventListener('pointerdown',event=>{origin=event.clientX;swiped=false;});
+  front.addEventListener('pointerup',event=>{
+    if (origin===undefined) return;
+    const dx=event.clientX-origin;
+    swiped=Math.abs(dx)>32;
+    if (swiped) {
+      reveal(dx<0);
+      const avoidTap=click=>{click.preventDefault();click.stopImmediatePropagation();};
+      front.addEventListener('click',avoidTap,{capture:true,once:true});
+      setTimeout(()=>front.removeEventListener('click',avoidTap,true),200);
+    }
+    origin=undefined;
+  });
+  front.addEventListener('pointercancel',()=>{origin=undefined;});
+  front.addEventListener('contextmenu',event=>{
+    event.preventDefault();
+    reveal(!row.classList.contains('reveal'));
+  });
+  edit.addEventListener('keydown',event=>{
+    if (shoulder&&['Enter',' '].includes(event.key)) {
+      event.preventDefault();
+      open();
+      return;
+    }
+    if (event.key!=='ArrowLeft') return;
+    event.preventDefault();
+    reveal(true);
+    remove.focus();
+  });
+
+  edit.append(node('strong',reminder.time),node('span',reminder.title));
+  const toggle=button('',()=>{
+    enabled=!enabled;
+    toggle.classList.toggle('off',!enabled);
+    toggle.setAttribute('aria-checked',String(enabled));
+    handlers.toggle(enabled);
+  },'switch'+(enabled?'':' off'));
+  toggle.setAttribute('role','switch');
+  toggle.setAttribute('aria-label',shoulder?'提醒 '+name:reminder.title);
+  toggle.setAttribute('aria-checked',String(enabled));
+  front.append(edit,toggle);
+  front.addEventListener('click',event=>{if(!event.target.closest('button, [role=button]')) edit.click();});
+  row.append(remove,front);
+  return row;
 }
 
 function initializeWheel(id, part, limit) {
@@ -994,29 +1074,55 @@ function paintWheel(wheel, part, limit) {
   }));
 }
 
-function openReminderPicker(reminder = null) {
+function openReminderPicker(reminder = null, {onTime}={}) {
   const now = new Date();
   const [hour, minute] = reminder ? reminder.time.split(':').map(Number) : [now.getHours(), now.getMinutes()];
-  picker = {reminder, hour, minute};
+  picker = {reminder, hour, minute, onTime, trigger:document.activeElement};
+  const modal=byId('modal-reminder-picker');
+  const save=byId('reminder-save');
+  byId('shoulder-reminder-header').hidden=!onTime;
+  if (onTime) byId('shoulder-reminder-picker-title').textContent=reminder?'编辑提醒时间':'添加提醒时间';
   byId('reminder-title').value = reminder?.title ?? '自定义提醒';
   byId('reminder-error').textContent = '';
-  byId('reminder-save').textContent = reminder ? '保存' : '添加';
+  if (onTime) {
+    save.className='sc-icon-button sc-reminder-save';
+    shoulderLabelControl(save,'保存提醒时间');
+    save.replaceChildren(shoulderGlyph('check'));
+    byId('shoulder-reminder-close').replaceChildren(shoulderGlyph('cross'));
+    byId(shoulderCare.page).inert=true;
+  } else {
+    save.className='cta-btn';
+    save.removeAttribute('aria-label');
+    save.removeAttribute('title');
+    save.textContent=reminder?'保存':'添加';
+  }
   paintWheel(byId('reminder-hour'), 'hour', 24);
   paintWheel(byId('reminder-minute'), 'minute', 60);
-  byId('modal-reminder-picker').classList.add('show');
+  modal.classList.add('show');
+  if (onTime) modal.focus();
 }
 
-function closeReminderPicker() {
+function closeReminderPicker({restoreFocus=true}={}) {
+  const previous=picker;
   byId('reminder-title').blur();
   byId('modal-reminder-picker').classList.remove('show');
   picker = null;
+  if (previous?.onTime && currentPageId===shoulderCare.page) byId(shoulderCare.page).inert=false;
+  if (previous?.onTime && restoreFocus && previous.trigger?.isConnected) previous.trigger.focus();
 }
 
 function saveReminder(event) {
   event.preventDefault();
   if (!picker) return;
-  const {reminder, hour, minute} = picker;
+  const {reminder, hour, minute, onTime} = picker;
   const time = pad(hour) + ':' + pad(minute);
+  if (onTime) {
+    const title=byId('reminder-title').value.trim()||defaultReminders.find(item=>item.id===reminder?.id)?.title||'自定义提醒';
+    const error=onTime(time,title);
+    if (error) byId('reminder-error').textContent=error;
+    else closeReminderPicker({restoreFocus:false});
+    return;
+  }
   const preset = defaultReminders.find(item => item.id === reminder?.id);
   if (!preset && reminders.some(item => item !== reminder && item.time === time && !defaultReminders.some(base => base.id === item.id))) {
     byId('reminder-error').textContent = '该时间已有自定义提醒，请换个时间。';
@@ -1290,6 +1396,7 @@ function toggleHeadsetSim() {
     if (headsetConnected) reconnectMidSession();
     else simulateDisconnectMidSession();
   }
+  if (!headsetConnected && currentPageId === shoulderCare.page) shoulderCare.pause();
 }
 
 function attemptStartTraining() {
@@ -1325,6 +1432,11 @@ function connectHeadsetAndUnlock() {
 function startTraining(directPreview = false) {
   if (!canOpenPrototypeTool('pc-trainer')) return;
   if (requestToolManagementExit(() => startTraining(directPreview))) return;
+  if (shoulderCare.active()) {
+    shoulderCare.back();
+    logAction('先结束本次肩颈跟练');
+    return;
+  }
   if (session) {
     openTrainingSession();
     return;
@@ -1337,7 +1449,8 @@ function startTraining(directPreview = false) {
   }
   updateHeadset();
   session = {plan, exercises: activeExercises(plan), phase: 'countdown', index: 0, rep: 1, set: 1,
-    intro: 3, elapsed: 0, duration: 1000, lastTick: null, paused: false, confirmingStop: false, returnPage: null};
+    intro: 3, elapsed: 0, duration: 1000, lastTick: null, paused: false, confirmingStop: false, returnPage: null,
+    voiceId: selectedVoice};
   goTo('page-train');
   byId('train-title').textContent = plan.name;
   byId('sim-complete-btn').hidden = false;
@@ -1401,6 +1514,7 @@ function tickTraining(now) {
 }
 
 function renderTraining() {
+  shoulderCare.observePc(session, headsetConnected);
   if (currentPageId !== 'page-train') {
     renderWorkoutMonitor();
     return;
@@ -1473,14 +1587,14 @@ function installPressAndHold(control, duration, complete, onProgress = () => {})
     }
   };
   const start = event => {
-    if (startedAt !== null) return;
+    if (startedAt !== null || control.disabled || (event.type==='pointerdown' && (!event.isPrimary||event.button!==0))) return;
     event.preventDefault();
     if (event.pointerId !== undefined) control.setPointerCapture(event.pointerId);
     startedAt = performance.now();
     animation = requestAnimationFrame(tick);
   };
   control.addEventListener('pointerdown', start);
-  for (const event of ['pointerup', 'pointercancel', 'blur']) control.addEventListener(event, cancel);
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) control.addEventListener(event, cancel);
   control.addEventListener('keydown', event => {
     if (!event.repeat && [' ', 'Enter'].includes(event.key)) start(event);
   });
@@ -1576,6 +1690,7 @@ function clearSession() {
   cancelAnimationFrame(frameId);
   cancelTrainingHold();
   session = null;
+  shoulderCare.observePc(null, headsetConnected);
   closeMiniViewer();
   floatingModel.removeAttribute('src');
   byId('sim-complete-btn').hidden = true;
@@ -1608,6 +1723,7 @@ function setupPrototype() {
   renderPlanSummary();
   renderBriefingHomeCard();
   setupToolManagement();
+  shoulderCare.init();
   renderBriefingNews();
   syncBriefingView();
   renderVoiceLists();
@@ -1632,7 +1748,12 @@ function setupPrototype() {
     if (event.key !== 'Escape') return;
     if (currentPageId === 'page-train' || byId('modal-reminder-picker').classList.contains('show')) {
       event.preventDefault();
+      if (picker?.onTime) closeReminderPicker();
     } else if (byId('modal-custom-accent').classList.contains('show')) closeCustomAccent();
+    else if (currentPageId === shoulderCare.page) {
+      event.preventDefault();
+      shoulderCare.back();
+    }
     else if (currentPageId === 'page-tool-management') {
       event.preventDefault();
       backFromToolManagement();

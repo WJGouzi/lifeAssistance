@@ -84,6 +84,7 @@ dependencies {
     implementation(project(":core:core-backup"))
     implementation(project(":feature:feature-pc-trainer"))
     implementation(project(":feature:feature-daily-briefing"))
+    implementation(project(":feature:feature-shoulder-care"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

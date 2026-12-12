@@ -1,0 +1,15 @@
+肩颈保健 · 豆包动画素材
+
+打开「01_林舒」「02_周晴」或「03_许宁」，进入该人物自己的「动作提示词」文件夹。每人都有 9 份按编号排列的动作 TXT。同一动作的主机位、补充机位和适用的左右拆分都在同一份 TXT 里。机位清单与复制方法见各人物文件夹内的「动作提示词/00_机位说明.txt」。
+
+同一人物的图片在其「人物原型图」和「人物参考图」文件夹。
+
+项目依据
+../SCREENING_AND_LESSONS.md（首版动作教案）
+../PRD.md（教练造型、训练计划和原型节拍）
+
+交叉核对
+NHS 坐姿运动与上身转动  https://www.nhs.uk/live-well/exercise/sitting-exercises/
+NHS 颈部转动  https://www.nhs.uk/live-well/exercise/flexibility-exercises/
+NHS 墙面俯卧撑  https://www.nhs.uk/live-well/exercise/strength-exercises/
+South Tees Hospitals NHS 坐姿深颈屈肌示范  https://www.southtees.nhs.uk/resources/deep-neck-flexion-in-sitting/

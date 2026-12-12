@@ -6,6 +6,7 @@
 <title>生活助手 · 交互原型</title>
 <link rel="icon" href="../../../app/src/main/res/mipmap-mdpi/ic_launcher.png">
 <link rel="stylesheet" href="tool-management.css">
+<link rel="stylesheet" href="shoulder-care.css">
 <style>
   :root {
     --bg: #070a0e;
@@ -720,12 +721,60 @@
               <div class="muted" id="briefing-meta-home" style="font-size:10px; margin-top:10px; opacity:0.85;">每日 08:30 更新</div>
             </div>
 
+            <button class="tool-card sc-home-tile" id="dashboard-shoulder-tool" type="button" onclick="shoulderCare.open()">
+              <span class="lock-badge" id="shoulder-lock-badge" hidden>🔒</span>
+              <span id="home-icon-neck_shoulder_care" class="sc-tile-icon" aria-hidden="true"><img class="tool-icon-image" src="shoulder-care-media/tool-icon.png" alt=""></span>
+              <strong>肩颈保健</strong>
+              <span class="muted">久坐活动与轻柔跟练</span>
+              <span class="muted sc-tile-meta">肩颈活动</span>
+            </button>
           </div>
           <div class="card tool-home-empty" id="home-tools-empty" hidden>
             <strong>首页没有显示工具</strong>
             <button class="sec-btn" type="button" onclick="openToolManagementFromHome()">管理工具</button>
           </div>
           <div class="grid-2" id="home-more-tools" aria-hidden="true" hidden></div>
+        </div>
+
+        <div id="page-shoulder-care" class="page">
+          <div class="top-bar">
+            <h1 class="top-title"><button id="shoulder-back" class="sc-icon-button" type="button" aria-label="返回" title="返回"></button><span id="shoulder-title">肩颈保健</span></h1>
+            <div class="sc-top-actions">
+              <button id="shoulder-book" class="sc-icon-button" type="button" aria-label="保养手册" title="保养手册"></button>
+              <button id="shoulder-settings" class="sc-icon-button" type="button" aria-label="设置" title="设置"></button>
+            </div>
+          </div>
+          <div id="shoulder-content"></div>
+          <div id="shoulder-footer" class="fixed-bottom" hidden></div>
+        </div>
+
+        <div id="modal-shoulder-start" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="shoulder-start-title">
+          <div class="sc-start-dialog" tabindex="-1">
+            <h2 id="shoulder-start-title">确认开始今日训练？</h2>
+            <div class="sc-dialog-details">
+              <p id="shoulder-start-plan"></p>
+              <p id="shoulder-start-posture"></p>
+              <p>进入后将进行 3-2-1 语音倒计时引导。</p>
+            </div>
+            <div id="shoulder-start-actions" class="sc-dialog-actions"></div>
+          </div>
+        </div>
+
+        <div id="modal-shoulder-stop" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="shoulder-stop-title">
+          <div class="sc-start-dialog" tabindex="-1">
+            <h2 id="shoulder-stop-title">确认终止本次训练？</h2>
+            <div id="shoulder-stop-actions" class="sc-dialog-actions"></div>
+          </div>
+        </div>
+
+        <div id="modal-shoulder-role" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="shoulder-role-title" onclick="if(event.target===this) shoulderCare.closeRoleModal()">
+          <div class="sc-start-dialog sc-role-dialog" tabindex="-1">
+            <div class="row-between">
+              <h2 id="shoulder-role-title">选择陪伴角色</h2>
+              <button id="shoulder-role-close" class="sc-icon-button" type="button" aria-label="关闭" onclick="shoulderCare.closeRoleModal()"></button>
+            </div>
+            <div id="shoulder-role-list" class="sc-role-modal-list"></div>
+          </div>
         </div>
 
         <!-- PAGE 2: PC 肌训练主页 -->
@@ -1072,6 +1121,20 @@
             <p class="muted" id="profile-gender-training-note" hidden>本次训练结算后可修改。</p>
           </div>
 
+          <div class="card sys-role-entry" style="cursor:pointer;" onclick="openRoleSettings('page-sys-settings')">
+            <div class="card-title">
+              <span>🧑‍⚕️ 角色设置</span>
+              <span class="chip">切换 ›</span>
+            </div>
+            <div class="sys-role-summary">
+              <img id="sys-role-avatar" class="sys-role-avatar" src="" alt="" />
+              <div class="sys-role-copy">
+                <strong id="sys-role-name">林舒 · 温和沉稳</strong>
+                <div id="sys-role-intro" class="muted" style="font-size:11px;">「你好，我是林舒。慢一点，咱们稳稳地练。」</div>
+              </div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-title">🛡 vivo OriginOS 推送保活自检</div>
             <div class="status-grid">
@@ -1119,6 +1182,13 @@
             </div>
             <button class="sec-btn" style="margin-top:8px;" onclick="exportBackupDemo()">📁 导出本地备份 JSON</button>
           </div>
+        </div>
+
+        <div id="page-role-settings" class="page">
+          <div class="top-bar">
+            <h1 class="top-title"><button class="nav-back" type="button" aria-label="返回上一页" onclick="returnFromRoleSettings()">←</button>角色设置</h1>
+          </div>
+          <div id="role-settings-content"></div>
         </div>
 
         <div id="page-about" class="page">
@@ -1201,17 +1271,21 @@
           </div>
         </div>
 
-        <div id="modal-voice-picker" class="sheet-mask" role="dialog" aria-label="选择训练语音包" onclick="if(event.target===this) closeVoicePickerModal()">
+        <div id="modal-voice-picker" class="sheet-mask" role="dialog" aria-modal="true" aria-label="选择训练语音包" tabindex="-1" onclick="if(event.target===this) closeVoicePickerModal()">
           <div class="sheet-body scrollable">
-            <div class="row-between"><strong>选择训练语音包</strong><button class="icon-btn" aria-label="关闭" onclick="closeVoicePickerModal()">×</button></div>
+            <div class="row-between"><strong>选择训练语音包</strong><button id="voice-picker-close" class="icon-btn" aria-label="关闭" onclick="closeVoicePickerModal()">×</button></div>
             <p class="muted" id="voice-picker-training-note" hidden>训练语音优先，训练结束后可试听。</p>
             <div class="voice-list" id="voice-picker-list"></div>
           </div>
         </div>
 
-        <div id="modal-reminder-picker" class="sheet-mask" role="dialog" aria-label="时间选择器" onclick="if(event.target===this) closeReminderPicker()">
+        <div id="modal-reminder-picker" class="sheet-mask" role="dialog" aria-modal="true" aria-label="时间选择器" tabindex="-1" onclick="if(event.target===this) closeReminderPicker()">
           <form class="sheet-body scrollable" onsubmit="saveReminder(event)">
-            <label class="muted" for="reminder-title">提醒标题</label>
+            <div class="row-between sc-reminder-header" id="shoulder-reminder-header" hidden>
+              <strong id="shoulder-reminder-picker-title">提醒时间</strong>
+              <button id="shoulder-reminder-close" class="sc-icon-button" type="button" aria-label="关闭" onclick="closeReminderPicker()"></button>
+            </div>
+            <label id="reminder-title-label" class="muted" for="reminder-title">提醒标题</label>
             <input class="input-box" id="reminder-title" maxlength="40" autocomplete="off">
             <div class="reminder-wheel-fields">
               <div class="reminder-wheel" id="reminder-hour" role="spinbutton" aria-label="小时" tabindex="0"></div><span class="muted">时</span>
@@ -1362,15 +1436,17 @@
   <aside class="spec-panel">
     <div>
       <h1 style="font-size:20px">生活助手交互原型</h1>
-      <p class="muted" style="margin-top:6px">在模拟手机上操作系统设置和 PC 肌训练。耳机、系统权限、训练口令及 NAS 连接使用演示状态。</p>
+      <p class="muted" style="margin-top:6px">在模拟手机上体验工具和系统设置。角色设置已抽离至系统设置，肩颈保健采用三维医学解剖示范并高亮发力肌群。</p>
     </div>
     <nav class="nav-pills" aria-label="页面直达">
       <button class="nav-pill" onclick="goTo('page-home')">生活助手首页</button>
       <button class="nav-pill" onclick="goTo('page-tool-management')">工具管理</button>
       <button class="nav-pill" onclick="goTo('page-sys-settings')">系统设置</button>
+      <button class="nav-pill" onclick="openRoleSettings('page-sys-settings')">角色设置</button>
       <button class="nav-pill" onclick="goTo('page-about')">关于生活助手</button>
       <button class="nav-pill" onclick="goTo('page-voice-hub')">语音包</button>
       <button class="nav-pill" onclick="goTo('page-pc-home')">PC 肌训练</button>
+      <button class="nav-pill" onclick="shoulderCare.open()">肩颈保健</button>
       <button class="nav-pill" onclick="openDailyBriefing()">每日简报</button>
       <button class="nav-pill" onclick="openBriefingArticleDemo()">简报二级页</button>
       <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>
@@ -1383,6 +1459,10 @@
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
       <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
       <button class="chip" onclick="simulateToolReminder()">模拟已开启的训练提醒到点</button>
+      <button class="chip" onclick="shoulderCare.setFailure(this)">肩颈教学素材 · 正常</button>
+      <button class="chip" onclick="shoulderCare.simulateReminder()">模拟肩颈活动提醒到点</button>
+      <button class="chip" onclick="shoulderCare.toggleReminderPermission(this)">肩颈提醒权限 · 允许</button>
+      <button class="chip" id="sim-shoulder-notification" hidden>到你设置的活动时间了</button>
       <label>模拟 NAS 网络
         <select class="chip" id="sim-nas-network" onchange="renderNas()">
           <option value="reachable">Wi-Fi · NAS 可达</option>
@@ -1396,7 +1476,7 @@
       <h2 class="muted" style="margin-bottom:6px">操作记录</h2>
       <div id="log-box" class="log-box" role="log" aria-live="polite"></div>
     </div>
-    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a> · <a href="../../工具文档/每日简报/PRD.md">每日简报 PRD</a></p>
+    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a> · <a href="../../工具文档/每日简报/PRD.md">每日简报 PRD</a> · <a href="../../工具文档/肩颈保健/PRD.md">肩颈保健 PRD</a></p>
   </aside>
 </div>
 
@@ -1431,6 +1511,19 @@
 <script src="prototype-data.js"></script>
 <script src="accent-picker.js"></script>
 <script src="tool-management.js"></script>
+<script src="../../../feature/feature-pc-trainer/src/main/assets/pelvic-floor/vendor.js"></script>
+<script src="shoulder-care-media/motion-assets.js"></script>
+<script src="shoulder-care-media/audio-assets.js"></script>
+<script src="shoulder-care-media/plan-audio.js"></script>
+<script src="shoulder-care-media/rig-data.js"></script>
+<script src="shoulder-care-data.js"></script>
+<script src="shoulder-care-icons.js"></script>
+<script src="shoulder-care-player.js"></script>
+<script src="shoulder-care-guide.js"></script>
+<script src="shoulder-care-media/anatomy-data.js"></script>
+<script src="shoulder-care-rig.js"></script>
+<script src="shoulder-care-training.js"></script>
+<script src="shoulder-care.js"></script>
 <script src="prototype.js"></script>
 </body>
 </html>

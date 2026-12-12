@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import com.lifeassistance.app.ui.HomeDashboardScreen
 import com.lifeassistance.app.ui.AboutAppScreen
 import com.lifeassistance.app.ui.OpenSourceScreen
+import com.lifeassistance.app.ui.RoleSettingsScreen
 import com.lifeassistance.app.ui.SystemSettingsScreen
 import com.lifeassistance.app.ui.ToolManagementScreen
 import com.lifeassistance.app.ui.VoiceHubScreen
@@ -44,6 +45,7 @@ import javax.inject.Inject
 object AppRoutes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val ROLE_SETTINGS = "role_settings"
     const val VOICE_HUB = "voice_hub"
     const val TOOL_MANAGEMENT = "tool_management"
     const val ABOUT = "about"
@@ -138,8 +140,12 @@ class MainActivity : FragmentActivity() {
                                 onBack = { navController.popBackStack() },
                                 onOpenVoiceHub = { navController.navigate(AppRoutes.VOICE_HUB) },
                                 onOpenToolManagement = { navController.navigate(AppRoutes.TOOL_MANAGEMENT) },
+                                onOpenRoleSettings = { navController.navigate(AppRoutes.ROLE_SETTINGS) },
                                 onOpenAbout = { navController.navigate(AppRoutes.ABOUT) },
                             )
+                        }
+                        composable(AppRoutes.ROLE_SETTINGS) {
+                            RoleSettingsScreen(onBack = { navController.popBackStack() })
                         }
                         composable(AppRoutes.VOICE_HUB) {
                             VoiceHubScreen(onBack = { navController.popBackStack() })

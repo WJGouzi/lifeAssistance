@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,8 +62,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +93,8 @@ import com.lifeassistance.core.notify.KeepAliveStatus
 import com.lifeassistance.core.notify.OriginOsBackgroundOption
 import com.lifeassistance.core.notify.OriginOsKeepAliveChecker
 import com.lifeassistance.core.ui.BackNavigationHeader
+import com.lifeassistance.core.ui.CompanionRole
+import com.lifeassistance.core.ui.CompanionRoleRepository
 import com.lifeassistance.core.ui.ProfileGender
 import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
 import com.lifeassistance.core.ui.ProfilePreferencesRepository
@@ -123,12 +128,18 @@ class SystemSettingsViewModel @Inject constructor(
     private val voicePackRepository: VoicePackRepository,
     private val backupManager: BackupManager,
     private val profilePreferences: ProfilePreferencesRepository,
+    private val companionRoleRepository: CompanionRoleRepository,
     private val training: PcTrainingSession,
     val keepAliveChecker: OriginOsKeepAliveChecker,
 ) : ViewModel() {
 
     private val keepAliveTrigger = MutableStateFlow(0)
     val gender = profilePreferences.gender.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val companionRole = companionRoleRepository.role.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        CompanionRole.LIN,
+    )
     val hasTrainingSession = training.hasSession
 
     val uiState = combine(
@@ -201,11 +212,13 @@ fun SystemSettingsScreen(
     onBack: () -> Unit,
     onOpenVoiceHub: () -> Unit,
     onOpenToolManagement: () -> Unit,
+    onOpenRoleSettings: () -> Unit,
     onOpenAbout: () -> Unit,
     viewModel: SystemSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val gender by viewModel.gender.collectAsStateWithLifecycle()
+    val companionRole by viewModel.companionRole.collectAsStateWithLifecycle()
     val hasTrainingSession by viewModel.hasTrainingSession.collectAsStateWithLifecycle(initialValue = false)
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -438,6 +451,69 @@ fun SystemSettingsScreen(
                     }
                     if (hasTrainingSession) {
                         Text("本次训练结算后可修改。", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onOpenRoleSettings),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "🧑‍⚕️ 角色设置",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "切换 ›",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(companionRole.avatarRes),
+                                contentDescription = companionRole.displayName,
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp)),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "${companionRole.displayName} · ${companionRole.style}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "「${companionRole.greeting}」",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
 

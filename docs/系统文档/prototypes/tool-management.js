@@ -1,6 +1,7 @@
 const toolDefinitions = new Map([
   ['pc-trainer', {name: 'PC 肌训练', icon: '💪', cardId: 'dashboard-training-tool', reminders: true}],
   ['daily-briefing', {name: '每日简报', icon: '📰', cardId: 'dashboard-briefing-tool'}],
+  ['neck_shoulder_care', {name: '肩颈保健', icon: {src: 'shoulder-care-media/tool-icon.png'}, cardId: 'dashboard-shoulder-tool', reminders: true}],
 ]);
 const toolIconChoices = [
   ['heart', '爱心', '❤️'], ['target', '目标', '🎯'], ['timer', '计时', '⏱️'],
@@ -25,8 +26,19 @@ function readToolLayout() {
   return {order: [...new Set([...order, ...defaultToolOrder])], hidden, icons};
 }
 
-function toolGlyph(id, icon) {
+function selectedToolIcon(id, icon) {
   return toolIconChoices.find(([key]) => key === icon)?.[2] ?? toolDefinitions.get(id).icon;
+}
+
+function renderToolIcon(target, icon) {
+  if (typeof icon === 'string') {
+    target.textContent = icon;
+    return;
+  }
+  const image = node('img', '', 'tool-icon-image');
+  image.src = icon.src;
+  image.alt = '';
+  target.replaceChildren(image);
 }
 
 function toolIsHidden(id) {
@@ -34,7 +46,7 @@ function toolIsHidden(id) {
 }
 
 function toolHasRunningTask(id) {
-  return id === 'pc-trainer' && Boolean(session);
+  return (id === 'pc-trainer' && Boolean(session)) || (id === 'neck_shoulder_care' && shoulderCare.active());
 }
 
 function renderManagedToolAvailability() {
@@ -74,7 +86,7 @@ function renderToolLayout() {
   updateToolOrder(home, toolLayout.order.map(id => byId(toolDefinitions.get(id).cardId)));
   for (const [id, tool] of toolDefinitions) {
     byId(tool.cardId).hidden = toolIsHidden(id);
-    byId('home-icon-' + id).textContent = toolGlyph(id, toolLayout.icons[id]);
+    renderToolIcon(byId('home-icon-' + id), selectedToolIcon(id, toolLayout.icons[id]));
   }
   renderManagedTools();
   byId('overview-line').hidden = toolIsHidden('pc-trainer');
@@ -91,9 +103,9 @@ function renderManagedTools() {
   const {order, icons} = editableToolLayout();
   updateToolOrder(byId('managed-tools'), order.map(id => toolRows.get(id).row));
   for (const [id, {icon, iconPreview}] of toolRows) {
-    const glyph = toolGlyph(id, icons[id]);
-    icon.textContent = glyph;
-    iconPreview.textContent = glyph;
+    const selected = selectedToolIcon(id, icons[id]);
+    renderToolIcon(icon, selected);
+    renderToolIcon(iconPreview, selected);
   }
   renderManagedToolAvailability();
 }
@@ -247,15 +259,16 @@ function openToolIconPicker(id, origin) {
   let draft = editableToolLayout().icons[id] ?? '';
   byId('tool-icon-panel').hidden = false;
   byId('tool-icon-preview-name').textContent = tool.name;
-  preview.textContent = toolGlyph(id, draft);
+  renderToolIcon(preview, selectedToolIcon(id, draft));
   options.replaceChildren();
-  for (const [key, name, glyph] of [['', '默认', tool.icon], ...toolIconChoices]) {
+  for (const [key, name, icon] of [['', '默认', tool.icon], ...toolIconChoices]) {
     const option = button('', () => {
       draft = key;
-      preview.textContent = glyph;
+      renderToolIcon(preview, icon);
       for (const item of options.children) item.setAttribute('aria-pressed', String(item === option));
     }, 'tool-icon-option');
-    const symbol = node('span', glyph);
+    const symbol = node('span');
+    renderToolIcon(symbol, icon);
     symbol.setAttribute('aria-hidden', 'true');
     option.append(symbol, node('span', name));
     option.setAttribute('aria-pressed', String(key === draft));
@@ -440,4 +453,7 @@ function setupToolManagement() {
   setToolEditing(false);
   enableManagedToolDrag(list);
   renderToolLayout();
+  const lock = button('肩颈保健隐私锁', shoulderCare.toggleLock, 'sec-btn');
+  lock.id = 'shoulder-lock-setting';
+  list.after(lock);
 }
