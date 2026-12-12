@@ -70,8 +70,8 @@
       femur: { base: 0x7f94c7, alpha: .42, order: 0 },
       rib: { base: 0x83a0d8, alpha: .38, order: 0 },
       spine: { base: 0x7284ad, alpha: .37, order: 0 },
-      glute: { base: 0x51578f, active: 0xe87837, alpha: .14, order: 2 },
-      adductor: { base: 0x5966aa, active: 0xef8f42, alpha: .19, order: 2 },
+      glute: { base: 0x51578f, active: 0xf0a83a, alpha: .14, order: 2 },
+      adductor: { base: 0x5966aa, active: 0xf2b750, alpha: .19, order: 2 },
       bladder: { base: 0x627ac3, alpha: .36, order: 3 },
       rectum: { base: 0x7658a1, alpha: .38, order: 3 },
       coccygeus: { base: 0x575aab, alpha: .55, order: 4 },
@@ -81,8 +81,8 @@
       vagina: { base: 0xd455a0, alpha: .75, order: 5 },
       urethra: { base: 0x95a9e4, alpha: .66, order: 7 },
       diaphragm: { base: 0xb680fe, active: 0xeaaeff, alpha: .95, order: 8 },
-      levator: { base: 0x2d9999, active: 0x5efdd5, alpha: .95, order: 8 },
-      puborectalis: { base: 0x398cae, active: 0x66f5c8, alpha: .95, order: 9 }
+      levator: { base: 0x2a8f94, active: 0xd97757, alpha: .95, order: 8 },
+      puborectalis: { base: 0x2f9ca0, active: 0xe88c68, alpha: .95, order: 9 }
     };
     const landmarks = {
       bladder: ['膀胱', 'left', '#acbde3', true],
@@ -279,7 +279,7 @@
         }
         material.opacity = opacity;
         material.color.copy(base).lerp(active, highlight);
-        material.emissiveIntensity = highlight * .34;
+        material.emissiveIntensity = highlight * .24;
         shape(part, change);
       }
     }

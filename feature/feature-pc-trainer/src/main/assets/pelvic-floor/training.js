@@ -60,8 +60,8 @@ const root = document.getElementById('pelvic-floor-training');
       sphincter: { color: 0x7259a9, opacity: [.38, .43], order: 7,  roughness: .66 },
       obturator: { color: 0x53558d, opacity: [.10, .13], order: 1,  roughness: .77 },
       coccygeus: { color: 0x575aab, opacity: [.83, .78], order: 8,  roughness: .63 },
-      levator:   { color: 0x247c88, active: 0x45f8d2, opacity: [1, 1], order: 15, roughness: .51, glow: .11 },
-      sling:     { color: 0x26a696, active: 0x87ffe8, opacity: [1, 1], order: 16, roughness: .49, glow: .12 }
+      levator:   { color: 0x2a8f94, active: 0xd97757, opacity: [1, 1], order: 15, roughness: .52, glow: .12 },
+      sling:     { color: 0x2f9ca0, active: 0xe88c68, opacity: [1, 1], order: 16, roughness: .50, glow: .13 }
     };
     const anatomyLabels = {
       pubis:     ['耻骨', 'left', 'bone', true],
@@ -280,9 +280,9 @@ const root = document.getElementById('pelvic-floor-training');
         const style = rendering[role];
         if (style.active) {
           activeMuscleColor.setHex(style.active);
-          mesh.material.color.setHex(style.color).lerp(activeMuscleColor, lift * .74);
-          mesh.material.emissive.copy(activeMuscleColor);
-          mesh.material.emissiveIntensity = style.glow + lift * .61;
+          mesh.material.color.setHex(style.color).lerp(activeMuscleColor, lift * .86);
+          mesh.material.emissive.setHex(0x7a331d);
+          mesh.material.emissiveIntensity = style.glow + lift * .24;
         }
       }
     }
