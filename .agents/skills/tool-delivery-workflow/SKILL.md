@@ -1,11 +1,7 @@
 ---
 name: tool-delivery-workflow
 description: >-
-  End-to-end delivery SOP for the lifeAssistance (lifeTools) Android project,
-  with tiered lanes for new tools, feature iterations, UI/UX tweaks, bug fixes,
-  doc sync, and Git releases. Use whenever the user pitches a new tool idea,
-  iterates on an existing tool, fixes bugs or tweaks behavior that may require
-  verification/doc sync, asks to build an APK, or prepares a version release.
+  生活助手（lifeAssistance / lifeTools）Android 项目端到端交付标准流程，涵盖新工具开发、功能迭代、界面交互调整、问题修复、文档同步、跨工作区打包与 Git 封版发布。发起新工具构思、现有工具迭代、问题修复、APK 打包或版本封版时使用。
 ---
 
 # 生活助手（lifeTools）工具端到端交付标准
@@ -20,11 +16,11 @@ description: >-
 | --- | --- | --- |
 | **完整路径** | 新增工具、重大功能迭代 | 完整执行 **阶段 1 → 7**，严格遵守阶段 3 编码前确认闸门 |
 | **局部迭代路径** | 已有工具新增开关/局部 UI 调整/交互路径变化 | **精简阶段 1**（对齐改动范围）→ **阶段 2/3**（仅更新受影响的 PRD 小节与 HTML 原型/截图并确认）→ **阶段 4 → 7** |
-| **轻量修复路径** | 纯修 Bug、文案/样式微调、性能或设备兼容修复（不改变页面结构与核心交互） | **跳过阶段 1–3**，直接执行 **阶段 4/5**（定位修复 + 构建/真机验证）→ **阶段 6**（仅同步受影响的 PRD/验收记录/原型）→ 按 `fix(...)` 提交（封版时再走阶段 7） |
+| **轻量修复路径** | 纯问题修复、文案/样式微调、性能或设备兼容修复（不改变页面结构与核心交互） | **跳过阶段 1–3**，直接执行 **阶段 4/5**（定位修复 + 构建/真机验证）→ **阶段 6**（仅同步受影响的 PRD/验收记录/原型）→ 按 `fix(...)` 提交（封版时再走阶段 7） |
 
 > 若「轻量修复路径」在排查中发现必须改动 UI 布局或交互路径，立即触发下方的**突发阻塞与方案回溯机制**，升级为「局部迭代路径」并先获用户确认。
 
-## 阶段 1：需求澄清与边界确认（Idea → Scope）
+## 阶段 1：需求澄清与边界确认
 
 1. 明确工具定位、核心使用场景与目标体验（基准设备：`vivo X200 Pro mini`，Android API 28–35）。
 2. 与用户逐项确认**底座集成清单**：
@@ -37,6 +33,8 @@ description: >-
 3. 存在设计分歧或未决项时，先向用户提问对齐，再进入阶段 2。
 
 ## 阶段 2：PRD 文档、UI 截图与交互式 HTML 原型
+
+> **文档语言要求**：所有项目文档必须使用中文编写，严禁随意使用英文；仅 PRD 或较强专业领域术语、技术标识符、命令与路径可保留英文。
 
 1. **编写 PRD**：
    - 新工具创建 `docs/工具文档/<工具中文名>/PRD.md`（结构参考 `docs/工具文档/每日简报/PRD.md`：产品定位、首页卡片与底座集成、主页面与二级页规格、与训练浮窗共存、边界与非目标、验收清单）。
@@ -65,7 +63,7 @@ description: >-
    - 如涉及 3D 视图，严格遵守 `AGENTS.md` 中的「三维交互规则」。
    - 严禁将敏感文件纳入 Git（`local.properties`、`*.jks`、`*.keystore`、`signing.properties`、`secrets.properties`、`nas_config.json`）。
 
-## 阶段 5：构建验证、联调与 Bug 修复
+## 阶段 5：构建验证、联调与问题修复
 
 1. **本地构建与单测**（macOS 使用 JDK 17）：
    ```bash
@@ -76,13 +74,13 @@ description: >-
 2. **真机 / 模拟器验收**：
    - 真机调试和验收只安装当前调试分支构建的 Debug APK。先核对 APK 包名为 `com.wj.personalAssistance.debug` 且 `debuggable=true`，再指定设备序列号安装。保留手机上的 Release 包及其数据，安装后核对两版共存。 [真机调试规则](../../../AGENTS.md#真机调试规则)
    - 逐项核对 PRD 中的「验收清单」，覆盖正常流程、返回键栈、断网/异常态、隐私遮罩与训练浮窗共存。
-3. **Bug 修复与回归**：
-   - 发现问题后定位根因、修复并复测，按 Conventional Commits（`fix(<scope>): <subject>`）提交；如交互行为因技术约束有微调，记录待同步至文档。
+3. **问题修复与回归**：
+   - 发现问题后定位根因、修复并复测，按约定式提交规范（`fix(<scope>): <subject>`）提交；如交互行为因技术约束有微调，记录待同步至文档。
 4. **跨聊天交接**。验证后提交本任务的代码及相关文档，在交付回复中说明改动、来源分支与提交号、验证结果和待验项。进行中的工作在回复中说明当前状态。
 
 ## 突发阻塞与方案回溯机制（开发/联调中触发）
 
-当阶段 4（编码）或阶段 5（联调/修 Bug）发现先前约定的诉求无可靠技术解法、触发系统/设备硬限制或体验严重受损时，按以下闭环处理：
+当阶段 4（编码）或阶段 5（联调/问题修复）发现先前约定的诉求无可靠技术解法、触发系统/设备硬限制或体验严重受损时，按以下闭环处理：
 
 1. **暂停并上报**：停止强行绕过，**禁止擅自改动 UI 或悄悄砍功能**。向用户说明阻塞根因，并提供 2–3 个备选方案（如「调整 UI/交互」「替换技术方案/降级实现」「延期至下版本」），写明各自的体验影响与代价。
 2. **分级回溯**：
@@ -125,7 +123,7 @@ description: >-
      ./gradlew testDebugUnitTest :app:assembleDebug :app:assembleRelease
      ```
    - 确保本地产出最新、可直接拿去安装使用的 APK（优先给出已签名的 Release APK；若未配置 Release 签名，则明确给出可直接安装的 `app/build/outputs/apk/debug/app-debug.apk` 路径）。
-3. **合并发布与打 Tag**：
+3. **合并发布与打标签**：
    - 将验证通过的提交合并至 `main`，在发布提交上创建小写 `v` 前缀的附注标签（如 `git tag -a v1.2.0 -m "Release v1.2.0"`），并推送 `main` 与标签。
 4. **同步下一开发版本**：
    - 将发布提交同步回 `develop`，单独提交下一版本的 `versionName` 并递增 `versionCode`（`chore(release): start vX.Y.Z development`），推送 `develop`。

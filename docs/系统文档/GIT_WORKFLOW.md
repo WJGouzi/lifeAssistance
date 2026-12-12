@@ -64,17 +64,17 @@ develop     ──●──●───────────────●�
 
 | 分支 | 用途 | 规则 |
 | :--- | :--- | :--- |
-| `main` | **稳定发布分支** | 始终保持可编译、可安装运行的状态；每次发版打 Tag（如 `v1.0.0`） |
+| `main` | **稳定发布分支** | 始终保持可编译、可安装运行的状态；每次发版打标签（如 `v1.0.0`） |
 | `develop` | **日常开发集成分支** | 新功能与修复合入此分支联调，测试通过后合并至 `main` |
 | `feat/<module>-<desc>` | **功能开发分支** | 如 `feat/core-notify`、`feat/pc-trainer-3d` |
-| `fix/<desc>` | **Bug 修复分支** | 如 `fix/headset-disconnect-pause` |
+| `fix/<desc>` | **问题修复分支** | 如 `fix/headset-disconnect-pause` |
 | `docs/<desc>` | **文档更新分支** | 如 `docs/prd-v1.0.0` |
 
 ---
 
-## 4. Commit 提交规范
+## 4. 提交规范
 
-采用 **Conventional Commits** 格式：`<type>(<scope>): <subject>`
+采用 **约定式提交（Conventional Commits）** 格式：`<type>(<scope>): <subject>`
 
 - `docs`: 文档新增或修改（如 `docs(prd): add V1.0.0 product requirements`）
 - `feat`: 新功能（如 `feat(pc-trainer): implement headset detection gate`）
@@ -148,7 +148,7 @@ export LIFETOOLS_SIGNING_PROPERTIES="$HOME/.android/lifetools/signing.properties
 ./gradlew :app:assembleRelease
 ```
 
-有签名配置时，产物是 `app/build/outputs/apk/release/app-release.apk`。无签名配置时，`assembleRelease` 仍可生成用于构建验证的 unsigned APK。封版前用 `apksigner verify --print-certs` 核对产物的签名证书。
+有签名配置时，产物是 `app/build/outputs/apk/release/app-release.apk`。无签名配置时，`assembleRelease` 仍可生成用于构建验证的未签名 APK。封版前用 `apksigner verify --print-certs` 核对产物的签名证书。
 
 **保留旧 Debug 数据。** 先从 App 导出一份 JSON 留存，再核对手机内旧 APK 与原 Debug 密钥库的证书 SHA-256 指纹。已安装 APK 的路径可用 `adb shell pm path com.wj.personalAssistance` 查询。将其中的 `base.apk` 拉到本地，用 `apksigner verify --print-certs` 查看指纹。用相同命令检查当初用该 Debug 密钥签出的 APK。若指纹不同，需要找回实际使用过的原密钥。当前 JSON 备份仅支持导出。 [本地导出与 NAS 备份](./NAS_BACKUP.md)
 
