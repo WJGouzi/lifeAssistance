@@ -4,6 +4,7 @@
 
 - 真机调试和验收只允许安装当前调试分支构建的 Debug APK。安装前检查 APK 清单，确认包名是 `com.wj.personalAssistance.debug` 且 `debuggable=true`。校验未通过时停止安装。
 - 手机上的 Release 包 `com.wj.personalAssistance` 和应用数据必须保留。调试期间禁止对该包执行覆盖安装、卸载或清除数据。安装时用 ADB 序列号指定目标真机，安装后核对测试版和已安装的正式版可共存。
+- 封版完成后的真机推送默认安装已签名的 Release APK（`com.wj.personalAssistance`）。安装前须核对包名、版本号及 Release 正式签名（`apksigner verify`），确认通过后用 `adb -s <序列号> install -r` 覆盖升级并保留原有应用数据；严禁执行卸载或清除数据。
 
 ## 三维交互规则
 
