@@ -24,8 +24,8 @@ android {
         applicationId = "com.wj.personalAssistance"
         minSdk = 28
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.2.2.1"
+        versionCode = 8
+        versionName = "1.2.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
