@@ -2,6 +2,7 @@ package com.lifeassistance.feature.shouldercare
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -10,16 +11,20 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -74,12 +79,19 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.lifeassistance.core.ui.R as CoreUiR
+import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -227,6 +239,13 @@ fun ShoulderCareHomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ShoulderTopBar(title = "肩颈保健", onBack = onBack) {
+                IconButton(onClick = onOpenPlans) {
+                    Icon(
+                        painter = painterResource(CoreUiR.drawable.ic_training_plan_cards),
+                        contentDescription = "训练计划",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 IconButton(onClick = onOpenHandbook) {
                     Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "保养手册")
                 }
@@ -377,19 +396,7 @@ fun ShoulderCareHomeScreen(
                         )
                     }
 
-                    // Pure icon button for Training Plans (no text label)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                    ) {
-                        IconButton(onClick = onOpenPlans) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                                contentDescription = "训练计划",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
@@ -1361,17 +1368,15 @@ fun ShoulderRemindersScreen(
                 )
             }
             reminders.forEach { item ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { editingReminder = item },
+                ShoulderSwipeToDeleteRow(
+                    title = item.title,
+                    onDelete = { scope.launch { viewModel.deleteReminder(item.id) } },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editingReminder = item }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -1392,21 +1397,85 @@ fun ShoulderRemindersScreen(
                             checked = item.enabled,
                             onCheckedChange = { checked -> viewModel.toggleReminder(item.id, checked) },
                         )
-                        IconButton(
-                            onClick = {
-                                scope.launch { viewModel.deleteReminder(item.id) }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "删除${item.title}",
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
                     }
                 }
             }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "点击提醒可修改标题和时间，左滑可删除。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ShoulderSwipeToDeleteRow(
+    title: String,
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val deleteWidthDp = 76.dp
+    val deleteWidthPx = with(LocalDensity.current) { deleteWidthDp.toPx() }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    val animatedOffset = animateFloatAsState(offsetX, label = "肩颈提醒滑动位置")
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(16.dp))
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("删除$title") {
+                        onDelete()
+                        true
+                    },
+                )
+            },
+    ) {
+        if (offsetX < 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(deleteWidthDp)
+                    .fillMaxHeight()
+                    .background(Color(0xFFEF4444))
+                    .clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("删除", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(animatedOffset.value.roundToInt(), 0) }
+                .pointerInput(deleteWidthPx) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            offsetX = (offsetX + dragAmount).coerceIn(-deleteWidthPx, 0f)
+                        },
+                        onDragEnd = {
+                            offsetX = if (offsetX < -deleteWidthPx * 0.4f) -deleteWidthPx else 0f
+                        },
+                        onDragCancel = { offsetX = 0f },
+                    )
+                },
+            content = content,
+        )
     }
 }
 

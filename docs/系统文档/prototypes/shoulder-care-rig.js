@@ -123,12 +123,12 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
     `);
   };
 
-  // Layer 2: High-visibility luminous target muscles with fiber striation, Fresnel rim & contractile swell.
-  const muscleBaseColor=new T.Color(0x22c9be);
-  const muscleActiveColor=new T.Color(0x66ffe0);
-  const musclePeakColor=new T.Color(0xb6fff2);
-  const muscleRestEmissive=new T.Color(0x148c88);
-  const muscleActiveEmissive=new T.Color(0x3ef7d0);
+  // Layer 2: Calm satin teal -> warm matte coral active muscle palette (zero neon glare, crisp 3D depth).
+  const muscleBaseColor=new T.Color(0x2a8f94);
+  const muscleActiveColor=new T.Color(0xd97757);
+  const musclePeakColor=new T.Color(0xe88c68);
+  const muscleRestEmissive=new T.Color(0x103c42);
+  const muscleActiveEmissive=new T.Color(0x7a331d);
   const contextMuscleColor=new T.Color(0x575aab);
   const contextMuscleEmissive=new T.Color(0x282a60);
 
@@ -143,7 +143,7 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
         varying vec3 vMuscleNorm;
       `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         vMusclePos=position;
-        transformed+=normalize(objectNormal)*(uAct*0.032);
+        transformed+=normalize(objectNormal)*(uAct*0.022);
       `).replace('#include <defaultnormal_vertex>',`#include <defaultnormal_vertex>
         vMuscleNorm=normalize(transformedNormal);
       `);
@@ -151,13 +151,15 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
         varying vec3 vMusclePos;
         varying vec3 vMuscleNorm;
       `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-        float fiber=sin((vMusclePos.y*28.0+vMusclePos.x*14.0+vMusclePos.z*10.0))*0.075;
+        float fiber=sin((vMusclePos.y*30.0+vMusclePos.x*14.0+vMusclePos.z*10.0))*0.095;
         diffuseColor.rgb*=1.0+fiber;
-        float mRim=pow(1.0-clamp(abs(vMuscleNorm.z),0.0,1.0),1.85);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.76,1.0,0.95),mRim*(0.42+0.32*uAct));
+        float mRim=pow(1.0-clamp(abs(vMuscleNorm.z),0.0,1.0),2.2);
+        vec3 rimTint=mix(vec3(0.42,0.84,0.86),vec3(0.96,0.72,0.58),uAct);
+        diffuseColor.rgb=mix(diffuseColor.rgb,rimTint,mRim*(0.16+0.14*uAct));
       `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        float eRim=pow(1.0-clamp(abs(vMuscleNorm.z),0.0,1.0),2.0);
-        totalEmissiveRadiance+=vec3(0.24,0.95,0.82)*eRim*(0.30+0.48*uAct);
+        float eRim=pow(1.0-clamp(abs(vMuscleNorm.z),0.0,1.0),2.4);
+        vec3 eTint=mix(vec3(0.08,0.34,0.36),vec3(0.48,0.20,0.10),uAct);
+        totalEmissiveRadiance+=eTint*eRim*(0.14+0.18*uAct);
       `);
     };
   }
@@ -202,9 +204,9 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
     const mat=track(new T.MeshStandardMaterial({
       color:muscleBaseColor.clone(),
       emissive:muscleRestEmissive.clone(),
-      emissiveIntensity:.46,
-      roughness:.38,
-      metalness:.06,
+      emissiveIntensity:.16,
+      roughness:.52,
+      metalness:.04,
       transparent:true,
       opacity:.98,
       depthWrite:true,
@@ -333,9 +335,9 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
         const sideFactor=sideAware && side!==0 ? (entry.side===side?1:.22) : 1;
         const level=T.MathUtils.clamp(activation*sideFactor,0,1);
         entry.actUniform.value=level;
-        entry.mat.color.copy(muscleBaseColor).lerp(level>.62?musclePeakColor:muscleActiveColor,level);
+        entry.mat.color.copy(muscleBaseColor).lerp(level>.72?musclePeakColor:muscleActiveColor,level);
         entry.mat.emissive.copy(muscleRestEmissive).lerp(muscleActiveEmissive,level);
-        entry.mat.emissiveIntensity=.45+level*.65;
+        entry.mat.emissiveIntensity=.16+level*.22;
         entry.mat.opacity=sideAware && side!==0 && entry.side!==side ? .42 : .98;
         entry.mat.depthWrite=entry.mat.opacity>.8;
         entry.mesh.renderOrder=16;

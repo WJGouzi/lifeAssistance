@@ -63,6 +63,7 @@ const shoulderCare = (() => {
     syncSystemRoleSummary();
     byId('shoulder-lock-badge').hidden=!locked;
     byId('shoulder-back').append(shoulderGlyph('back'));
+    byId('shoulder-plans-btn')?.append(shoulderGlyph('plans'));
     byId('shoulder-book').append(shoulderGlyph('book'));
     byId('shoulder-settings').append(shoulderGlyph('settings'));
     byId('shoulder-refs')?.append(shoulderGlyph('link'));
@@ -97,6 +98,10 @@ const shoulderCare = (() => {
     content().classList.remove('sc-workout-paused');
     footer().replaceChildren();
     footer().hidden=true;
+    if (byId('shoulder-plans-btn')) {
+      byId('shoulder-plans-btn').hidden=name!=='home';
+      byId('shoulder-plans-btn').onclick=()=>plans();
+    }
     byId('shoulder-book').hidden=name!=='home';
     byId('shoulder-settings').hidden=name!=='home';
     if (byId('shoulder-refs')) byId('shoulder-refs').hidden=true;
@@ -200,9 +205,6 @@ const shoulderCare = (() => {
       launch.append(ring,hint);
       hero.append(launch);
     }
-    const links=node('section','','sc-home-actions');
-    links.append(shoulderIcon('训练计划','list',plans));
-    hero.append(links);
     content().append(hero);
   }
 
