@@ -742,6 +742,7 @@
             <div class="sc-top-actions">
               <button id="shoulder-book" class="sc-icon-button" type="button" aria-label="保养手册" title="保养手册"></button>
               <button id="shoulder-settings" class="sc-icon-button" type="button" aria-label="设置" title="设置"></button>
+              <button id="shoulder-refs" class="sc-icon-button" type="button" aria-label="参考资料" title="参考资料" hidden></button>
             </div>
           </div>
           <div id="shoulder-content"></div>
@@ -774,6 +775,16 @@
               <button id="shoulder-role-close" class="sc-icon-button" type="button" aria-label="关闭" onclick="shoulderCare.closeRoleModal()"></button>
             </div>
             <div id="shoulder-role-list" class="sc-role-modal-list"></div>
+          </div>
+        </div>
+
+        <div id="modal-shoulder-refs" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="shoulder-refs-title" onclick="if(event.target===this) shoulderCare.closeRefsModal()">
+          <div class="sc-start-dialog sc-role-dialog" tabindex="-1">
+            <div class="row-between">
+              <h2 id="shoulder-refs-title">参考资料</h2>
+              <button id="shoulder-refs-close" class="sc-icon-button" type="button" aria-label="关闭" onclick="shoulderCare.closeRefsModal()"></button>
+            </div>
+            <div id="shoulder-refs-list" class="sc-role-modal-list"></div>
           </div>
         </div>
 

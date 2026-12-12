@@ -31,6 +31,7 @@ android {
 dependencies {
     implementation(project(":core:core-tool-api"))
     implementation(project(":core:core-ui"))
+    implementation(project(":core:core-notify"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.activity.compose)

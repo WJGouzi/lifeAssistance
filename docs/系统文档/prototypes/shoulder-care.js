@@ -65,7 +65,9 @@ const shoulderCare = (() => {
     byId('shoulder-back').append(shoulderGlyph('back'));
     byId('shoulder-book').append(shoulderGlyph('book'));
     byId('shoulder-settings').append(shoulderGlyph('settings'));
+    byId('shoulder-refs')?.append(shoulderGlyph('link'));
     byId('shoulder-role-close')?.append(shoulderGlyph('cross'));
+    byId('shoulder-refs-close')?.append(shoulderGlyph('cross'));
     const lockControl=byId('shoulder-lock-setting');
     lockControl.setAttribute('aria-pressed',String(locked));
     lockControl.textContent='肩颈保健隐私锁 · '+(locked?'已开启':'已关闭');
@@ -97,6 +99,7 @@ const shoulderCare = (() => {
     footer().hidden=true;
     byId('shoulder-book').hidden=name!=='home';
     byId('shoulder-settings').hidden=name!=='home';
+    if (byId('shoulder-refs')) byId('shoulder-refs').hidden=true;
     byId('shoulder-back').hidden=name==='training';
     byId('shoulder-book').onclick=()=>handbook(home);
     byId('shoulder-settings').onclick=()=>settings(home);
@@ -600,9 +603,31 @@ const shoulderCare = (() => {
       groups.get(chapter.group).append(shortcut(chapter.title,chapter.summary,()=>openChapter(id,()=>handbook(returnTo))));
     }
   }
+  function openRefsModal(sources) {
+    const modal=byId('modal-shoulder-refs');
+    const list=byId('shoulder-refs-list');
+    if (!modal||!list) return;
+    list.replaceChildren(...sources.map(openChapterSource));
+    byId(page).inert=true;
+    modal.classList.add('show');
+    modal.querySelector('.sc-start-dialog')?.focus();
+  }
+
+  function closeRefsModal() {
+    const modal=byId('modal-shoulder-refs');
+    if (!modal||!modal.classList.contains('show')) return;
+    modal.classList.remove('show');
+    byId(page).inert=false;
+  }
+
   function openChapter(id, returnTo=handbook) {
     const chapter=shoulderHandbook[id];
     show('chapter','保养手册',returnTo);
+    const refsBtn=byId('shoulder-refs');
+    if (refsBtn && chapter.sources?.length) {
+      refsBtn.hidden=false;
+      refsBtn.onclick=()=>openRefsModal(chapter.sources);
+    }
     formTitle(chapter.title,chapter.description);
     if (id==='motion'||id==='sleep') {
       releaseChapter=mountShoulderGuide(id, content(),mediaFailure);
@@ -633,7 +658,6 @@ const shoulderCare = (() => {
       return section;
     });
     card(...checks);
-    card(node('strong','中文参考资料'),...chapter.sources.map(openChapterSource));
     if (id!=='urgent') action('查看停止和就医提示',()=>openChapter('urgent',()=>openChapter(id,returnTo)),true);
   }
 
@@ -808,7 +832,7 @@ const shoulderCare = (() => {
     const token=++pcGeneration;
     shoulderPlayer.sequence(keys[session.phase],()=>pcGeneration===token&&pcSession===session,'pc').catch(()=>{});
   }
-  return {page,init,open,home,back,exit,settings,renderRoleSettings,openRoleSettings,returnFromRoleSettings,openRoleModal,closeRoleModal,refreshVoice,trainingVoiceId,active,pause,toggleLock,simulateReminder,toggleReminderPermission,setFailure,
+  return {page,init,open,home,back,exit,settings,renderRoleSettings,openRoleSettings,returnFromRoleSettings,openRoleModal,closeRoleModal,closeRefsModal,refreshVoice,trainingVoiceId,active,pause,toggleLock,simulateReminder,toggleReminderPermission,setFailure,
     observePc};
 })();
 function openRoleSettings(parent='page-sys-settings') { shoulderCare.openRoleSettings(parent); }

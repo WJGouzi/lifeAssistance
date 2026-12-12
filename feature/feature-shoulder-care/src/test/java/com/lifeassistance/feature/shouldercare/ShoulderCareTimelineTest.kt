@@ -23,7 +23,7 @@ class ShoulderCareTimelineTest {
         val balancedMins = ShoulderCareCatalog.estimatedMinutes(ShoulderCareCatalog.planById("balanced"))
 
         assertTrue("Neck plan should be 8-12 mins, was $neckMins", neckMins in 8..12)
-        assertTrue("Front plan should be 4-7 mins, was $frontMins", frontMins in 4..7)
+        assertTrue("Front plan should be 6-10 mins, was $frontMins", frontMins in 6..10)
         assertTrue("Balanced plan should be 13-17 mins, was $balancedMins", balancedMins in 13..17)
     }
 

@@ -242,7 +242,7 @@ object ShoulderCareCatalog {
 
     val plans: List<ShoulderPlan> = listOf(
         ShoulderPlan("neck", "颈肩基础", listOf("roll", "scap", "chin", "turn", "back", "chest")),
-        ShoulderPlan("front", "前侧肌群", listOf("nod", "raise", "wall")),
+        ShoulderPlan("front", "前侧肌群", listOf("chin", "nod", "raise", "wall", "chest")),
         ShoulderPlan("balanced", "颈肩综合", listOf("roll", "scap", "chin", "turn", "back", "chest", "nod", "raise", "wall")),
     )
 

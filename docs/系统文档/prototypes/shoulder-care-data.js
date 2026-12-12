@@ -51,7 +51,7 @@ const shoulderLessons = {
 
 const shoulderTrainingPlans = {
   neck: {name:'颈肩基础', lessons:['roll','scap','chin','turn','back','chest']},
-  front: {name:'前侧肌群', lessons:['nod','raise','wall']},
+  front: {name:'前侧肌群', lessons:['chin','nod','raise','wall','chest']},
   balanced: {name:'颈肩综合', lessons:['roll','scap','chin','turn','back','chest','nod','raise','wall']}
 };
 

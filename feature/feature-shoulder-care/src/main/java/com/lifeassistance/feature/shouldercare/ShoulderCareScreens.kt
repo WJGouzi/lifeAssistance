@@ -29,23 +29,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -108,6 +115,12 @@ class ShoulderCareViewModel @Inject constructor(
         initialValue = CompanionRole.LIN,
     )
 
+    val reminders = preferences.reminders.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
     fun selectPlan(planId: String) {
         viewModelScope.launch { preferences.setSelectedPlanId(planId) }
     }
@@ -115,6 +128,17 @@ class ShoulderCareViewModel @Inject constructor(
     fun selectRole(role: CompanionRole) {
         viewModelScope.launch { roleRepository.setRole(role) }
     }
+
+    fun toggleReminder(id: String, enabled: Boolean) {
+        viewModelScope.launch { preferences.toggleReminder(id, enabled) }
+    }
+
+    fun deleteReminder(id: String) {
+        viewModelScope.launch { preferences.deleteReminder(id) }
+    }
+
+    suspend fun upsertReminder(existingId: String?, title: String, hour: Int, minute: Int): String? =
+        preferences.upsertReminder(existingId, title, hour, minute)
 }
 
 @Composable
@@ -218,18 +242,22 @@ fun ShoulderCareHomeScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Top Plan & Clickable Role Avatar (no speaker button on home)
+            // Full-height hero launch card eliminating awkward bottom whitespace
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Row(
@@ -240,7 +268,7 @@ fun ShoulderCareHomeScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = plan.name,
-                                fontSize = 18.sp,
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -264,7 +292,7 @@ fun ShoulderCareHomeScreen(
                                 contentScale = ContentScale.Crop,
                                 alignment = Alignment.TopCenter,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(38.dp)
                                     .clip(CircleShape)
                                     .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
                             )
@@ -276,18 +304,21 @@ fun ShoulderCareHomeScreen(
                         }
                     }
 
-                    // Press-and-hold 1.2s circular launch ring
+                    // Centered Press-and-hold 1.2s circular launch ring + concise lesson preview
                     val accent = MaterialTheme.colorScheme.primary
                     val trackColor = accent.copy(alpha = 0.25f)
                     val scope = rememberCoroutineScope()
+                    val previewNames = remember(plan) {
+                        plan.lessonIds.map { ShoulderCareCatalog.lessonById(it).title }.joinToString(" · ")
+                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(172.dp)
+                                .size(196.dp)
                                 .pointerInput(Unit) {
                                     awaitEachGesture {
                                         awaitFirstDown(requireUnconsumed = false)
@@ -311,7 +342,7 @@ fun ShoulderCareHomeScreen(
                                 },
                         ) {
                             Canvas(Modifier.fillMaxSize()) {
-                                val stroke = Stroke(width = 14f, cap = StrokeCap.Round)
+                                val stroke = Stroke(width = 16f, cap = StrokeCap.Round)
                                 drawCircle(color = trackColor, style = stroke)
                                 if (holdProgress > 0f) {
                                     drawArc(
@@ -327,13 +358,22 @@ fun ShoulderCareHomeScreen(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = "长按开始训练",
                                 tint = accent,
-                                modifier = Modifier.size(56.dp),
+                                modifier = Modifier.size(62.dp),
                             )
                         }
                         Text(
                             text = "长按开始训练",
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = previewNames,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
 
@@ -344,7 +384,7 @@ fun ShoulderCareHomeScreen(
                     ) {
                         IconButton(onClick = onOpenPlans) {
                             Icon(
-                                imageVector = Icons.Rounded.FormatListBulleted,
+                                imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
                                 contentDescription = "训练计划",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -352,7 +392,6 @@ fun ShoulderCareHomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -429,7 +468,7 @@ private fun RolePickerModal(
                             }
                             IconButton(onClick = { onPlayGreeting(item) }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.VolumeUp,
+                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                                     contentDescription = "播放${item.displayName}欢迎语音",
                                     tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1165,9 +1204,13 @@ fun ShoulderWorkoutScreen(
 fun ShoulderSettingsScreen(
     onBack: () -> Unit,
     onOpenSystemRoleSettings: () -> Unit,
+    onOpenReminders: () -> Unit,
     viewModel: ShoulderCareViewModel = hiltViewModel(),
 ) {
     val role by viewModel.selectedRole.collectAsStateWithLifecycle()
+    val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val enabledCount = reminders.count { it.enabled }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { ShoulderTopBar("设置", onBack) },
@@ -1180,7 +1223,6 @@ fun ShoulderSettingsScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Read-only summary jumping to System Settings -> Role Settings (no voice pack picker)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -1211,6 +1253,274 @@ fun ShoulderSettingsScreen(
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+
+            // Activity Reminders entry matching prototype
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenReminders),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccessTime,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("活动提醒", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (enabledCount > 0) "已开启 $enabledCount 个时段" else "暂无开启的时段",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ShoulderRemindersScreen(
+    onBack: () -> Unit,
+    viewModel: ShoulderCareViewModel = hiltViewModel(),
+) {
+    val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var editingReminder by remember { mutableStateOf<ShoulderReminder?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    if (showAddDialog || editingReminder != null) {
+        ReminderEditorDialog(
+            initial = editingReminder,
+            onDismiss = {
+                showAddDialog = false
+                editingReminder = null
+            },
+            onSave = { title, hour, minute ->
+                viewModel.upsertReminder(editingReminder?.id, title, hour, minute)
+            },
+        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { ShoulderTopBar("活动提醒", onBack) },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Button(
+                    onClick = { showAddDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("添加提醒时间", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (reminders.isEmpty()) {
+                Text(
+                    text = "暂无提醒时段，点击下方按钮添加。",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            }
+            reminders.forEach { item ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { editingReminder = item },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = item.timeText,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = item.title,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = item.enabled,
+                            onCheckedChange = { checked -> viewModel.toggleReminder(item.id, checked) },
+                        )
+                        IconButton(
+                            onClick = {
+                                scope.launch { viewModel.deleteReminder(item.id) }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "删除${item.title}",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderEditorDialog(
+    initial: ShoulderReminder?,
+    onDismiss: () -> Unit,
+    onSave: suspend (title: String, hour: Int, minute: Int) -> String?,
+) {
+    val scope = rememberCoroutineScope()
+    var title by remember(initial) { mutableStateOf(initial?.title ?: "肩颈活动提醒") }
+    var hour by remember(initial) { mutableIntStateOf(initial?.hour ?: 15) }
+    var minute by remember(initial) { mutableIntStateOf(initial?.minute ?: 30) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = if (initial != null) "编辑提醒时间" else "添加提醒时间",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                // Hour & Minute Wheel-style Stepper
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TimeSpinnerColumn(
+                        value = hour,
+                        onIncrement = { hour = (hour + 1) % 24; errorText = null },
+                        onDecrement = { hour = (hour + 23) % 24; errorText = null },
+                    )
+                    Text(
+                        text = ":",
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    TimeSpinnerColumn(
+                        value = minute,
+                        onIncrement = { minute = (minute + 5) % 60; errorText = null },
+                        onDecrement = { minute = (minute + 55) % 60; errorText = null },
+                    )
+                }
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("提醒标题") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (errorText != null) {
+                    Text(
+                        text = errorText!!,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                val err = onSave(title, hour, minute)
+                                if (err != null) errorText = err else onDismiss()
+                            }
+                        },
+                    ) { Text("保存", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeSpinnerColumn(
+    value: Int,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onClick = onIncrement) {
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "增加")
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Text(
+                text = "%02d".format(value),
+                fontSize = 30.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        }
+        IconButton(onClick = onDecrement) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "减少")
         }
     }
 }
@@ -1281,10 +1591,48 @@ fun ShoulderChapterScreen(
     val context = LocalContext.current
     var activeLessonId by remember(chapterId) { mutableStateOf(chapter.demoLessonIds.firstOrNull()) }
     var showShell by remember { mutableStateOf(true) }
+    var showReferences by remember { mutableStateOf(false) }
+
+    if (showReferences) {
+        AlertDialog(
+            onDismissRequest = { showReferences = false },
+            title = { Text("参考资料") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    chapter.sources.forEach { (label, url) ->
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
+                                .padding(vertical = 4.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showReferences = false }) { Text("关闭") }
+            },
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ShoulderTopBar(chapter.title, onBack) },
+        topBar = {
+            ShoulderTopBar(chapter.title, onBack) {
+                if (chapter.sources.isNotEmpty()) {
+                    IconButton(onClick = { showReferences = true }) {
+                        Icon(Icons.Rounded.Link, contentDescription = "参考资料")
+                    }
+                }
+            }
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -1363,31 +1711,6 @@ fun ShoulderChapterScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(heading, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(body, fontSize = 13.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            if (chapter.sources.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("中文参考资料", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        chapter.sources.forEach { (label, url) ->
-                            Text(
-                                text = label,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.clickable {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    }
-                                },
-                            )
-                        }
                     }
                 }
             }

@@ -82,6 +82,7 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
   const defs=shoulderRigData.bones;
   const bones=defs.map(({name})=>{const bone=new T.Bone();bone.name=name;return bone;});
   const byName=Object.fromEntries(bones.map(bone=>[bone.name,bone]));
+  const worldHeads=Object.fromEntries(defs.map(({name,head})=>[name,vector(...head)]));
   defs.forEach(({head,parent},i)=>{
     const bone=bones[i];
     bone.position.fromArray(head);
@@ -91,31 +92,36 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
     } else actor.add(bone);
   });
   const neutral=bones.map(bone=>bone.position.clone());
+  const sharedSkeleton=new T.Skeleton(bones);
   const model=new T.SkinnedMesh(geometry,shellMat);
   model.frustumCulled=false;
   model.renderOrder=1;
   actor.add(model);
   actor.updateMatrixWorld(true);
-  model.bind(new T.Skeleton(bones));
+  model.bind(sharedSkeleton);
 
-  // Layer 1: Real BodyParts3D 4.0 anatomical bones (refined translucency so muscles dominate).
+  // Layer 1: Real BodyParts3D 4.0 anatomical bones (SkinnedMesh sharing model skeleton — zero detachment!).
   const boneMat=track(new T.MeshStandardMaterial({
-    color:0x7c91c9,
-    emissive:0x22305a,
-    emissiveIntensity:.08,
-    roughness:.80,
-    metalness:.04,
+    color:0x829ad6,
+    emissive:0x263868,
+    emissiveIntensity:.14,
+    roughness:.74,
+    metalness:.06,
     transparent:true,
-    opacity:.22,
+    opacity:.26,
     depthWrite:false,
     side:T.DoubleSide
   }));
-  const boneEdgeMat=track(new T.LineBasicMaterial({
-    color:0x879ee1,
-    transparent:true,
-    opacity:.16,
-    depthWrite:false
-  }));
+  boneMat.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 vBoneNorm;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>',`#include <defaultnormal_vertex>
+      vBoneNorm=normalize(transformedNormal);
+    `);
+    shader.fragmentShader='varying vec3 vBoneNorm;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float bRim=pow(1.-clamp(abs(vBoneNorm.z),0.,1.),2.0);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.84,1.),bRim*.52);
+      diffuseColor.a=clamp(diffuseColor.a+bRim*.22,0.,.52);
+    `);
+  };
 
   // Layer 2: High-visibility luminous target muscles with fiber striation, Fresnel rim & contractile swell.
   const muscleBaseColor=new T.Color(0x22c9be);
@@ -163,23 +169,32 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
     const geo=track(new T.BufferGeometry());
     geo.setAttribute('position',new T.BufferAttribute(positions,3));
     geo.setIndex(new T.BufferAttribute(decode(part.i,Uint16Array),1));
+    if (part.si && part.sw) {
+      geo.setAttribute('skinIndex',new T.BufferAttribute(decode(part.si,Uint8Array),4));
+      geo.setAttribute('skinWeight',new T.BufferAttribute(decode(part.sw,Uint8Array),4,true));
+    }
     geo.computeVertexNormals();
 
     const parentBone=byName[part.bone];
-    if (!parentBone) return;
-    const anchorObj=new T.Object3D();
-    anchorObj.position.fromArray(part.anchor);
-    parentBone.add(anchorObj);
-    partAnchors[part.name]=anchorObj;
+    if (parentBone) {
+      const anchorObj=new T.Object3D();
+      anchorObj.position.fromArray(part.anchor);
+      if (part.si && worldHeads[part.bone]) anchorObj.position.sub(worldHeads[part.bone]);
+      parentBone.add(anchorObj);
+      partAnchors[part.name]=anchorObj;
+    }
 
+    const useSkinned=Boolean(part.si && part.sw);
     if (part.role==='bone') {
-      const mesh=new T.Mesh(geo,boneMat);
+      const mesh=useSkinned?new T.SkinnedMesh(geo,boneMat):new T.Mesh(geo,boneMat);
+      mesh.frustumCulled=false;
       mesh.renderOrder=2;
-      const edges=track(new T.EdgesGeometry(geo,31));
-      const line=new T.LineSegments(edges,boneEdgeMat);
-      line.renderOrder=3;
-      mesh.add(line);
-      parentBone.add(mesh);
+      if (useSkinned) {
+        actor.add(mesh);
+        mesh.bind(sharedSkeleton);
+      } else if (parentBone) {
+        parentBone.add(mesh);
+      }
       return;
     }
 
@@ -196,9 +211,15 @@ function mountShoulderCoach(container, _coach, onFailure, {interactive=true, wor
       side:T.DoubleSide
     }));
     enhanceMuscleMaterial(mat,actUniform);
-    const mesh=new T.Mesh(geo,mat);
+    const mesh=useSkinned?new T.SkinnedMesh(geo,mat):new T.Mesh(geo,mat);
+    mesh.frustumCulled=false;
     mesh.renderOrder=16;
-    parentBone.add(mesh);
+    if (useSkinned) {
+      actor.add(mesh);
+      mesh.bind(sharedSkeleton);
+    } else if (parentBone) {
+      parentBone.add(mesh);
+    }
     if (!muscleGroups[part.role]) muscleGroups[part.role]=[];
     muscleGroups[part.role].push({name:part.name,side:part.side,mat,mesh,actUniform});
   }

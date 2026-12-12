@@ -28,6 +28,7 @@ object ShoulderCareRoutes {
     const val LESSON_DETAIL = "shoulder_care/lesson/{lessonId}"
     const val WORKOUT = "shoulder_care/workout/{planId}"
     const val SETTINGS = "shoulder_care/settings"
+    const val REMINDERS = "shoulder_care/reminders"
     const val HANDBOOK = "shoulder_care/handbook"
     const val CHAPTER = "shoulder_care/chapter/{chapterId}"
     const val SYSTEM_ROLE_SETTINGS = "role_settings"
@@ -44,6 +45,7 @@ class ShoulderCareToolPlugin @Inject constructor(
     override val icon = ToolIconType.HEALTH
     override val startRoute = ShoulderCareRoutes.HOME
     override val defaultLocked = false
+    override val hasScheduledReminders = true
     override val order = 30
     override val homeCardStyle = ToolHomeCardStyle.Status(footerText = "日常轻柔跟练")
 
@@ -108,6 +110,12 @@ class ShoulderCareToolPlugin @Inject constructor(
             ShoulderSettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenSystemRoleSettings = { navController.navigate(ShoulderCareRoutes.SYSTEM_ROLE_SETTINGS) },
+                onOpenReminders = { navController.navigate(ShoulderCareRoutes.REMINDERS) },
+            )
+        }
+        navGraphBuilder.composable(ShoulderCareRoutes.REMINDERS) {
+            ShoulderRemindersScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         navGraphBuilder.composable(ShoulderCareRoutes.HANDBOOK) {
