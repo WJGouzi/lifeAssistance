@@ -2,6 +2,7 @@ package com.lifeassistance.feature.shouldercare
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -96,10 +97,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.lifeassistance.core.notify.ReminderRepeatMode
+import com.lifeassistance.core.notify.ReminderRepeatSchedule
 import com.lifeassistance.core.ui.BackNavigationHeader
 import com.lifeassistance.core.ui.CompanionGreetingPlayer
 import com.lifeassistance.core.ui.CompanionRole
 import com.lifeassistance.core.ui.CompanionRoleRepository
+import com.lifeassistance.core.ui.ReminderRepeatLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -132,6 +136,16 @@ class ShoulderCareViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
+
+    val repeatSchedule = preferences.repeatSchedule.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ReminderRepeatSchedule(),
+    )
+
+    fun setRepeatSchedule(schedule: ReminderRepeatSchedule) {
+        viewModelScope.launch { preferences.setRepeatSchedule(schedule) }
+    }
 
     fun selectPlan(planId: String) {
         viewModelScope.launch { preferences.setSelectedPlanId(planId) }
@@ -846,6 +860,9 @@ fun ShoulderWorkoutScreen(
     var showStopConfirm by remember { mutableStateOf(false) }
     var stopHoldProgress by remember { mutableFloatStateOf(0f) }
 
+    // Block system back gesture during active training (exit only via intentional press-and-hold stop).
+    BackHandler(enabled = !completed) {}
+
     DisposableEffect(audioPlayer) {
         onDispose { audioPlayer.stop() }
     }
@@ -1310,6 +1327,7 @@ fun ShoulderRemindersScreen(
     viewModel: ShoulderCareViewModel = hiltViewModel(),
 ) {
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val repeatSchedule by viewModel.repeatSchedule.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var editingReminder by remember { mutableStateOf<ShoulderReminder?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -1329,7 +1347,24 @@ fun ShoulderRemindersScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ShoulderTopBar("活动提醒", onBack) },
+        topBar = {
+            ShoulderTopBar("活动提醒", onBack) {
+                ReminderRepeatLabel(
+                    label = repeatSchedule.topBarLabel,
+                    selectedModeIndex = repeatSchedule.mode.ordinal,
+                    customDaysMask = repeatSchedule.customDaysMask,
+                    onSelectEveryDay = {
+                        viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.EVERY_DAY))
+                    },
+                    onSelectWorkdays = {
+                        viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.WORKDAYS))
+                    },
+                    onSelectCustomDays = { mask ->
+                        viewModel.setRepeatSchedule(ReminderRepeatSchedule(ReminderRepeatMode.CUSTOM, mask))
+                    },
+                )
+            }
+        },
         bottomBar = {
             Box(
                 modifier = Modifier
@@ -1399,19 +1434,6 @@ fun ShoulderRemindersScreen(
                         )
                     }
                 }
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "点击提醒可修改标题和时间，左滑可删除。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(14.dp),
-                )
             }
         }
     }

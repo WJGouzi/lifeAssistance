@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lifeassistance.core.notify.LocalAlarmScheduler
+import com.lifeassistance.core.notify.ReminderRepeatRepository
+import com.lifeassistance.core.notify.ReminderRepeatSchedule
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -32,9 +34,13 @@ private val Context.shoulderCareDataStore by preferencesDataStore(name = "should
 class ShoulderCarePreferences @Inject constructor(
     @ApplicationContext private val context: Context,
     private val alarmScheduler: LocalAlarmScheduler,
+    private val repeatRepository: ReminderRepeatRepository,
 ) {
+    private val toolId = "neck_shoulder_care"
     private val selectedPlanKey = stringPreferencesKey("selected_plan_id")
     private val remindersKey = stringPreferencesKey("reminders_v1")
+
+    val repeatSchedule: Flow<ReminderRepeatSchedule> = repeatRepository.observe(toolId)
 
     private val defaultReminders = listOf(
         ShoulderReminder("default_morning", "上午肩颈活动", 10, 30, false),
@@ -94,13 +100,24 @@ class ShoulderCarePreferences @Inject constructor(
         return null
     }
 
+    suspend fun setRepeatSchedule(schedule: ReminderRepeatSchedule) {
+        repeatRepository.update(toolId, schedule)
+        val current = reminders.first()
+        saveAndSync(current, current, schedule.effectiveDaysMask)
+    }
+
     suspend fun deleteReminder(id: String) {
         val current = reminders.first()
         val updated = current.filterNot { it.id == id }
         saveAndSync(current, updated)
     }
 
-    private suspend fun saveAndSync(previous: List<ShoulderReminder>, next: List<ShoulderReminder>) {
+    private suspend fun saveAndSync(
+        previous: List<ShoulderReminder>,
+        next: List<ShoulderReminder>,
+        daysMaskOverride: Int? = null,
+    ) {
+        val daysMask = daysMaskOverride ?: repeatRepository.current(toolId).effectiveDaysMask
         context.shoulderCareDataStore.edit { prefs ->
             prefs[remindersKey] = encodeReminders(next)
         }
@@ -116,6 +133,7 @@ class ShoulderCarePreferences @Inject constructor(
                     hour = item.hour,
                     minute = item.minute,
                     label = item.title,
+                    daysMask = daysMask,
                 )
             }
         }

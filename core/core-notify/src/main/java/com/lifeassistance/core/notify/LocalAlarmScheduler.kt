@@ -27,6 +27,7 @@ class LocalAlarmScheduler @Inject constructor(
         const val EXTRA_MINUTE = "extra_minute"
         const val EXTRA_LABEL = "extra_label"
         const val EXTRA_TRIGGER_AT = "extra_trigger_at"
+        const val EXTRA_DAYS_MASK = "extra_days_mask"
     }
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -62,6 +63,7 @@ class LocalAlarmScheduler @Inject constructor(
         minute: Int,
         label: String,
         forceNextDay: Boolean = false,
+        daysMask: Int = ReminderRepeatSchedule.ALL_DAYS_MASK,
     ) {
         ensureNotificationChannel()
         val now = Calendar.getInstance()
@@ -73,9 +75,14 @@ class LocalAlarmScheduler @Inject constructor(
             if (forceNextDay || !after(now)) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
+            var guard = 0
+            while (!ReminderRepeatSchedule.matchesCalendarDay(daysMask, get(Calendar.DAY_OF_WEEK)) && guard < 7) {
+                add(Calendar.DAY_OF_YEAR, 1)
+                guard++
+            }
         }
         val triggerAtMillis = target.timeInMillis
-        val intent = buildReceiverIntent(requestCode, hour, minute, label)
+        val intent = buildReceiverIntent(requestCode, hour, minute, label, daysMask)
             .putExtra(EXTRA_TRIGGER_AT, triggerAtMillis)
         val mode = scheduleAlarm(requestCode, triggerAtMillis, intent)
         diagnostics.registered(requestCode, triggerAtMillis, mode)
@@ -141,11 +148,13 @@ class LocalAlarmScheduler @Inject constructor(
         hour: Int,
         minute: Int,
         label: String,
+        daysMask: Int = ReminderRepeatSchedule.ALL_DAYS_MASK,
     ): Intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
         action = ACTION_FIRE_REMINDER
         putExtra(EXTRA_REQUEST_CODE, requestCode)
         putExtra(EXTRA_HOUR, hour)
         putExtra(EXTRA_MINUTE, minute)
         putExtra(EXTRA_LABEL, label)
+        putExtra(EXTRA_DAYS_MASK, daysMask)
     }
 }

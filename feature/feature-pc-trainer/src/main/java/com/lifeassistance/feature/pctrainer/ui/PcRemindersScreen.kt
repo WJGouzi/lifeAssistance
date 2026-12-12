@@ -90,7 +90,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.lifeassistance.core.notify.ReminderRepeatMode
+import com.lifeassistance.core.notify.ReminderRepeatSchedule
 import com.lifeassistance.core.ui.BackNavigationHeader
+import com.lifeassistance.core.ui.ReminderRepeatLabel
 import com.lifeassistance.feature.pctrainer.data.DEFAULT_CUSTOM_REMINDER_TITLE
 import com.lifeassistance.feature.pctrainer.data.PcReminderPreset
 import com.lifeassistance.feature.pctrainer.data.PcTrainerReminderCoordinator
@@ -118,6 +121,16 @@ class PcRemindersViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PcTrainerState(),
     )
+
+    val repeatSchedule = coordinator.repeatSchedule.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ReminderRepeatSchedule(),
+    )
+
+    suspend fun setRepeatSchedule(schedule: ReminderRepeatSchedule) {
+        coordinator.setRepeatSchedule(schedule)
+    }
 
     fun hasActivePlan(state: PcTrainerState): Boolean = repository.resolveActivePlan(state) != null
 
@@ -158,6 +171,7 @@ fun PcRemindersScreen(
     viewModel: PcRemindersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val repeatSchedule by viewModel.repeatSchedule.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var pickerTarget by remember { mutableStateOf<TimePickerTarget?>(null) }
@@ -230,7 +244,31 @@ fun PcRemindersScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                BackNavigationHeader("训练定时提醒", onBack)
+                BackNavigationHeader("训练定时提醒", onBack) {
+                    ReminderRepeatLabel(
+                        label = repeatSchedule.topBarLabel,
+                        selectedModeIndex = repeatSchedule.mode.ordinal,
+                        customDaysMask = repeatSchedule.customDaysMask,
+                        onSelectEveryDay = {
+                            scope.launch {
+                                viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.EVERY_DAY))
+                                snackbarHostState.showSnackbar("已切换为每天提醒")
+                            }
+                        },
+                        onSelectWorkdays = {
+                            scope.launch {
+                                viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.WORKDAYS))
+                                snackbarHostState.showSnackbar("已切换为工作日提醒")
+                            }
+                        },
+                        onSelectCustomDays = { mask ->
+                            scope.launch {
+                                viewModel.setRepeatSchedule(ReminderRepeatSchedule(ReminderRepeatMode.CUSTOM, mask))
+                                snackbarHostState.showSnackbar("已更新自定义提醒日期")
+                            }
+                        },
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

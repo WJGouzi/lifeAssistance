@@ -52,6 +52,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val hour = intent.getIntExtra(LocalAlarmScheduler.EXTRA_HOUR, 8)
         val minute = intent.getIntExtra(LocalAlarmScheduler.EXTRA_MINUTE, 0)
         val label = intent.getStringExtra(LocalAlarmScheduler.EXTRA_LABEL).orEmpty()
+        val daysMask = intent.getIntExtra(LocalAlarmScheduler.EXTRA_DAYS_MASK, ReminderRepeatSchedule.ALL_DAYS_MASK)
         val scheduledAt = intent.getLongExtra(LocalAlarmScheduler.EXTRA_TRIGGER_AT, 0L).takeIf { it > 0L }
         val receivedAt = System.currentTimeMillis()
 
@@ -84,15 +85,21 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
                 alarmScheduler.ensureNotificationChannel()
 
-                // Reschedule tomorrow's exact alarm immediately so daily pushes are never missed,
-                // even if today's push is skipped due to no active training plan.
+                // Reschedule the next matching day's exact alarm immediately so scheduled pushes are never missed.
                 alarmScheduler.scheduleDailyReminder(
                     requestCode = requestCode,
                     hour = hour,
                     minute = minute,
                     label = label,
                     forceNextDay = true,
+                    daysMask = daysMask,
                 )
+
+                val todayDow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+                if (!ReminderRepeatSchedule.matchesCalendarDay(daysMask, todayDow)) {
+                    outcome = ReminderDeliveryOutcome.DISABLED
+                    return@launch
+                }
 
                 // Resolve per-tool customized content (returns null if no active training plan)
                 val content = deliveryGuard.resolveNotificationContent(requestCode, label)
@@ -131,7 +138,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
                 val notification = NotificationCompat.Builder(context, LocalAlarmScheduler.CHANNEL_REMINDER_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                    .setContentTitle(context.getString(R.string.reminder_notification_title_format, content.title))
+                    .setContentTitle(content.title)
                     .setContentText(content.body)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
