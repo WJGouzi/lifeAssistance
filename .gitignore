@@ -6,7 +6,7 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
-# Android / Local Config & Secrets (Strictly ignored per GIT_WORKFLOW.md)
+# Android / Local Config & Secrets (Strictly ignored per Git工作流与版本记录.md)
 local.properties
 *.jks
 *.keystore

@@ -101,7 +101,7 @@ class PcTrainerReminderCoordinator @Inject constructor(
         val privacyMode = privacyPreferencesRepository.settings.first().maskHomeOverview
         val preset = presetFor(requestCode)
 
-        // Copy synchronized with docs/工具文档/PC肌训练/REMINDER_COPY.md.
+        // Copy synchronized with docs/工具文档/PC肌训练/提醒文案规范.md.
         val (title, body) = if (privacyMode) {
             when (preset) {
                 PcReminderPreset.MORNING -> "生活助手" to "早安，今日晨间节奏打卡时间到了"

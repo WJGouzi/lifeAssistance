@@ -14,15 +14,15 @@
 
 ## 文档语言规范
 
-- 所有项目文档必须使用中文编写，严禁随意使用英文。仅 PRD 或具有较强专业领域属性的术语（如 Android、APK、API、Git、WebView、WebDAV、NAS、Wi-Fi、Three.js 等）、代码标识符、命令行与文件路径可保留英文。
+- 所有项目文档的文件名与正文内容必须使用中文编写，严禁随意使用英文。仅 `PRD`（如 `PRD.md`、`PRD_V1.0.0.md`）、仓库/工具约定入口（如 `README.md`、`AGENTS.md`、`SKILL.md`）以及具有较强专业领域属性的术语（如 Android、APK、API、Git、WebView、WebDAV、NAS、Wi-Fi、Three.js、UI、3D 等）、代码标识符、命令行与文件路径可保留英文。
 
 ## 工具开发与交付规则
 
 - 新增工具或较大功能迭代遵循标准交付闭环：需求澄清 → PRD + UI 截图 + 交互式 HTML 原型 → 交互细节确认 → 代码实现 → 联调与问题修复 → 过程文档同步 → 封版提交 Git。
-- 编码前必须先完成 PRD 与交互式 HTML 原型，并获得用户对交互方式与细节的明确确认；未定稿前不直接编写业务代码。新工具原型与 UI 设计必须先对照 `docs/系统文档/UI_DESIGN_GUIDELINES.md`，保持与 PC 肌及系统设置的组件与交互一致。
+- 编码前必须先完成 PRD 与交互式 HTML 原型，并获得用户对交互方式与细节的明确确认；未定稿前不直接编写业务代码。新工具原型与 UI 设计必须先对照 `docs/系统文档/UI与交互规范.md`，保持与 PC 肌及系统设置的组件与交互一致。
 - 编码或联调阶段若遇技术不可行或体验硬阻塞，禁止擅自改 UI 或悄悄降级；必须暂停并给出备选方案与权衡，经用户确认后再按影响面回溯原型/PRD 或继续开发。
 - 发起新工具构思、功能迭代、问题修复、打包或版本封版时，加载项目技能 `tool-delivery-workflow`（`.agents/skills/tool-delivery-workflow/SKILL.md`）。开发按「改动分级路由」执行，打包与封版先执行「跨工作区归集与打包」。
-- 封版前必须同步更新 PRD、截图/原型、`docs/README.md`、`README.md` 及 `docs/系统文档/GIT_WORKFLOW.md`，严格按 `GIT_WORKFLOW.md` 执行分支合并、版本号递增与打标签。
+- 封版前必须同步更新 PRD、截图/原型、`docs/README.md`、`README.md` 及 `docs/系统文档/Git工作流与版本记录.md`，严格按 `Git工作流与版本记录.md` 执行分支合并、版本号递增与打标签。
 
 ## 跨工作区归集与打包
 
