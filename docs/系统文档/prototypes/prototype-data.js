@@ -1,5 +1,5 @@
 // 关于页根据当前版本与 releaseRuntimeClasspath 校对，Three.js 版本读取自内置脚本。
-const previewAppVersion = '1.2.1';
+const previewAppVersion = '1.2.2';
 const previewAppIntro = '内置 PC 肌训练、每日简报和肩颈保健，支持角色与工具管理、主题、隐私保护、定时提醒和数据备份。';
 const previewOpenSourceTechnologies = [
   ['Kotlin', '2.1.0'],
