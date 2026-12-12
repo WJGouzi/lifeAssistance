@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Message
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -117,6 +118,10 @@ internal fun BriefingWebPage(
             AndroidView(
                 factory = { context ->
                     val view = takePreparedView?.invoke() ?: WebView(context)
+                    view.layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     view.configureForBriefing(state, allowNavigation, openPopup, closePopup)
                     state.webView = view
                     val transport = popup?.obj as? WebView.WebViewTransport

@@ -30,7 +30,7 @@ class DailyBriefingToolPlugin @Inject constructor(
     override val icon = ToolIconType.NEWS
     override val startRoute = "daily_briefing/home"
     override val defaultLocked = false
-    override val homeCardStyle = ToolHomeCardStyle.Status(footerText = "每日 08:30 更新")
+    override val homeCardStyle = ToolHomeCardStyle.Status(footerText = "按计划更新")
 
     override fun observeDailySummary(): Flow<ToolDailySummary> = readingPreferences.readToday.map { read ->
         ToolDailySummary(
