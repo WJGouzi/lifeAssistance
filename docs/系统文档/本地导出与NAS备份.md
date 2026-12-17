@@ -5,7 +5,7 @@
 1. 在「生活助手 → 系统设置 → 绿联 NAS WebDAV 备份」填写 WebDAV 目录，账号与密码另填。
 2. 点「验证并保存 NAS 配置」。目录验证通过后，页面显示「已连接」、已保存目录、「立即备份」和「编辑连接」。
 3. 点「立即备份」上传已接入备份的工具数据。界面在发布成功后更新上次成功备份时间。编辑并保存另一份连接配置后，该连接从「尚未备份」开始显示。
-4. 点「导出本地备份 JSON」可通过 Android 文件选择器保存整份 JSON。当前 App 的用户界面提供本地导出与 NAS 上传。
+4. 点「导出本地备份 JSON」可通过 Android 文件选择器保存整份 JSON，「导入恢复备份」支持从本地或 NAS 恢复已接入工具的持久化数据。当前 App 提供本地导出导入与 NAS 上传恢复能力。
 
 ## 今日概览连接状态
 
@@ -18,7 +18,10 @@
 ```text
 <配置的 WebDAV 目录>/
 └── 生活助手/
-    └── PC肌训练/
+    ├── PC肌训练/
+    │   ├── backup.json
+    │   └── backup.md
+    └── 知序问答/
         ├── backup.json
         └── backup.md
 ```
@@ -28,7 +31,10 @@
 | `backup.json` | 导出封装包含 `schemaVersion`、`exportedAtEpochMs`、`exportedAt` 和工具数据 `payloads`。NAS 文件中 `exportedAt` 采用带时区偏移的 ISO 时间。 |
 | `backup.md` | 可直接阅读的工具摘要。文件开头记录备份时间，精确到秒并包含时区偏移。 |
 
-PC 肌训练保存当前计划和开始日期、完成日期、训练参数与体感调整、预置及自定义提醒时间、标题与开关，以及预置删除状态。设备连接凭证、主题、性别、隐私偏好、语音配置和音频资源在备份范围之外。
+- **PC 肌训练**（`PC肌训练/`）：保存当前计划和开始日期、完成日期、训练参数与体感调整、预置及自定义提醒时间、标题与开关，以及预置删除状态。
+- **知序问答**（`知序问答/`）：由 [KnowledgeBaseBackupContributor.kt](../../feature/feature-knowledge-base/src/main/java/com/lifeassistance/feature/knowledgebase/KnowledgeBaseBackupContributor.kt) 接入（`key = "knowledge_base"`、`backupFolderName = "知序问答"`），保存「知序」多轮问答会话、提问内容、AI 回答、参考依据 `[n]`、范围分类、更新时间与未发送输入框草稿，并支持导出与导入恢复；Mac 端 PostgreSQL 与向量库冷/热备由 `knowledgeBase` 后台定时任务备份至 NAS 独立目录，与移动端对话记录备份互补。
+
+设备连接凭证、主题、性别、角色、隐私偏好、语音配置和音频资源在备份范围之外。
 
 首页卡片与 3D 浮窗展示训练服务的实时进度。备份读取已保存的计划和打卡，完成课表并提交体感后，本次打卡与节拍调整才会写入后续备份。 [收起训练与打卡](../工具文档/PC肌训练/PRD.md#app-内收起训练)
 
