@@ -8,6 +8,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -73,9 +75,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -101,6 +109,31 @@ internal fun wikiStatusLabel(status: String): String = when (status) {
     "published" -> "已审核"
     "compiled" -> "AI 归档"
     else -> "草稿"
+}
+
+private fun Modifier.clearFocusOnBlankTap(
+    focusManager: FocusManager,
+    keyboardController: SoftwareKeyboardController?,
+): Modifier = pointerInput(focusManager, keyboardController) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var moved = false
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (change.pressed) {
+                if ((change.position - down.position).getDistanceSquared() > 144f) {
+                    moved = true
+                }
+            } else {
+                if (!moved && !change.isConsumed) {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                }
+                break
+            }
+        }
+    }
 }
 
 @Composable
@@ -450,6 +483,8 @@ internal fun QaSearchTab(
     }
     val listState = rememberLazyListState()
     var modeMenuExpanded by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val turnCount = activeConv?.turns?.size ?: 0
     LaunchedEffect(activeConv?.id, turnCount, state.asking) {
@@ -520,8 +555,12 @@ internal fun QaSearchTab(
             }
         }
 
-        // 中间内容区：AI 问答对话流 或 关键词快搜结果
-        Box(modifier = Modifier.weight(1f)) {
+        // 中间内容区：AI 问答对话流 或 关键词快搜结果（点空白处收起输入法）
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clearFocusOnBlankTap(focusManager, keyboardController),
+        ) {
             if (state.qaSubMode == KbQaSubMode.SEARCH) {
                 val query = state.submittedSearchQuery.trim()
                 if (query.isEmpty()) {
