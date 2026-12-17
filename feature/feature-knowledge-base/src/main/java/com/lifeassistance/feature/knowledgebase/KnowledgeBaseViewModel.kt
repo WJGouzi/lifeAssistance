@@ -10,17 +10,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
-enum class KbMainTab { VAULT, QA, REVIEWS }
+enum class KbMainTab { QA_SEARCH, VAULT, REVIEWS }
 
-enum class KbSubView { WIKI_DETAIL, WIKI_EDIT, REVIEW_DETAIL, CATEGORIES, JOBS }
+enum class KbSubView {
+    WIKI_DETAIL,
+    WIKI_EDIT,
+    REVIEW_DETAIL,
+    CATEGORIES,
+    JOBS,
+}
 
-enum class CaptureMode { NOTE, URL, FILE }
+enum class KbCategoryPickerTarget {
+    QA_SCOPE,
+    VAULT_FOLDER,
+}
+
+enum class CaptureMode { URL, NOTE, FILE }
 
 data class CaptureDialogState(
-    val source: String, // "manual" | "clipboard" | "share"
-    val mode: CaptureMode,
+    val source: String = "manual", // manual | clipboard | share
+    val mode: CaptureMode = CaptureMode.NOTE,
     val url: String = "",
     val noteTitle: String = "",
     val noteBody: String = "",
@@ -39,34 +51,44 @@ data class CategoryDialogState(
     val description: String = "",
     val rules: String = "",
     val enabled: Boolean = true,
-    val returnToCapture: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null,
+    val returnToCapture: Boolean = false,
 )
 
 data class KnowledgeBaseUiState(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val serviceOnline: Boolean = true,
+    val routeMode: KbRouteMode = KbRouteMode.PUBLIC_TUNNEL,
+    val customLanUrl: String = "",
     val unauthorized: Boolean = false,
     val statusMessage: String? = null,
     val toastMessage: String? = null,
-    val mainTab: KbMainTab = KbMainTab.VAULT,
+    val mainTab: KbMainTab = KbMainTab.QA_SEARCH,
     val subView: KbSubView? = null,
     val categories: List<KbCategory> = emptyList(),
     val wikis: List<KbWiki> = emptyList(),
     val sources: List<KbSource> = emptyList(),
     val jobs: List<KbJob> = emptyList(),
     val inboxItems: List<KbInboxItem> = emptyList(),
-    val expandedFolderIds: Set<String> = emptySet(),
+    val qaSubMode: KbQaSubMode = KbQaSubMode.ASK,
     val qaScopeCategoryId: String? = null,
-    val searchQuery: String = "",
-    val searchLoading: Boolean = false,
-    val searchResults: KbGlobalSearchResult? = null,
-    val askInput: String = "",
+    val composerInput: String = "",
+    val pendingAskQuery: String? = null,
     val asking: Boolean = false,
     val askProgress: String = "",
-    val answers: List<KbAnswer> = emptyList(),
+    val conversations: List<KbConversation> = emptyList(),
+    val activeConversationId: String? = null,
+    val backendAnswers: List<KbAnswer> = emptyList(),
+    val submittedSearchQuery: String = "",
+    val searchLoading: Boolean = false,
+    val searchResults: KbGlobalSearchResult? = null,
+    val vaultSelectedCategoryId: String? = null,
+    val vaultFolderFilter: String = "",
+    val vaultNoteFilter: String = "",
+    val showHistoryDrawer: Boolean = false,
+    val categoryPickerTarget: KbCategoryPickerTarget? = null,
     val selectedWiki: KbWiki? = null,
     val selectedReview: KbInboxItem? = null,
     val activeEvidence: KbEvidence? = null,
@@ -75,6 +97,8 @@ data class KnowledgeBaseUiState(
 ) {
     val pendingReviewCount: Int get() = inboxItems.count { it.isPending }
     val runningJobCount: Int get() = jobs.count { it.status == "queued" || it.status == "running" }
+    val activeConversation: KbConversation?
+        get() = conversations.firstOrNull { it.id == activeConversationId } ?: conversations.firstOrNull()
 }
 
 @HiltViewModel
@@ -87,7 +111,73 @@ class KnowledgeBaseViewModel @Inject constructor(
     val uiState: StateFlow<KnowledgeBaseUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            val customLan = prefs.getCustomLanUrl()
+            val (savedActiveId, savedConversations) = prefs.loadConversations()
+            val initialList = if (savedConversations.isEmpty()) {
+                val now = System.currentTimeMillis()
+                listOf(
+                    KbConversation(
+                        id = newConversationId(),
+                        title = "新对话",
+                        createdAtEpochMs = now,
+                        updatedAtEpochMs = now,
+                    ),
+                )
+            } else {
+                savedConversations
+            }
+            val active = initialList.firstOrNull { it.id == savedActiveId } ?: initialList.first()
+            _uiState.update {
+                it.copy(
+                    customLanUrl = customLan,
+                    conversations = initialList,
+                    activeConversationId = active.id,
+                    qaScopeCategoryId = active.scopeCategoryId,
+                    composerInput = active.draftInput,
+                )
+            }
+        }
         refreshAll(initial = true)
+    }
+
+    private fun newConversationId(): String = "conv-${UUID.randomUUID().toString().take(8)}"
+
+    private fun persistConversationsAsync(
+        activeId: String? = _uiState.value.activeConversationId,
+        list: List<KbConversation> = _uiState.value.conversations,
+    ) {
+        viewModelScope.launch {
+            prefs.saveConversations(activeId, list)
+        }
+    }
+
+    private fun syncCurrentDraftInState(
+        state: KnowledgeBaseUiState,
+        draftOverride: String = state.composerInput,
+    ): List<KbConversation> {
+        if (state.qaSubMode != KbQaSubMode.ASK) return state.conversations
+        val activeId = state.activeConversation?.id ?: return state.conversations
+        val trimmed = draftOverride.trim()
+        val now = System.currentTimeMillis()
+        return state.conversations.map { conv ->
+            if (conv.id != activeId) {
+                conv
+            } else {
+                val nextTitle = if (conv.turns.isEmpty()) {
+                    if (trimmed.isNotEmpty()) trimmed.take(40) else "新对话"
+                } else {
+                    conv.title
+                }
+                val nextUpdated = if (draftOverride != conv.draftInput && trimmed.isNotEmpty()) now else conv.updatedAtEpochMs
+                conv.copy(
+                    draftInput = draftOverride,
+                    title = nextTitle,
+                    scopeCategoryId = state.qaScopeCategoryId,
+                    updatedAtEpochMs = nextUpdated,
+                )
+            }
+        }
     }
 
     fun refreshAll(initial: Boolean = false) {
@@ -103,18 +193,15 @@ class KnowledgeBaseViewModel @Inject constructor(
                     val sourcesDeferred = async { runCatching { api.sources() } }
                     val jobsDeferred = async { runCatching { api.jobs() } }
                     val reviewsDeferred = async { runCatching { api.reviews() } }
+                    val answersDeferred = async { runCatching { api.answers() }.getOrDefault(emptyList()) }
                     val relationsDeferred = async { runCatching { api.relations().items }.getOrDefault(emptyList()) }
                     val importsDeferred = async { runCatching { api.fileImports() }.getOrDefault(emptyList()) }
 
                     val categories = categoriesDeferred.await()
                     val wikis = wikisDeferred.await()
+                    val resolvedMode = api.currentRouteMode
 
                     _uiState.update { current ->
-                        val defaultExpanded = if (current.expandedFolderIds.isEmpty()) {
-                            categories.filter { it.canUpload }.take(2).map { it.id }.toSet()
-                        } else {
-                            current.expandedFolderIds
-                        }
                         val updatedSelectedWiki = current.selectedWiki?.let { sel ->
                             val matched = wikis.firstOrNull { it.id == sel.id }
                             when {
@@ -127,10 +214,10 @@ class KnowledgeBaseViewModel @Inject constructor(
                             loading = false,
                             refreshing = true,
                             serviceOnline = true,
+                            routeMode = resolvedMode,
                             unauthorized = false,
                             categories = categories,
                             wikis = wikis,
-                            expandedFolderIds = defaultExpanded,
                             selectedWiki = updatedSelectedWiki,
                         )
                     }
@@ -138,6 +225,7 @@ class KnowledgeBaseViewModel @Inject constructor(
                     val sourcesResult = sourcesDeferred.await()
                     val jobsResult = jobsDeferred.await()
                     val reviewsResult = reviewsDeferred.await()
+                    val backendAnswers = answersDeferred.await()
                     val relations = relationsDeferred.await()
                     val fileImports = importsDeferred.await()
 
@@ -151,39 +239,49 @@ class KnowledgeBaseViewModel @Inject constructor(
                     val inbox = buildInbox(wikis, sources, reviews, relations, fileImports)
                     val pendingCount = inbox.count { it.isPending }
                     val runningCount = jobs.count { it.status == "queued" || it.status == "running" }
-                    prefs.updateSummary(online = true, pendingReviews = pendingCount, runningJobs = runningCount)
+                    val finalMode = api.currentRouteMode
+                    prefs.updateSummary(
+                        online = true,
+                        pendingReviews = pendingCount,
+                        runningJobs = runningCount,
+                        lanDirect = finalMode == KbRouteMode.LAN_DIRECT,
+                    )
 
                     _uiState.update { current ->
                         current.copy(
                             loading = false,
                             refreshing = false,
                             serviceOnline = true,
+                            routeMode = finalMode,
                             unauthorized = false,
                             sources = sources,
                             jobs = jobs,
+                            backendAnswers = backendAnswers,
                             inboxItems = inbox,
                             statusMessage = auxiliaryFailure?.message,
                         )
                     }
                 }
             } catch (e: KbApiException.Unauthorized) {
-                prefs.updateSummary(online = true, pendingReviews = 0, runningJobs = 0)
+                prefs.updateSummary(online = true, pendingReviews = 0, runningJobs = 0, lanDirect = false)
                 _uiState.update {
                     it.copy(
                         loading = false,
                         refreshing = false,
                         serviceOnline = false,
+                        routeMode = KbRouteMode.OFFLINE,
                         unauthorized = true,
                         statusMessage = e.message,
                     )
                 }
             } catch (e: KbApiException.ServiceOffline) {
-                prefs.updateSummary(online = false, pendingReviews = 0, runningJobs = 0)
+                prefs.updateSummary(online = false, pendingReviews = 0, runningJobs = 0, lanDirect = false)
                 _uiState.update {
                     it.copy(
                         loading = false,
                         refreshing = false,
                         serviceOnline = false,
+                        routeMode = KbRouteMode.OFFLINE,
                         unauthorized = false,
                         statusMessage = e.message,
                     )
@@ -196,6 +294,33 @@ class KnowledgeBaseViewModel @Inject constructor(
                         statusMessage = e.message ?: "刷新失败，请重试",
                     )
                 }
+            }
+        }
+    }
+
+    fun reprobeRoute() {
+        viewModelScope.launch {
+            val mode = api.reselectRoute()
+            _uiState.update {
+                it.copy(
+                    routeMode = mode,
+                    toastMessage = if (mode == KbRouteMode.LAN_DIRECT) "已切换至内网直连" else "当前使用公网隧道（kb.wjlhm.top）",
+                )
+            }
+            refreshAll()
+        }
+    }
+
+    fun saveCustomLanUrl(raw: String) {
+        viewModelScope.launch {
+            prefs.setCustomLanUrl(raw)
+            val mode = api.reselectRoute()
+            _uiState.update {
+                it.copy(
+                    customLanUrl = prefs.getCustomLanUrl(),
+                    routeMode = mode,
+                    toastMessage = if (raw.isBlank()) "已恢复自动探测内网" else "已保存局域网地址并重测线路",
+                )
             }
         }
     }
@@ -262,8 +387,8 @@ class KnowledgeBaseViewModel @Inject constructor(
             list += KbInboxItem.Relation(
                 key = "rel:${rel.cardId}:${rel.sourceId}",
                 relation = rel,
-                beforeText = rel.sourceEvidence.firstOrNull()?.text ?: "暂无来源摘要",
-                afterText = rel.targetEvidence.firstOrNull()?.text ?: "暂无目标原文",
+                beforeText = rel.sourceEvidence.take(2).joinToString("\n\n") { "【${it.title}】${it.text}" }.ifBlank { "关联卡片原文片段" },
+                afterText = rel.targetEvidence.take(2).joinToString("\n\n") { "【${it.title}】${it.text}" }.ifBlank { "来源文档原文片段" },
                 isPending = rel.reviewStatus == "pending",
                 statusText = when (rel.reviewStatus) {
                     "accepted" -> "已确认"
@@ -275,7 +400,6 @@ class KnowledgeBaseViewModel @Inject constructor(
 
         for (imp in fileImports) {
             val wiki = wikisById[imp.wikiId]
-            if (imp.status == "pending" && wiki?.content == imp.content) continue
             list += KbInboxItem.NasFileEdit(
                 key = "file:${imp.wikiId}:${imp.diskSha256}",
                 fileImport = imp,
@@ -293,21 +417,367 @@ class KnowledgeBaseViewModel @Inject constructor(
     }
 
     fun selectTab(tab: KbMainTab) {
-        _uiState.update { it.copy(mainTab = tab, subView = null) }
+        var nextList: List<KbConversation>? = null
+        var nextActiveId: String? = null
+        _uiState.update { state ->
+            val synced = syncCurrentDraftInState(state)
+            nextList = synced
+            nextActiveId = state.activeConversation?.id
+            state.copy(
+                mainTab = tab,
+                subView = null,
+                conversations = synced,
+            )
+        }
+        persistConversationsAsync(nextActiveId, nextList ?: return)
     }
 
     fun openSubView(view: KbSubView?) {
-        _uiState.update { it.copy(subView = view) }
+        val state = _uiState.value
+        val synced = syncCurrentDraftInState(state)
+        _uiState.update { it.copy(subView = view, conversations = synced) }
+        persistConversationsAsync(state.activeConversation?.id, synced)
     }
 
-    fun toggleFolder(categoryId: String) {
+    fun enterVaultFolder(categoryId: String?) {
+        _uiState.update {
+            it.copy(
+                vaultSelectedCategoryId = categoryId,
+                vaultNoteFilter = "",
+            )
+        }
+    }
+
+    fun updateVaultFolderFilter(text: String) {
+        _uiState.update { it.copy(vaultFolderFilter = text) }
+    }
+
+    fun updateVaultNoteFilter(text: String) {
+        _uiState.update { it.copy(vaultNoteFilter = text) }
+    }
+
+    fun setHistoryDrawerVisible(visible: Boolean) {
+        val synced = syncCurrentDraftInState(_uiState.value)
+        _uiState.update { it.copy(showHistoryDrawer = visible, conversations = synced) }
+        if (visible) {
+            persistConversationsAsync(_uiState.value.activeConversation?.id, synced)
+        }
+    }
+
+    fun openCategoryPicker(target: KbCategoryPickerTarget?) {
+        _uiState.update { it.copy(categoryPickerTarget = target) }
+    }
+
+    fun updateComposerInput(text: String) {
         _uiState.update { state ->
-            val next = if (categoryId in state.expandedFolderIds) {
-                state.expandedFolderIds - categoryId
-            } else {
-                state.expandedFolderIds + categoryId
+            val synced = syncCurrentDraftInState(state, draftOverride = text)
+            state.copy(composerInput = text, conversations = synced)
+        }
+    }
+
+    fun createNewConversation(forceIfEmpty: Boolean = false) {
+        val state = _uiState.value
+        val cur = state.activeConversation
+        if (state.qaSubMode == KbQaSubMode.ASK) {
+            if (cur != null && cur.turns.isEmpty() && state.composerInput.isBlank() && !forceIfEmpty) {
+                return
             }
-            state.copy(expandedFolderIds = next)
+        }
+        val synced = syncCurrentDraftInState(state)
+        val now = System.currentTimeMillis()
+        val fresh = KbConversation(
+            id = newConversationId(),
+            title = "新对话",
+            scopeCategoryId = state.qaScopeCategoryId,
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now,
+        )
+        val updatedList = listOf(fresh) + synced
+        _uiState.update {
+            it.copy(
+                conversations = updatedList,
+                activeConversationId = fresh.id,
+                qaSubMode = KbQaSubMode.ASK,
+                composerInput = "",
+                submittedSearchQuery = "",
+                searchResults = null,
+                showHistoryDrawer = false,
+            )
+        }
+        persistConversationsAsync(fresh.id, updatedList)
+    }
+
+    fun selectQaMode(mode: KbQaSubMode) {
+        val state = _uiState.value
+        val synced = syncCurrentDraftInState(state)
+        val cur = synced.firstOrNull { it.id == state.activeConversation?.id } ?: synced.firstOrNull()
+        if (mode == KbQaSubMode.ASK) {
+            if (cur != null && cur.turns.isEmpty() && cur.draftInput.isBlank()) {
+                _uiState.update {
+                    it.copy(
+                        conversations = synced,
+                        qaSubMode = KbQaSubMode.ASK,
+                        composerInput = "",
+                        submittedSearchQuery = "",
+                        searchResults = null,
+                    )
+                }
+                persistConversationsAsync(cur.id, synced)
+            } else {
+                val now = System.currentTimeMillis()
+                val fresh = KbConversation(
+                    id = newConversationId(),
+                    title = "新对话",
+                    scopeCategoryId = state.qaScopeCategoryId,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now,
+                )
+                val nextList = listOf(fresh) + synced
+                _uiState.update {
+                    it.copy(
+                        conversations = nextList,
+                        activeConversationId = fresh.id,
+                        qaSubMode = KbQaSubMode.ASK,
+                        composerInput = "",
+                        submittedSearchQuery = "",
+                        searchResults = null,
+                    )
+                }
+                persistConversationsAsync(fresh.id, nextList)
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    conversations = synced,
+                    qaSubMode = KbQaSubMode.SEARCH,
+                    composerInput = "",
+                    submittedSearchQuery = "",
+                    searchResults = null,
+                )
+            }
+            persistConversationsAsync(cur?.id, synced)
+        }
+    }
+
+    fun openConversation(conv: KbConversation) {
+        val state = _uiState.value
+        val synced = syncCurrentDraftInState(state)
+        val target = synced.firstOrNull { it.id == conv.id } ?: conv
+        _uiState.update {
+            it.copy(
+                conversations = synced,
+                activeConversationId = target.id,
+                qaScopeCategoryId = target.scopeCategoryId,
+                composerInput = target.draftInput,
+                qaSubMode = KbQaSubMode.ASK,
+                showHistoryDrawer = false,
+            )
+        }
+        persistConversationsAsync(target.id, synced)
+    }
+
+    fun openBackendAnswer(answer: KbAnswer) {
+        val state = _uiState.value
+        val synced = syncCurrentDraftInState(state)
+        val existing = synced.firstOrNull { conv ->
+            conv.turns.any { it.backendAnswerId.isNotBlank() && it.backendAnswerId == answer.id }
+        }
+        if (existing != null) {
+            openConversation(existing)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val imported = KbConversation(
+            id = "cloud-${answer.id.ifBlank { UUID.randomUUID().toString().take(8) }}",
+            title = answer.question.ifBlank { "历史问答" },
+            scopeCategoryId = null,
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now,
+            turns = listOf(
+                KbChatTurn(
+                    id = "turn-${answer.id.ifBlank { now.toString() }}",
+                    question = answer.question,
+                    content = answer.content,
+                    evidence = answer.evidence,
+                    answerState = answer.answerState,
+                    backendAnswerId = answer.id,
+                    createdAtEpochMs = now,
+                ),
+            ),
+        )
+        val nextList = listOf(imported) + synced
+        _uiState.update {
+            it.copy(
+                conversations = nextList,
+                activeConversationId = imported.id,
+                qaSubMode = KbQaSubMode.ASK,
+                composerInput = "",
+                showHistoryDrawer = false,
+            )
+        }
+        persistConversationsAsync(imported.id, nextList)
+    }
+
+    fun deleteConversation(convId: String) {
+        val state = _uiState.value
+        val remaining = state.conversations.filterNot { it.id == convId }
+        val now = System.currentTimeMillis()
+        val nextList = remaining.ifEmpty {
+            listOf(
+                KbConversation(
+                    id = newConversationId(),
+                    title = "新对话",
+                    scopeCategoryId = state.qaScopeCategoryId,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now,
+                ),
+            )
+        }
+        val nextActive = if (state.activeConversationId == convId) nextList.first() else (
+            nextList.firstOrNull { it.id == state.activeConversationId } ?: nextList.first()
+        )
+        _uiState.update {
+            it.copy(
+                conversations = nextList,
+                activeConversationId = nextActive.id,
+                composerInput = if (state.qaSubMode == KbQaSubMode.ASK) nextActive.draftInput else state.composerInput,
+            )
+        }
+        persistConversationsAsync(nextActive.id, nextList)
+    }
+
+    fun setQaScope(categoryId: String?) {
+        _uiState.update { state ->
+            val activeId = state.activeConversation?.id
+            val nextConvs = state.conversations.map { conv ->
+                if (conv.id == activeId && conv.turns.isEmpty()) {
+                    conv.copy(scopeCategoryId = categoryId)
+                } else {
+                    conv
+                }
+            }
+            state.copy(qaScopeCategoryId = categoryId, conversations = nextConvs)
+        }
+        persistConversationsAsync()
+    }
+
+    fun submitComposerAction() {
+        val state = _uiState.value
+        val query = state.composerInput.trim()
+        if (query.isEmpty()) return
+        if (state.qaSubMode == KbQaSubMode.SEARCH) {
+            runKeywordSearch(query)
+        } else {
+            submitAsk(query)
+        }
+    }
+
+    private fun runKeywordSearch(query: String) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    submittedSearchQuery = query,
+                    searchLoading = true,
+                )
+            }
+            try {
+                val res = api.globalSearch(query)
+                _uiState.update { it.copy(searchLoading = false, searchResults = res) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(searchLoading = false) }
+                showToast(e.message ?: "检索失败")
+            }
+        }
+    }
+
+    private fun submitAsk(query: String) {
+        val state = _uiState.value
+        if (state.asking) return
+        val activeConv = state.activeConversation ?: KbConversation(
+            id = newConversationId(),
+            title = query.take(40),
+            scopeCategoryId = state.qaScopeCategoryId,
+            createdAtEpochMs = System.currentTimeMillis(),
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+        viewModelScope.launch {
+            _uiState.update { current ->
+                val baseList = if (current.conversations.any { it.id == activeConv.id }) {
+                    current.conversations
+                } else {
+                    listOf(activeConv) + current.conversations
+                }
+                val clearedConvs = baseList.map { c ->
+                    if (c.id == activeConv.id) c.copy(draftInput = "") else c
+                }
+                current.copy(
+                    conversations = clearedConvs,
+                    activeConversationId = activeConv.id,
+                    composerInput = "",
+                    pendingAskQuery = query,
+                    asking = true,
+                    askProgress = "正在检索有效原文与 Wiki…",
+                )
+            }
+            try {
+                val answer = api.askStream(query, state.qaScopeCategoryId) { progress ->
+                    _uiState.update { it.copy(askProgress = progress) }
+                }
+                val now = System.currentTimeMillis()
+                val newTurn = KbChatTurn(
+                    id = "turn-${answer.id.ifBlank { now.toString() }}",
+                    question = query,
+                    content = answer.content,
+                    evidence = answer.evidence,
+                    answerState = answer.answerState,
+                    backendAnswerId = answer.id,
+                    createdAtEpochMs = now,
+                )
+                var persistedList: List<KbConversation> = emptyList()
+                _uiState.update { current ->
+                    val nextList = current.conversations.map { conv ->
+                        if (conv.id != activeConv.id) {
+                            conv
+                        } else {
+                            conv.copy(
+                                title = if (conv.turns.isEmpty()) query.take(40) else conv.title,
+                                scopeCategoryId = current.qaScopeCategoryId,
+                                draftInput = "",
+                                updatedAtEpochMs = now,
+                                turns = conv.turns + newTurn,
+                            )
+                        }
+                    }.sortedByDescending { it.updatedAtEpochMs }
+                    persistedList = nextList
+                    current.copy(
+                        asking = false,
+                        pendingAskQuery = null,
+                        askProgress = "",
+                        conversations = nextList,
+                        activeConversationId = activeConv.id,
+                    )
+                }
+                persistConversationsAsync(activeConv.id, persistedList)
+            } catch (e: Exception) {
+                _uiState.update { current ->
+                    // Restore failed query back into composer so user doesn't have to retype
+                    val restoredConvs = current.conversations.map { c ->
+                        if (c.id == activeConv.id && current.composerInput.isBlank()) {
+                            c.copy(draftInput = query)
+                        } else {
+                            c
+                        }
+                    }
+                    current.copy(
+                        asking = false,
+                        pendingAskQuery = null,
+                        askProgress = "",
+                        composerInput = current.composerInput.ifBlank { query },
+                        conversations = restoredConvs,
+                    )
+                }
+                showToast(e.message ?: "提问失败")
+            }
         }
     }
 
@@ -333,6 +803,15 @@ class KnowledgeBaseViewModel @Inject constructor(
             openWiki(target)
         } else {
             showToast("未找到关联笔记：$title")
+        }
+    }
+
+    fun openWikiById(id: String) {
+        val target = _uiState.value.wikis.firstOrNull { it.id == id }
+        if (target != null) {
+            openWiki(target)
+        } else {
+            openWiki(KbWiki(id = id, title = "正在打开…"))
         }
     }
 
@@ -413,58 +892,6 @@ class KnowledgeBaseViewModel @Inject constructor(
                 refreshAll()
             } catch (e: Exception) {
                 showToast(e.message ?: "核查处理失败")
-            }
-        }
-    }
-
-    fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            _uiState.update { it.copy(searchResults = null, searchLoading = false) }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(searchLoading = true) }
-            try {
-                val res = api.globalSearch(trimmed)
-                _uiState.update { it.copy(searchLoading = false, searchResults = res) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(searchLoading = false) }
-                showToast(e.message ?: "检索失败")
-            }
-        }
-    }
-
-    fun setQaScope(categoryId: String?) {
-        _uiState.update { it.copy(qaScopeCategoryId = categoryId) }
-    }
-
-    fun updateAskInput(text: String) {
-        _uiState.update { it.copy(askInput = text) }
-    }
-
-    fun submitAsk() {
-        val state = _uiState.value
-        val query = state.askInput.trim()
-        if (query.isEmpty() || state.asking) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(asking = true, askProgress = "正在检索有效原文与 Wiki…") }
-            try {
-                val answer = api.askStream(query, state.qaScopeCategoryId) { progress ->
-                    _uiState.update { it.copy(askProgress = progress) }
-                }
-                _uiState.update {
-                    it.copy(
-                        asking = false,
-                        askProgress = "",
-                        askInput = "",
-                        answers = listOf(answer) + it.answers,
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(asking = false, askProgress = "") }
-                showToast(e.message ?: "提问失败")
             }
         }
     }
@@ -690,6 +1117,14 @@ class KnowledgeBaseViewModel @Inject constructor(
             showEvidence(null)
             return true
         }
+        if (state.categoryPickerTarget != null) {
+            openCategoryPicker(null)
+            return true
+        }
+        if (state.showHistoryDrawer) {
+            setHistoryDrawerVisible(false)
+            return true
+        }
         if (state.categoryDialog != null) {
             dismissCategoryDialog()
             return true
@@ -707,7 +1142,14 @@ class KnowledgeBaseViewModel @Inject constructor(
                 openSubView(null)
                 true
             }
-            null -> false
+            null -> {
+                if (state.mainTab == KbMainTab.VAULT && state.vaultSelectedCategoryId != null) {
+                    enterVaultFolder(null)
+                    true
+                } else {
+                    false
+                }
+            }
         }
     }
 }

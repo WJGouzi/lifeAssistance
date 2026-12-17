@@ -82,4 +82,43 @@ class KnowledgeBaseModelsTest {
         assertEquals("正文摘要预览", compact.summary)
         assertEquals(3, compact.history[0].position)
     }
+
+    @Test
+    fun backupPayloadSerializesConversationsAndDrafts() {
+        val payload = KbBackupPayload(
+            schemaVersion = 1,
+            customLanUrl = "192.168.31.26",
+            activeConversationId = "conv-1",
+            conversations = listOf(
+                KbConversation(
+                    id = "conv-1",
+                    title = "NAS 备份策略",
+                    scopeCategoryId = "cat-tech",
+                    draftInput = "待发送追问",
+                    createdAtEpochMs = 1_700_000_000_000L,
+                    updatedAtEpochMs = 1_700_000_060_000L,
+                    turns = listOf(
+                        KbChatTurn(
+                            id = "turn-1",
+                            question = "如何备份？",
+                            content = "通过 WebDAV 自动备份 [1]。",
+                            evidence = listOf(
+                                KbEvidence(title = "备份规范.md", location = "第 1 节", text = "原文片段"),
+                            ),
+                            answerState = "verified",
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val encoded = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(
+            KbBackupPayload.serializer(),
+            payload,
+        )
+        val decoded = json.decodeFromString<KbBackupPayload>(encoded)
+        assertEquals("192.168.31.26", decoded.customLanUrl)
+        assertEquals(1, decoded.conversations.size)
+        assertEquals("待发送追问", decoded.conversations[0].draftInput)
+        assertEquals("如何备份？", decoded.conversations[0].turns[0].question)
+    }
 }

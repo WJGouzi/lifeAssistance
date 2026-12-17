@@ -1,36 +1,58 @@
 package com.lifeassistance.feature.knowledgebase
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.ClickableText
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,16 +74,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private val ObsidianViolet = Color(0xFFA78BFA)
 private val ObsidianVioletSoft = Color(0x24A78BFA)
@@ -74,7 +106,10 @@ internal fun wikiStatusLabel(status: String): String = when (status) {
 @Composable
 internal fun VaultExplorerTab(
     state: KnowledgeBaseUiState,
-    onToggleFolder: (String) -> Unit,
+    onEnterFolder: (String?) -> Unit,
+    onUpdateFolderFilter: (String) -> Unit,
+    onUpdateNoteFilter: (String) -> Unit,
+    onOpenSwitchFolder: () -> Unit,
     onOpenNewCategory: () -> Unit,
     onOpenWiki: (KbWiki) -> Unit,
     modifier: Modifier = Modifier,
@@ -82,171 +117,309 @@ internal fun VaultExplorerTab(
     val uploadableCategories = remember(state.categories) {
         state.categories.filter { it.canUpload }
     }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
-    ) {
-        item(key = "vault_header") {
-            Row(
+    val selectedCategory = remember(state.vaultSelectedCategoryId, uploadableCategories) {
+        state.vaultSelectedCategoryId?.let { id ->
+            uploadableCategories.firstOrNull { it.id == id }
+        }
+    }
+
+    if (uploadableCategories.isEmpty()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("还没有可用的知识分类", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "先创建一个分类文件夹，即可开始收藏网页、文件或记笔记。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onOpenNewCategory,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.height(48.dp),
+            ) {
+                Text("新建知识分类")
+            }
+        }
+        return
+    }
+
+    if (selectedCategory == null) {
+        val folderTerm = state.vaultFolderFilter.trim().lowercase()
+        val filteredFolders = remember(uploadableCategories, folderTerm) {
+            uploadableCategories.filter { cat ->
+                folderTerm.isEmpty() ||
+                    cat.name.lowercase().contains(folderTerm) ||
+                    cat.description.lowercase().contains(folderTerm)
+            }
+        }
+
+        Column(modifier = modifier.fillMaxSize()) {
+            OutlinedTextField(
+                value = state.vaultFolderFilter,
+                onValueChange = onUpdateFolderFilter,
+                placeholder = { Text("按名称筛选分类文件夹…") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (state.vaultFolderFilter.isNotEmpty()) {
+                        IconButton(onClick = { onUpdateFolderFilter("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "清空筛选")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "分类文件夹 · ${uploadableCategories.size} 个（共 ${state.wikis.size} 篇笔记）",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = onOpenNewCategory,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = "＋ 新建分类",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-        }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
 
-        if (uploadableCategories.isEmpty()) {
-            item(key = "empty_vault") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("还没有可用的知识分类", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = "先创建一个分类文件夹，即可开始收藏网页、文件或记笔记。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Button(
-                        onClick = onOpenNewCategory,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.height(48.dp),
-                    ) {
-                        Text("新建知识分类")
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            ) {
+                if (filteredFolders.isEmpty()) {
+                    item(key = "no_matching_folders") {
+                        Text(
+                            text = "没有匹配的分类文件夹，可点右上角 ＋ 新建或进入设置管理。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
                     }
                 }
+                items(filteredFolders, key = { it.id }) { category ->
+                    val noteCount = state.wikis.count { it.categoryId == category.id }
+                    val dotColor = parseHexColor(category.color, MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onEnterFolder(category.id) }
+                            .padding(vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = category.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (category.description.isNotBlank()) {
+                                Text(
+                                    text = category.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Text(
+                            text = "$noteCount 篇",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                }
             }
         }
+        return
+    }
 
-        items(uploadableCategories, key = { it.id }) { category ->
-            val notes = state.wikis.filter { it.categoryId == category.id }
-            val expanded = category.id in state.expandedFolderIds
-            val dotColor = parseHexColor(category.color, MaterialTheme.colorScheme.primary)
+    val folderNotes = remember(state.wikis, selectedCategory.id) {
+        state.wikis.filter { it.categoryId == selectedCategory.id }
+    }
+    val noteTerm = state.vaultNoteFilter.trim().lowercase()
+    val filteredNotes = remember(folderNotes, noteTerm) {
+        folderNotes.filter { wiki ->
+            noteTerm.isEmpty() ||
+                wiki.title.lowercase().contains(noteTerm) ||
+                wiki.summary.lowercase().contains(noteTerm)
+        }
+    }
+    val dotColor = parseHexColor(selectedCategory.color, MaterialTheme.colorScheme.primary)
 
-            Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onEnterFolder(null) },
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleFolder(category.id) }
-                        .padding(vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
-                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(14.dp),
                     )
+                    Text("所有分类", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onOpenSwitchFolder),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(9.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
                             .background(dotColor),
                     )
                     Text(
-                        text = category.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "${selectedCategory.name} (${folderNotes.size})",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = notes.size.toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "切换目录",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
+            }
+        }
 
-                AnimatedVisibility(visible = expanded) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 24.dp, bottom = 6.dp),
+        OutlinedTextField(
+            value = state.vaultNoteFilter,
+            onValueChange = onUpdateNoteFilter,
+            placeholder = {
+                Text(
+                    text = "筛选「${selectedCategory.name}」笔记…",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+                if (state.vaultNoteFilter.isNotEmpty()) {
+                    IconButton(onClick = { onUpdateNoteFilter("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "清空筛选")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+        )
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        ) {
+            if (filteredNotes.isEmpty()) {
+                item(key = "empty_folder_notes") {
+                    Text(
+                        text = "当前分类暂无匹配笔记，点右上角 ＋ 可收藏或记笔记。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            }
+            items(filteredNotes, key = { it.id }) { wiki ->
+                val hasPendingSuggestion = wiki.history.any {
+                    it.kind == "suggestion" && it.reviewStatus.isNullOrBlank()
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenWiki(wiki) }
+                        .padding(vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (notes.isEmpty()) {
-                            Text(
-                                text = "暂无主题笔记，点右上角 ＋ 可收藏或记笔记",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        } else {
-                            notes.forEach { wiki ->
-                                val hasPendingSuggestion = wiki.history.any {
-                                    it.kind == "suggestion" && it.reviewStatus.isNullOrBlank()
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenWiki(wiki) }
-                                        .padding(vertical = 9.dp, horizontal = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${wiki.title}.md",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(Modifier.size(8.dp))
-                                        KbStatusPill(
-                                            text = if (hasPendingSuggestion) "AI 建议" else wikiStatusLabel(wiki.status),
-                                            highlight = hasPendingSuggestion || wiki.status == "published",
-                                            warning = hasPendingSuggestion,
-                                        )
-                                    }
-                                    val preview = remember(wiki.content, wiki.summary) {
-                                        wiki.summary.ifBlank {
-                                            wiki.content
-                                                .lineSequence()
-                                                .map { it.trim().trimStart('#', '-', '*', '>', ' ') }
-                                                .firstOrNull { it.isNotEmpty() }
-                                                .orEmpty()
-                                        }
-                                    }
-                                    if (preview.isNotEmpty()) {
-                                        Text(
-                                            text = preview,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
+                        Text(
+                            text = "${wiki.title}.md",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        KbStatusPill(
+                            text = if (hasPendingSuggestion) "AI 建议" else wikiStatusLabel(wiki.status),
+                            highlight = hasPendingSuggestion || wiki.status == "published",
+                            warning = hasPendingSuggestion,
+                        )
+                    }
+                    val preview = remember(wiki.content, wiki.summary) {
+                        wiki.summary.ifBlank {
+                            wiki.content
+                                .lineSequence()
+                                .map { it.trim().trimStart('#', '-', '*', '>', ' ') }
+                                .firstOrNull { it.isNotEmpty() }
+                                .orEmpty()
                         }
+                    }
+                    if (preview.isNotEmpty()) {
+                        Text(
+                            text = preview,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -258,234 +431,479 @@ internal fun VaultExplorerTab(
 @Composable
 internal fun QaSearchTab(
     state: KnowledgeBaseUiState,
-    onSearchQueryChange: (String) -> Unit,
-    onSelectScope: (String?) -> Unit,
-    onAskInputChange: (String) -> Unit,
-    onSubmitAsk: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onOpenScopePicker: () -> Unit,
+    onNewAction: () -> Unit,
+    onInputChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onSelectMode: (KbQaSubMode) -> Unit,
     onOpenWikiById: (String) -> Unit,
     onClickEvidence: (KbEvidence) -> Unit,
     onClickWikiLink: (String) -> Unit,
+    onCopyText: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "search_input") {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("快速跳转笔记 / 搜索原文片段…") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "清空搜索")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    val activeConv = state.activeConversation
+    val activeScopeName = remember(state.qaScopeCategoryId, state.categories) {
+        if (state.qaScopeCategoryId == null) "全库"
+        else state.categories.firstOrNull { it.id == state.qaScopeCategoryId }?.name ?: "已选分类"
+    }
+    val listState = rememberLazyListState()
+    var modeMenuExpanded by remember { mutableStateOf(false) }
 
-        item(key = "scope_chips") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val turnCount = activeConv?.turns?.size ?: 0
+    LaunchedEffect(activeConv?.id, turnCount, state.asking) {
+        if (state.qaSubMode == KbQaSubMode.ASK && turnCount > 0) {
+            listState.animateScrollToItem(turnCount - 1)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // 顶部 Gemini 风格会话栏：历史抽屉 + 范围分类选择器 + 新建空白对话/清空搜索
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(
+                onClick = onOpenDrawer,
+                modifier = Modifier.size(40.dp),
             ) {
-                ScopeFilterChip(
-                    label = "范围：全库",
-                    selected = state.qaScopeCategoryId == null,
-                    onClick = { onSelectScope(null) },
-                )
-                state.categories.filter { it.canUpload }.forEach { cat ->
-                    ScopeFilterChip(
-                        label = cat.name,
-                        selected = state.qaScopeCategoryId == cat.id,
-                        onClick = { onSelectScope(cat.id) },
+                Icon(Icons.Rounded.Menu, contentDescription = "打开对话历史抽屉", modifier = Modifier.size(21.dp))
+            }
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (state.qaScopeCategoryId != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (state.qaScopeCategoryId != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                ),
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onOpenScopePicker),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = if (state.qaScopeCategoryId == null) "范围：全库" else activeScopeName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (state.qaScopeCategoryId != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "选择分类范围",
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
-        }
 
-        val searchResults = state.searchResults
-        if (state.searchQuery.isNotBlank()) {
-            if (state.searchLoading) {
-                item(key = "search_loading") {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-            }
-            val notes = searchResults?.notes.orEmpty()
-            val chunks = searchResults?.chunks.orEmpty()
-            val files = searchResults?.files.orEmpty()
-
-            item(key = "search_summary") {
-                Text(
-                    text = "Quick Switcher · 笔记 ${notes.size} · 原文片段 ${chunks.size} · 资料 ${files.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            IconButton(
+                onClick = onNewAction,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EditNote,
+                    contentDescription = if (state.qaSubMode == KbQaSubMode.ASK) "新建对话" else "清空检索",
+                    modifier = Modifier.size(21.dp),
                 )
             }
+        }
 
-            items(notes, key = { "note:${it.id}" }) { hit ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenWikiById(hit.id) }
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+        // 中间内容区：AI 问答对话流 或 关键词快搜结果
+        Box(modifier = Modifier.weight(1f)) {
+            if (state.qaSubMode == KbQaSubMode.SEARCH) {
+                val query = state.submittedSearchQuery.trim()
+                if (query.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(
-                            text = "📄 ${hit.title}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp),
                         )
-                        KbStatusPill(text = hit.detail.ifBlank { "笔记" })
-                    }
-                    if (hit.snippet.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("关键词快搜", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = hit.snippet,
+                            text = "输入笔记标题、标签或原文关键词，按输入法确认键检索",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                         )
                     }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-            }
-
-            items(chunks, key = { "chunk:${it.id}" }) { hit ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = hit.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        KbStatusPill(text = hit.detail.ifBlank { "原文" })
-                    }
-                    Text(
-                        text = hit.snippet,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-            }
-        } else {
-            item(key = "ask_box") {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
+                } else {
+                    val searchResults = state.searchResults
+                    val notes = searchResults?.notes.orEmpty()
+                    val chunks = searchResults?.chunks.orEmpty()
+                    val files = searchResults?.files.orEmpty()
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedTextField(
-                            value = state.askInput,
-                            onValueChange = onAskInputChange,
-                            placeholder = { Text("向知序提问（仅基于真实原文切片作答）…") },
-                            minLines = 2,
-                            maxLines = 4,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (state.asking) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            if (state.askProgress.isNotBlank()) {
+                        if (state.searchLoading) {
+                            item(key = "search_loading") {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        item(key = "search_summary") {
+                            Text(
+                                text = "「$query」 · 笔记 ${notes.size} · 原文片段 ${chunks.size} · 资料 ${files.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!state.searchLoading && notes.isEmpty() && chunks.isEmpty() && files.isEmpty()) {
+                            item(key = "search_empty") {
                                 Text(
-                                    text = state.askProgress,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = "未找到匹配结果，可尝试更换关键词或点输入框右侧切换「AI 提问」。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 16.dp),
                                 )
                             }
                         }
-                        Button(
-                            onClick = onSubmitAsk,
-                            enabled = !state.asking && state.askInput.isNotBlank(),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                        ) {
-                            Text(if (state.asking) "正在检索与核验…" else "提问")
+                        items(notes, key = { "note:${it.id}" }) { hit ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenWikiById(hit.id) }
+                                    .padding(vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "📄 ${hit.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    KbStatusPill(text = hit.detail.ifBlank { "笔记" })
+                                }
+                                if (hit.snippet.isNotBlank()) {
+                                    Text(
+                                        text = hit.snippet,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                        }
+                        items(chunks, key = { "chunk:${it.id}" }) { hit ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = hit.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    KbStatusPill(text = hit.detail.ifBlank { "原文" })
+                                }
+                                Text(
+                                    text = hit.snippet,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                        }
+                    }
+                }
+            } else {
+                val turns = activeConv?.turns.orEmpty()
+                if (turns.isEmpty() && !state.asking) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text("你好，向「知序」提问", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "仅基于真实原文与已核验 Wiki 作答",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(turns, key = { it.id }) { turn ->
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                // 右对齐用户气泡
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.widthIn(max = 290.dp),
+                                    ) {
+                                        Text(
+                                            text = turn.question,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                }
+
+                                // 左对齐 Gemini/ChatGPT 风格无框正文
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "知序 · 基于原文证据",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        KbStatusPill(
+                                            text = if (turn.answerState == "verified") "已核验" else "原文参考",
+                                            highlight = turn.answerState == "verified",
+                                        )
+                                    }
+                                    ObsidianProseText(
+                                        markdown = turn.content,
+                                        evidence = turn.evidence,
+                                        onClickCitation = onClickEvidence,
+                                        onClickWikiLink = onClickWikiLink,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { onCopyText(turn.content) }
+                                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ContentCopy,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Text(
+                                                text = "复制回答",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (turn.evidence.isNotEmpty()) {
+                                            Text(
+                                                text = "查看证据 (${turn.evidence.size})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ObsidianViolet,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable { onClickEvidence(turn.evidence.first()) }
+                                                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            }
+                        }
+
+                        if (state.asking && !state.pendingAskQuery.isNullOrBlank()) {
+                            item(key = "asking_pending") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            modifier = Modifier.widthIn(max = 290.dp),
+                                        ) {
+                                            Text(
+                                                text = state.pendingAskQuery,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            )
+                                        }
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                        Text(
+                                            text = state.askProgress.ifBlank { "正在检索与核验…" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
 
-            if (state.answers.isEmpty()) {
-                item(key = "qa_empty") {
-                    Text(
-                        text = "每次提问都会实时检索当前有效资料与已审核 Wiki，并在结论后标注可点击的原文证据编号。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
-            }
-
-            items(state.answers, key = { it.id.ifEmpty { it.question } }) { answer ->
-                Column(
+        // 底部 Gemini 风格单一圆角输入胶囊（输入法确认键提交 + 右侧紧凑锚定切换菜单）
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            tonalElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .weight(1f)
+                        .padding(vertical = 6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    if (state.composerInput.isEmpty()) {
                         Text(
-                            text = answer.question,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        KbStatusPill(
-                            text = if (answer.answerState == "verified") "已核验" else "原文参考",
-                            highlight = answer.answerState == "verified",
+                            text = if (state.qaSubMode == KbQaSubMode.ASK) "输入提问，按键盘确认键发送…" else "输入关键词，按键盘确认键搜索…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    ObsidianProseText(
-                        markdown = answer.content,
-                        evidence = answer.evidence,
-                        onClickCitation = onClickEvidence,
-                        onClickWikiLink = onClickWikiLink,
+                    BasicTextField(
+                        value = state.composerInput,
+                        onValueChange = onInputChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = if (state.qaSubMode == KbQaSubMode.ASK) ImeAction.Send else ImeAction.Search,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSend = { onSubmit() },
+                            onSearch = { onSubmit() },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    if (answer.evidence.isNotEmpty()) {
-                        Text(
-                            text = "点击 [编号] 查看原文证据切片（共 ${answer.evidence.size} 条）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                }
+
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { modeMenuExpanded = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = if (state.qaSubMode == KbQaSubMode.ASK) "✨ AI提问" else "🔍 快搜",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "切换模式",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = modeMenuExpanded,
+                        onDismissRequest = { modeMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("✨ AI 提问", fontWeight = if (state.qaSubMode == KbQaSubMode.ASK) FontWeight.Bold else FontWeight.Normal) },
+                            trailingIcon = {
+                                if (state.qaSubMode == KbQaSubMode.ASK) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                }
+                            },
+                            onClick = {
+                                modeMenuExpanded = false
+                                onSelectMode(KbQaSubMode.ASK)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🔍 关键词快搜", fontWeight = if (state.qaSubMode == KbQaSubMode.SEARCH) FontWeight.Bold else FontWeight.Normal) },
+                            trailingIcon = {
+                                if (state.qaSubMode == KbQaSubMode.SEARCH) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                }
+                            },
+                            onClick = {
+                                modeMenuExpanded = false
+                                onSelectMode(KbQaSubMode.SEARCH)
+                            },
                         )
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
             }
         }
     }
@@ -970,7 +1388,16 @@ internal fun CategoriesSettingsView(
     state: KnowledgeBaseUiState,
     onEditCategory: (KbCategory) -> Unit,
     onCreateCategory: () -> Unit,
+    onReprobeRoute: () -> Unit,
+    onSaveCustomLanUrl: (String) -> Unit,
 ) {
+    var lanDraft by rememberSaveable(state.customLanUrl) { mutableStateOf(state.customLanUrl) }
+    val routeBadge = when {
+        !state.serviceOnline -> "未连接"
+        state.routeMode == KbRouteMode.LAN_DIRECT -> "内网直连"
+        else -> "kb.wjlhm.top"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -986,24 +1413,55 @@ internal fun CategoriesSettingsView(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("服务状态（内置零配置）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("智能连接（内网优先 + 公网兜底）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     KbStatusPill(
-                        text = if (state.serviceOnline) "kb.wjlhm.top 在线" else "未连接",
+                        text = routeBadge,
                         highlight = state.serviceOnline,
                     )
                 }
                 Text(
-                    text = "原件与 Wiki 存放在 NAS，PG 17 与向量库位于 Mac 本机并定时冷备至 NAS；访问令牌打包时已自动注入。",
+                    text = "同 Wi-Fi 下自动探测 Mac 局域网直连，离家或 4G/5G 自动切回 kb.wjlhm.top；问答对话历史已接入「系统设置 → NAS 备份」。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedTextField(
+                    value = lanDraft,
+                    onValueChange = { lanDraft = it },
+                    label = { Text("可选：自定义内网 IP（留空则自动探测）") },
+                    placeholder = { Text("例如 192.168.31.26") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onReprobeRoute,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                    ) {
+                        Text("重新优选线路")
+                    }
+                    Button(
+                        onClick = { onSaveCustomLanUrl(lanDraft) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                    ) {
+                        Text("保存并测试")
+                    }
+                }
             }
         }
 
@@ -1340,4 +1798,455 @@ internal fun ObsidianProseText(
             }
         },
     )
+}
+
+@Composable
+internal fun CategoryPickerDialog(
+    title: String,
+    categories: List<KbCategory>,
+    wikis: List<KbWiki>,
+    selectedCategoryId: String?,
+    includeAll: Boolean,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var search by remember { mutableStateOf("") }
+    val term = search.trim().lowercase()
+    val uploadable = remember(categories) { categories.filter { it.canUpload } }
+    val matched = remember(uploadable, term) {
+        uploadable.filter { cat ->
+            term.isEmpty() ||
+                cat.name.lowercase().contains(term) ||
+                cat.description.lowercase().contains(term)
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭", modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("输入分类名称快速定位…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "清空")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                    if (includeAll && (term.isEmpty() || "全库全部".contains(term))) {
+                        item(key = "cat_all") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelect(null)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 11.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("全部知识库（全库）", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                    Text("跨所有启用分类检索与作答", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                KbStatusPill(
+                                    text = if (selectedCategoryId == null) "当前 · ${wikis.size} 篇" else "${wikis.size} 篇",
+                                    highlight = selectedCategoryId == null,
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                        }
+                    }
+                    items(matched, key = { it.id }) { cat ->
+                        val cnt = wikis.count { it.categoryId == cat.id }
+                        val dotColor = parseHexColor(cat.color, MaterialTheme.colorScheme.primary)
+                        val isCurrent = selectedCategoryId == cat.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelect(cat.id)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 11.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(cat.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                if (cat.description.isNotBlank()) {
+                                    Text(
+                                        text = cat.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            KbStatusPill(
+                                text = if (isCurrent) "当前 · $cnt 篇" else "$cnt 篇",
+                                highlight = isCurrent,
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HistoryDrawerOverlay(
+    visible: Boolean,
+    conversations: List<KbConversation>,
+    activeConversationId: String?,
+    backendAnswers: List<KbAnswer>,
+    categories: List<KbCategory>,
+    onDismiss: () -> Unit,
+    onCreateNew: () -> Unit,
+    onSelectConversation: (KbConversation) -> Unit,
+    onDeleteConversation: (String) -> Unit,
+    onImportBackendAnswer: (KbAnswer) -> Unit,
+) {
+    val todayEpoch = remember {
+        LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+    val formatter = remember {
+        DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
+    }
+    val visibleConversations = remember(conversations, activeConversationId) {
+        conversations.filter {
+            it.turns.isNotEmpty() || it.draftInput.isNotBlank() || it.id == activeConversationId
+        }
+    }
+    val todayConvs = remember(visibleConversations, todayEpoch) {
+        visibleConversations.filter { it.updatedAtEpochMs >= todayEpoch }
+    }
+    val earlierConvs = remember(visibleConversations, todayEpoch) {
+        visibleConversations.filter { it.updatedAtEpochMs < todayEpoch }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.5f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInHorizontally(initialOffsetX = { -it }),
+                exit = slideOutHorizontally(targetOffsetX = { -it }),
+                modifier = Modifier.align(Alignment.CenterStart),
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth(0.8f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text("对话历史", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "已接入「系统设置 → NAS 备份」",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "关闭", modifier = Modifier.size(20.dp))
+                            }
+                        }
+
+                        Button(
+                            onClick = onCreateNew,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp),
+                        ) {
+                            Text("＋ 新建空白对话")
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (todayConvs.isNotEmpty()) {
+                                item(key = "grp_today") {
+                                    Text(
+                                        text = "今天",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                                items(todayConvs, key = { it.id }) { conv ->
+                                    DrawerConversationRow(
+                                        conv = conv,
+                                        isActive = conv.id == activeConversationId,
+                                        categories = categories,
+                                        timeText = formatter.format(Instant.ofEpochMilli(conv.updatedAtEpochMs)),
+                                        onSelect = { onSelectConversation(conv) },
+                                        onDelete = { onDeleteConversation(conv.id) },
+                                    )
+                                }
+                            }
+                            if (earlierConvs.isNotEmpty()) {
+                                item(key = "grp_earlier") {
+                                    Text(
+                                        text = "更早",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    )
+                                }
+                                items(earlierConvs, key = { it.id }) { conv ->
+                                    DrawerConversationRow(
+                                        conv = conv,
+                                        isActive = conv.id == activeConversationId,
+                                        categories = categories,
+                                        timeText = formatter.format(Instant.ofEpochMilli(conv.updatedAtEpochMs)),
+                                        onSelect = { onSelectConversation(conv) },
+                                        onDelete = { onDeleteConversation(conv.id) },
+                                    )
+                                }
+                            }
+                            if (backendAnswers.isNotEmpty()) {
+                                item(key = "grp_cloud") {
+                                    Text(
+                                        text = "Mac 端历史问答（${backendAnswers.size} 条）",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 10.dp),
+                                    )
+                                }
+                                items(backendAnswers.take(15), key = { "ans:${it.id}" }) { ans ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onImportBackendAnswer(ans) },
+                                    ) {
+                                        Text(
+                                            text = ans.question.ifBlank { "历史问答" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerConversationRow(
+    conv: KbConversation,
+    isActive: Boolean,
+    categories: List<KbCategory>,
+    timeText: String,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val hasDraft = conv.draftInput.isNotBlank()
+    val scopeName = conv.scopeCategoryId?.let { id ->
+        categories.firstOrNull { it.id == id }?.name
+    } ?: "全库"
+    val displayTitle = if (conv.turns.isEmpty() && hasDraft) conv.draftInput.trim() else conv.title
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onSelect),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (hasDraft) "📝 $displayTitle" else displayTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (hasDraft) {
+                        KbStatusPill(text = "草稿", warning = true)
+                    }
+                }
+                Text(
+                    text = "${if (conv.turns.isNotEmpty()) "${conv.turns.size} 轮" else if (hasDraft) "未发送草稿" else "空白"} · $scopeName · $timeText",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "删除对话",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun KbEvidenceDialog(
+    evidence: KbEvidence,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = evidence.title.ifBlank { "原文证据" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭", modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (evidence.location.isNotBlank()) {
+                    Text(
+                        text = "${evidence.location} · 版本 v${evidence.version}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                ) {
+                    Text(
+                        text = evidence.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    )
+                }
+            }
+        }
+    }
 }

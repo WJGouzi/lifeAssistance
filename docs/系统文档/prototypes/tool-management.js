@@ -2,7 +2,7 @@ const toolDefinitions = new Map([
   ['pc-trainer', {name: 'PC 肌训练', icon: '💪', cardId: 'dashboard-training-tool', reminders: true}],
   ['daily-briefing', {name: '每日简报', icon: '📰', cardId: 'dashboard-briefing-tool'}],
   ['neck_shoulder_care', {name: '肩颈保健', icon: {src: 'shoulder-care-media/tool-icon.png'}, cardId: 'dashboard-shoulder-tool', reminders: true}],
-  ['knowledge_base', {name: '知序知识库', icon: '📚', cardId: 'dashboard-kb-tool'}],
+  ['knowledge_base', {name: '知序', icon: '📚', cardId: 'dashboard-kb-tool'}],
 ]);
 const toolIconChoices = [
   ['heart', '爱心', '❤️'], ['target', '目标', '🎯'], ['timer', '计时', '⏱️'],

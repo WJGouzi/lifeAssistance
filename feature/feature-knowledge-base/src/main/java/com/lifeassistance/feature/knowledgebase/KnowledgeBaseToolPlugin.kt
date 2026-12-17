@@ -2,6 +2,7 @@ package com.lifeassistance.feature.knowledgebase
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import com.lifeassistance.core.toolapi.BackupContributor
 import com.lifeassistance.core.toolapi.ToolDailySummary
 import com.lifeassistance.core.toolapi.ToolHomeCardStyle
 import com.lifeassistance.core.toolapi.ToolIconType
@@ -29,7 +30,7 @@ class KnowledgeBaseToolPlugin @Inject constructor(
     private val visibility: ToolVisibility,
 ) : ToolPlugin {
     override val id = KnowledgeBaseRoutes.TOOL_ID
-    override val title = "知序知识库"
+    override val title = "知序"
     override val subtitle = "问答 · 检索 · 收藏归档"
     override val icon = ToolIconType.KNOWLEDGE
     override val startRoute = KnowledgeBaseRoutes.HOME
@@ -45,10 +46,17 @@ class KnowledgeBaseToolPlugin @Inject constructor(
             cache.pendingReviews > 0 -> "待核查 ${cache.pendingReviews}"
             else -> "在线"
         }
+        val footerOverride = when {
+            !cache.hasSyncedOnce -> null
+            !cache.online -> "Mac 服务未连接"
+            cache.lanDirect -> "内网直连"
+            else -> "kb.wjlhm.top"
+        }
         ToolDailySummary(
             toolId = id,
             badgeText = badge,
             maskedBadgeText = "已配置",
+            statusFooterOverride = footerOverride,
         )
     }
 
@@ -65,4 +73,8 @@ abstract class KnowledgeBasePluginModule {
     @Binds
     @IntoSet
     abstract fun bindKnowledgeBasePlugin(impl: KnowledgeBaseToolPlugin): ToolPlugin
+
+    @Binds
+    @IntoSet
+    abstract fun bindKnowledgeBaseBackup(impl: KnowledgeBaseBackupContributor): BackupContributor
 }

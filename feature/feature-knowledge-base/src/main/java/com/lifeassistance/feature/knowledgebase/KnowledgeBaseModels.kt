@@ -122,6 +122,17 @@ data class KbAskRequest(
     @SerialName("category_id") val categoryId: String? = null,
 )
 
+enum class KbQaSubMode {
+    ASK,
+    SEARCH,
+}
+
+enum class KbRouteMode {
+    LAN_DIRECT,
+    PUBLIC_TUNNEL,
+    OFFLINE,
+}
+
 @Serializable
 data class KbAnswer(
     val id: String = "",
@@ -129,6 +140,37 @@ data class KbAnswer(
     val content: String = "",
     val evidence: List<KbEvidence> = emptyList(),
     @SerialName("answer_state") val answerState: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class KbChatTurn(
+    val id: String,
+    val question: String,
+    val content: String,
+    val evidence: List<KbEvidence> = emptyList(),
+    @SerialName("answer_state") val answerState: String? = null,
+    @SerialName("backend_answer_id") val backendAnswerId: String = "",
+    @SerialName("created_at_epoch_ms") val createdAtEpochMs: Long = 0L,
+)
+
+@Serializable
+data class KbConversation(
+    val id: String,
+    val title: String = "新对话",
+    @SerialName("scope_category_id") val scopeCategoryId: String? = null,
+    @SerialName("draft_input") val draftInput: String = "",
+    @SerialName("created_at_epoch_ms") val createdAtEpochMs: Long = 0L,
+    @SerialName("updated_at_epoch_ms") val updatedAtEpochMs: Long = 0L,
+    val turns: List<KbChatTurn> = emptyList(),
+)
+
+@Serializable
+data class KbBackupPayload(
+    val schemaVersion: Int = 1,
+    val customLanUrl: String = "",
+    val activeConversationId: String? = null,
+    val conversations: List<KbConversation> = emptyList(),
 )
 
 @Serializable

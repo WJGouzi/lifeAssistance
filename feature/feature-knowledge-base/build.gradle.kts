@@ -22,6 +22,7 @@ fun buildConfigString(value: String): String =
 val kbToken = secrets.getProperty("KB_MOBILE_TOKEN", "").trim()
 val kbDebugBaseUrl = secrets.getProperty("KB_DEBUG_BASE_URL", "https://kb.wjlhm.top").trim()
     .ifEmpty { "https://kb.wjlhm.top" }
+val kbLanUrl = secrets.getProperty("KB_LAN_URL", "").trim()
 
 android {
     namespace = "com.lifeassistance.feature.knowledgebase"
@@ -30,6 +31,7 @@ android {
     defaultConfig {
         minSdk = 28
         buildConfigField("String", "KB_MOBILE_TOKEN", buildConfigString(kbToken))
+        buildConfigField("String", "KB_LAN_URL", buildConfigString(kbLanUrl))
     }
 
     buildTypes {

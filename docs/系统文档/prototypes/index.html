@@ -730,12 +730,12 @@
               <span class="muted sc-tile-meta">肩颈活动</span>
             </button>
 
-            <button class="tool-card sc-home-tile" id="dashboard-kb-tool" type="button" onclick="goTo('page-knowledge-base', '进入「知序知识库」')">
+            <button class="tool-card sc-home-tile" id="dashboard-kb-tool" type="button" onclick="goTo('page-knowledge-base', '进入「知序」')">
               <span class="status-badge" id="kb-status-badge">待核查 2</span>
               <span id="home-icon-knowledge_base" style="font-size:24px; margin-bottom:2px;" aria-hidden="true">📚</span>
-              <strong>知序知识库</strong>
+              <strong>知序</strong>
               <span class="muted">问答 · 检索 · 收藏归档</span>
-              <span class="muted sc-tile-meta" id="kb-meta-home">kb.wjlhm.top</span>
+              <span class="muted sc-tile-meta" id="kb-meta-home">内网直连 · kb.wjlhm.top</span>
             </button>
           </div>
           <div class="card tool-home-empty" id="home-tools-empty" hidden>
@@ -1097,7 +1097,7 @@
           <div class="kb-topbar">
             <div class="kb-topbar-left">
               <button id="kb-back-btn" class="kb-icon-btn" type="button" aria-label="返回" title="返回"></button>
-              <span id="kb-topbar-title" class="kb-topbar-title">知序 Vault</span>
+              <span id="kb-topbar-title" class="kb-topbar-title">知序</span>
             </div>
             <div id="kb-topbar-actions" class="kb-topbar-actions"></div>
           </div>
@@ -1497,14 +1497,16 @@
           </div>
         </div>
 
-        <div id="modal-kb-evidence" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="kb-evidence-title">
+        <div id="modal-kb-evidence" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="kb-evidence-title" onclick="if (event.target === this) hideOverlay('modal-kb-evidence')">
           <div class="kb-card" style="width:100%; text-align:left;">
-            <strong id="kb-evidence-title" style="font-size:14px;">[1] 来源标题</strong>
+            <div class="kb-row-between">
+              <strong id="kb-evidence-title" style="font-size:14px;">[1] 来源标题</strong>
+              <button type="button" class="kb-icon-btn kb-close-icon" aria-label="关闭" onclick="hideOverlay('modal-kb-evidence')">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
             <div id="kb-evidence-location" class="muted" style="font-size:11px;">位置信息</div>
             <div id="kb-evidence-snippet" class="kb-diff-box">原文片段</div>
-            <div class="kb-dialog-actions">
-              <button type="button" class="kb-text-btn confirm" onclick="hideOverlay('modal-kb-evidence')">关闭</button>
-            </div>
           </div>
         </div>
 
@@ -1537,6 +1539,38 @@
           </div>
         </div>
 
+        <div id="modal-kb-picker" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="kb-picker-title" onclick="if (event.target === this) hideOverlay('modal-kb-picker')">
+          <div class="kb-card" style="width:100%; max-height:74vh; text-align:left;">
+            <div class="kb-row-between">
+              <strong id="kb-picker-title" style="font-size:15px;">选择知识分类</strong>
+              <button type="button" class="kb-icon-btn kb-close-icon" aria-label="关闭" onclick="hideOverlay('modal-kb-picker')">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+            <div class="kb-search-bar">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="kb-picker-search" type="search" placeholder="输入分类名称快速定位…">
+            </div>
+            <div id="kb-picker-list" style="display:flex; flex-direction:column; overflow-y:auto; max-height:46vh;"></div>
+          </div>
+        </div>
+
+        <div id="drawer-kb-history" class="overlay-mask kb-drawer-mask" role="dialog" aria-modal="true" aria-labelledby="kb-history-title" onclick="if (event.target === this) hideOverlay('drawer-kb-history')">
+          <aside class="kb-drawer-panel">
+            <div class="kb-row-between">
+              <div>
+                <strong id="kb-history-title" style="font-size:15px;">对话历史</strong>
+                <div class="muted" style="font-size:11px;">支持跟随「系统设置 → NAS 备份」</div>
+              </div>
+              <button type="button" class="kb-icon-btn kb-close-icon" aria-label="关闭" onclick="hideOverlay('drawer-kb-history')">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+            <button id="kb-drawer-new-chat" type="button" class="kb-primary-btn" style="min-height:42px;">＋ 新建空白对话</button>
+            <div id="kb-history-list" style="display:flex; flex-direction:column; gap:6px; overflow-y:auto; flex:1;"></div>
+          </aside>
+        </div>
+
       </div>
     </div>
   </div>
@@ -1557,7 +1591,7 @@
       <button class="nav-pill" onclick="shoulderCare.open()">肩颈保健</button>
       <button class="nav-pill" onclick="openDailyBriefing()">每日简报</button>
       <button class="nav-pill" onclick="openBriefingArticleDemo()">简报二级页</button>
-      <button class="nav-pill" onclick="goTo('page-knowledge-base')">知序知识库</button>
+      <button class="nav-pill" onclick="goTo('page-knowledge-base')">知序</button>
       <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>
       <button class="nav-pill" onclick="goTo('page-pc-notify')">训练提醒</button>
       <button class="nav-pill" onclick="goTo('page-tutorial')">3D 教学</button>
@@ -1568,6 +1602,7 @@
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
       <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
       <button class="chip" id="sim-kb-online-btn" onclick="knowledgeBase.toggleOnlineSim(this)">🌐 知序服务：在线</button>
+      <button class="chip" id="sim-kb-network-btn" onclick="knowledgeBase.toggleNetworkSim(this)">📶 链路：内网直连</button>
       <button class="chip" onclick="knowledgeBase.simulateClipboardLink()">📋 模拟剪贴板有链接</button>
       <button class="chip" onclick="knowledgeBase.simulateSystemShare()">↗️ 模拟系统分享入库</button>
       <button class="chip" onclick="knowledgeBase.simulateAiArchiveDone()">🤖 模拟 AI 归档完成</button>

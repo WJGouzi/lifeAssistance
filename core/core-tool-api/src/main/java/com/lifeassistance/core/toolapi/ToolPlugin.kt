@@ -31,6 +31,7 @@ data class ToolDailySummary(
     val maskedBadgeText: String = "今日待完成",
     val completedCount: Int = 0,
     val targetCount: Int = 1,
+    val statusFooterOverride: String? = null,
 )
 
 /**

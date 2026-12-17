@@ -103,11 +103,11 @@ internal fun KnowledgeCaptureDialog(
 
     val title = when (state.source) {
         "clipboard" -> "检测到剪贴板链接"
-        "share" -> "存入知序 Vault"
+        "share" -> "存入知序"
         else -> "新增笔记与收藏"
     }
     val description = when (state.source) {
-        "clipboard" -> "发现你复制的网页链接，是否导入「知序 Vault」并交由 Mac 后端写入 NAS 与 AI 归档？"
+        "clipboard" -> "发现你复制的网页链接，是否导入「知序」并交由 Mac 后端写入 NAS 与 AI 归档？"
         "share" -> "分享内容将保存原件至 NAS，并由 Mac 后端自动切分、建索引与整理主题 Wiki。"
         else -> "支持随手记 Markdown 笔记、粘贴网页链接或选择手机本地文件上传。"
     }

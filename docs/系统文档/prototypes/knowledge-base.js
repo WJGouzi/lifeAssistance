@@ -10,39 +10,91 @@ const knowledgeBase = (() => {
   const categoryColorPalette = ['#10b981', '#8b7cf6', '#38bdf8', '#f59e0b', '#f43f5e', '#3c8568'];
 
   let serviceOnline = true;
-  const serviceUrl = 'https://kb.wjlhm.top';
-  let activeTab = 'vault'; // 'qa' | 'vault' | 'reviews'
+  let routeMode = 'lan'; // 'lan' | 'public'
+  const lanServiceUrl = 'http://192.168.31.26:5174';
+  const publicServiceUrl = 'https://kb.wjlhm.top';
+  let activeTab = 'qa'; // 'qa' | 'vault' | 'reviews'
+  let qaSubMode = 'ask'; // 'ask' | 'search'
   let subView = null; // null | 'wiki-detail' | 'wiki-edit' | 'review-detail' | 'categories' | 'jobs'
   let qaScopeCategoryId = 'all';
-  let searchQuery = '';
-  let askInput = 'NAS WebDAV 备份写入失败时如何回滚？';
+  let vaultFolderId = null; // null -> L1 分类列表; 非空 -> 单分类笔记视图
+  let vaultFolderFilter = '';
+  let vaultNoteFilter = '';
+  let qaInput = '';
+  let submittedSearchQuery = '';
+  let modeMenuOpen = false;
   let currentWikiId = null;
   let currentReviewId = null;
   let clipboardPendingUrl = 'https://developer.android.com/guide/components/intents-filters';
   let clipboardPromptedUrls = new Set();
   let toastTimer = null;
 
-  let qaHistory = [
+  let conversations = [
     {
-      id: 'ans-1',
-      question: 'NAS WebDAV 备份写入失败时如何回滚？',
-      content: '备份流程采用目录锁与双文件原子切换：先上传临时文件并保存旧版副本，再发布 `backup.json` 与 `backup.md`[1]。若写入或发布中途失败，系统会尝试恢复上一组可用备份并保留原成功时间戳[1][2]。',
-      evidence: [
+      id: 'conv-0',
+      title: '新对话',
+      scopeCategoryId: 'all',
+      groupLabel: '今天',
+      updatedAt: '刚刚',
+      draftInput: '',
+      turns: [],
+    },
+    {
+      id: 'conv-1',
+      title: 'NAS WebDAV 备份写入失败时如何回滚？',
+      scopeCategoryId: 'all',
+      groupLabel: '今天',
+      updatedAt: '22:05',
+      draftInput: '',
+      turns: [
         {
-          number: 1,
-          sourceTitle: '本地导出与 NAS 备份规范.md',
-          location: '覆盖与故障处理 · 第 3 节',
-          snippet: '系统先上传临时文件并保存被替换文件的副本，再发布 backup.json 与 backup.md。写入或发布失败时会尝试恢复上一组，并保留界面上的上次成功时间。',
+          id: 'turn-1',
+          question: 'NAS WebDAV 备份写入失败时如何回滚？',
+          content: '备份流程采用目录锁与双文件原子切换：先上传临时文件并保存旧版副本，再发布 `backup.json` 与 `backup.md`[1]。若写入或发布中途失败，系统会尝试恢复上一组可用备份并保留原成功时间戳[1][2]。',
+          time: '22:05',
+          evidence: [
+            {
+              number: 1,
+              sourceTitle: '本地导出与 NAS 备份规范.md',
+              location: '覆盖与故障处理 · 第 3 节',
+              snippet: '系统先上传临时文件并保存被替换文件的副本，再发布 backup.json 与 backup.md。写入或发布失败时会尝试恢复上一组，并保留界面上的上次成功时间。',
+            },
+            {
+              number: 2,
+              sourceTitle: 'NasConfigRepository.kt',
+              location: 'L280 - L334',
+              snippet: '采用 .upload-* 与 .previous-* 临时文件配合 WebDAV MOVE 替换，避免单边写入损坏既有备份。',
+            },
+          ],
         },
+      ],
+    },
+    {
+      id: 'conv-2',
+      title: 'vivo Android 15 后台保活怎么引导用户？',
+      scopeCategoryId: 'cat-tech',
+      groupLabel: '最近 7 天',
+      updatedAt: '昨天',
+      draftInput: '',
+      turns: [
         {
-          number: 2,
-          sourceTitle: 'NasConfigRepository.kt',
-          location: 'L280 - L334',
-          snippet: '采用 .upload-* 与 .previous-* 临时文件配合 WebDAV MOVE 替换，避免单边写入损坏既有备份。',
+          id: 'turn-2',
+          question: 'vivo Android 15 后台保活怎么引导用户？',
+          content: '在 OriginOS 5 上除了请求忽略电池优化外，还需引导用户前往系统应用详情中的「耗电管理 → 允许完全后台行为」[1]。',
+          time: '昨天 19:20',
+          evidence: [
+            {
+              number: 1,
+              sourceTitle: '实测反馈笔记.md',
+              location: '权限清单 · vivo X200 Pro mini',
+              snippet: 'vivo X200 Pro mini 需引导用户到「耗电管理 → 允许完全后台行为」，确保定时提醒准时触达。',
+            },
+          ],
         },
       ],
     },
   ];
+  let currentConversationId = 'conv-0';
 
   let wikis = [
     {
@@ -164,6 +216,7 @@ const knowledgeBase = (() => {
       inbox: '<path d="M4 4h16v12h-4l-2 3h-4l-2-3H4z"/>',
       edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
       book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+      menu: '<path d="M4 9h16"/><path d="M4 15h10"/>',
     };
     return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || ''}</svg>`;
   }
@@ -203,7 +256,7 @@ const knowledgeBase = (() => {
     if (running > 0) badge.textContent = `归档中 ${running}`;
     else if (pending > 0) badge.textContent = `待核查 ${pending}`;
     else badge.textContent = '在线';
-    footer.textContent = 'kb.wjlhm.top';
+    footer.textContent = routeMode === 'lan' ? '内网直连' : 'kb.wjlhm.top';
   }
 
   function makeIconBtn(icon, label, onClick, { dot = false } = {}) {
@@ -233,7 +286,7 @@ const knowledgeBase = (() => {
       'categories': '知序设置与分类管理',
       'jobs': 'AI 归档队列',
     };
-    titleEl.textContent = subView ? titles[subView] : '知序 Vault';
+    titleEl.textContent = subView ? titles[subView] : '知序';
 
     actionsEl.replaceChildren();
     if (subView === 'wiki-detail') {
@@ -255,7 +308,7 @@ const knowledgeBase = (() => {
       <div style="font-size:32px;">💻</div>
       <div style="font-size:15px;font-weight:700;">知序 Mac 服务当前不可用</div>
       <div class="muted" style="font-size:12px;line-height:1.55;">
-        当前无法连接 ${serviceUrl}。如果 Mac 已关机或休眠，请开机唤醒后重试（launchd 看门狗会自动拉起服务）。
+        当前无法连接 ${routeMode === 'lan' ? lanServiceUrl + ' / ' + publicServiceUrl : publicServiceUrl}。如果 Mac 已关机或休眠，请开机唤醒后重试（launchd 看门狗会自动拉起服务）。
       </div>
     `;
     card.append(
@@ -280,50 +333,266 @@ const knowledgeBase = (() => {
       .replace(/\n/g, '<br>');
   }
 
-  /* 1. 问答与全局快搜（Obsidian Quick Switcher + Copilot） */
-  function renderQaTab(container) {
-    const searchWrap = node('div', '', 'kb-search-bar');
-    searchWrap.innerHTML = iconSvg('search');
-    const searchEl = document.createElement('input');
-    searchEl.type = 'search';
-    searchEl.placeholder = '快速跳转笔记 / 搜索原文片段…';
-    searchEl.value = searchQuery;
-    searchEl.oninput = event => {
-      searchQuery = event.target.value;
-      renderQaBody();
-    };
-    searchWrap.append(searchEl);
-    if (searchQuery) {
-      const clearBtn = button('✕', () => { searchQuery = ''; render(); }, 'kb-search-clear');
-      clearBtn.setAttribute('aria-label', '清空搜索');
-      searchWrap.append(clearBtn);
+  function activeConversation() {
+    return conversations.find(c => c.id === currentConversationId) || conversations[0] || null;
+  }
+
+  function syncActiveDraftFromInput() {
+    const domEl = byId('kb-qa-input');
+    if (domEl) qaInput = domEl.value;
+    const cur = activeConversation();
+    if (qaSubMode === 'ask' && cur) {
+      cur.draftInput = qaInput;
+      if (cur.turns.length === 0) {
+        cur.title = qaInput.trim() ? qaInput.trim() : '新对话';
+      }
+      if (qaInput.trim()) cur.updatedAt = '草稿';
     }
-    container.append(searchWrap);
+  }
 
-    const scopeRow = node('div', '', 'kb-scope-row');
-    scopeRow.append(button('范围：全库', () => { qaScopeCategoryId = 'all'; render(); }, 'kb-chip' + (qaScopeCategoryId === 'all' ? ' active' : '')));
-    categories.filter(c => c.enabled).forEach(cat => {
-      scopeRow.append(button(cat.name, () => { qaScopeCategoryId = cat.id; render(); }, 'kb-chip' + (qaScopeCategoryId === cat.id ? ' active' : '')));
+  function startNewConversation({ forceIfEmpty = false } = {}) {
+    syncActiveDraftFromInput();
+    const cur = activeConversation();
+    if (qaSubMode === 'ask') {
+      if (cur && cur.turns.length === 0 && !qaInput.trim() && !forceIfEmpty) {
+        return;
+      }
+    }
+    const id = 'conv-' + Date.now();
+    conversations.unshift({
+      id,
+      title: '新对话',
+      scopeCategoryId: qaScopeCategoryId,
+      groupLabel: '今天',
+      updatedAt: '刚刚',
+      draftInput: '',
+      turns: [],
     });
-    container.append(scopeRow);
+    currentConversationId = id;
+    qaSubMode = 'ask';
+    qaInput = '';
+    submittedSearchQuery = '';
+    render();
+  }
 
-    const bodyArea = node('div', '', '');
-    bodyArea.style.display = 'flex';
-    bodyArea.style.flexDirection = 'column';
-    bodyArea.style.gap = '8px';
-    container.append(bodyArea);
+  function toggleModeMenu(force) {
+    modeMenuOpen = force !== undefined ? force : !modeMenuOpen;
+    render();
+  }
 
-    function renderQaBody() {
-      bodyArea.replaceChildren();
-      const term = searchQuery.trim().toLowerCase();
-      if (term) {
+  function selectQaMode(modeId) {
+    syncActiveDraftFromInput();
+    modeMenuOpen = false;
+    const cur = activeConversation();
+    qaInput = '';
+    submittedSearchQuery = '';
+    if (modeId === 'ask') {
+      if (cur && cur.turns.length === 0 && !cur.draftInput.trim()) {
+        qaSubMode = 'ask';
+        render();
+      } else {
+        startNewConversation({ forceIfEmpty: true });
+      }
+    } else {
+      qaSubMode = 'search';
+      render();
+    }
+  }
+
+  function openCategoryPickerModal({ title = '选择知识分类', selectedId = 'all', includeAll = true, onSelect }) {
+    byId('kb-picker-title').textContent = title;
+    const searchEl = byId('kb-picker-search');
+    const listEl = byId('kb-picker-list');
+    searchEl.value = '';
+
+    function drawList(filter) {
+      const term = filter.trim().toLowerCase();
+      listEl.replaceChildren();
+      const items = [];
+      if (includeAll && (!term || '全库全部'.includes(term))) {
+        items.push({ id: 'all', name: '全部知识库（全库）', color: '#10b981', count: wikis.length, desc: '跨所有启用分类检索与作答' });
+      }
+      categories
+        .filter(c => c.enabled && (!term || c.name.toLowerCase().includes(term) || (c.description || '').toLowerCase().includes(term)))
+        .forEach(c => {
+          const cnt = wikis.filter(w => w.categoryId === c.id).length;
+          items.push({ id: c.id, name: c.name, color: c.color, count: cnt, desc: c.description || '分类文件夹' });
+        });
+      if (!items.length) {
+        listEl.append(node('div', '没有找到匹配的分类', 'muted'));
+        return;
+      }
+      items.forEach(item => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'kb-list-item';
+        const isCurrent = item.id === selectedId;
+        row.innerHTML = `
+          <div class="kb-row-between">
+            <span style="display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;">
+              <span class="kb-cat-dot" style="background:${item.color}"></span>
+              <span>${item.name}</span>
+            </span>
+            <span class="kb-pill ${isCurrent ? 'ready' : ''}">${isCurrent ? '当前 · ' : ''}${item.count} 篇</span>
+          </div>
+          <div class="muted" style="font-size:11px;">${item.desc}</div>
+        `;
+        row.onclick = () => {
+          hideOverlay('modal-kb-picker');
+          onSelect(item.id);
+        };
+        listEl.append(row);
+      });
+    }
+
+    searchEl.oninput = e => drawList(e.target.value);
+    drawList('');
+    showOverlay('modal-kb-picker');
+  }
+
+  function openHistoryDrawer() {
+    syncActiveDraftFromInput();
+    const newBtn = byId('kb-drawer-new-chat');
+    if (newBtn) {
+      newBtn.onclick = () => {
+        hideOverlay('drawer-kb-history');
+        startNewConversation();
+      };
+    }
+    const listEl = byId('kb-history-list');
+    listEl.replaceChildren();
+    ['今天', '最近 7 天'].forEach(group => {
+      const groupItems = conversations.filter(c =>
+        (c.groupLabel || '今天') === group && (c.turns.length > 0 || (c.draftInput && c.draftInput.trim()) || c.id === currentConversationId)
+      );
+      if (!groupItems.length) return;
+      const gLabel = node('div', group, 'muted');
+      gLabel.style.fontSize = '11px';
+      gLabel.style.marginTop = '4px';
+      listEl.append(gLabel);
+      groupItems.forEach(conv => {
+        const hasDraft = Boolean(conv.draftInput && conv.draftInput.trim());
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'kb-history-item' + (conv.id === currentConversationId ? ' active' : '');
+        const scopeLabel = conv.scopeCategoryId === 'all' ? '全库' : categoryName(conv.scopeCategoryId);
+        const titleText = conv.turns.length === 0 && hasDraft ? conv.draftInput.trim() : conv.title;
+        item.innerHTML = `
+          <div class="kb-row-between">
+            <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${hasDraft ? '📝 ' : ''}${titleText}</strong>
+            ${hasDraft ? '<span class="kb-pill warn">草稿</span>' : `<span class="muted" style="font-size:10px;flex-shrink:0;">${conv.updatedAt}</span>`}
+          </div>
+          <div class="muted" style="font-size:11px;">${conv.turns.length > 0 ? `${conv.turns.length} 轮问答` : (hasDraft ? '未发送草稿' : '空白对话')} · 范围：${scopeLabel}</div>
+        `;
+        item.onclick = () => {
+          syncActiveDraftFromInput();
+          currentConversationId = conv.id;
+          qaScopeCategoryId = conv.scopeCategoryId || 'all';
+          qaInput = conv.draftInput || '';
+          qaSubMode = 'ask';
+          hideOverlay('drawer-kb-history');
+          render();
+        };
+        listEl.append(item);
+      });
+    });
+    showOverlay('drawer-kb-history');
+  }
+
+  /* 1. 问答快搜（Gemini 风格顶部抽屉栏 + 底部单胶囊输入法确认 + 尾随模式切换弹框） */
+  function renderQaTab(container) {
+    const sessionBar = node('div', '', 'kb-session-bar');
+    const drawerBtn = makeIconBtn('menu', '打开对话历史抽屉', () => openHistoryDrawer());
+    const scopeLabel = qaScopeCategoryId === 'all' ? '范围：全库 ▾' : `${categoryName(qaScopeCategoryId)} ▾`;
+    const scopeBtn = button(`📂 ${scopeLabel}`, () => openCategoryPickerModal({
+      title: '切换问答 / 检索范围',
+      selectedId: qaScopeCategoryId,
+      includeAll: true,
+      onSelect: id => {
+        qaScopeCategoryId = id;
+        const conv = activeConversation();
+        if (conv && !conv.turns.length) conv.scopeCategoryId = id;
+        render();
+      },
+    }), 'kb-pill-btn' + (qaScopeCategoryId !== 'all' ? ' accent' : ''));
+    scopeBtn.style.margin = '0 auto';
+    const newChatBtn = makeIconBtn('edit', qaSubMode === 'ask' ? '新建空白对话' : '清空检索重新开始', () => {
+      if (qaSubMode === 'ask') {
+        startNewConversation();
+      } else {
+        qaInput = '';
+        submittedSearchQuery = '';
+        render();
+      }
+    });
+    sessionBar.append(drawerBtn, scopeBtn, newChatBtn);
+    container.append(sessionBar);
+
+    const stage = node('div', '', 'kb-chat-stream');
+    container.append(stage);
+
+    function submitAsk(customPrompt) {
+      const q = (customPrompt !== undefined ? customPrompt : qaInput).trim();
+      if (!q) { showToast('请先输入问题'); return; }
+      let conv = activeConversation();
+      if (!conv) {
+        startNewConversation({ toast: '' });
+        conv = activeConversation();
+      }
+      if (!conv.turns.length) conv.title = q;
+      conv.draftInput = '';
+      conv.scopeCategoryId = qaScopeCategoryId;
+      conv.updatedAt = '刚刚';
+      conv.turns.push({
+        id: 'turn-' + Date.now(),
+        question: q,
+        content: `已检索「${qaScopeCategoryId === 'all' ? '全库' : categoryName(qaScopeCategoryId)}」有效原文与已审核 Wiki：关于「${q}」，核心结论均附原文位置引用[1]，且本轮对话已自动保留用于系统设置 NAS 备份。`,
+        time: '刚刚',
+        evidence: [
+          {
+            number: 1,
+            sourceTitle: '知序检索与证据核验说明.md',
+            location: '证据核验流水线 · 第 2 节',
+            snippet: '每次问答都重新检索当前有效原文，已审核且来源有效的 Wiki 辅助定位和归纳，不复用旧答案缓存。',
+          },
+        ],
+      });
+      qaInput = '';
+      render();
+      logAction('知序多轮对话新增一轮 · ' + q);
+    }
+
+    function submitSearch(customTerm) {
+      const q = (customTerm !== undefined ? customTerm : qaInput).trim();
+      if (!q) { showToast('请输入关键词后按输入法确认键搜索'); return; }
+      submittedSearchQuery = q;
+      renderStage();
+      logAction('知序关键词快搜 · ' + q);
+    }
+
+    function renderStage() {
+      stage.replaceChildren();
+      if (qaSubMode === 'search') {
+        const term = submittedSearchQuery.trim().toLowerCase();
+        if (!term) {
+          const searchWelcome = node('div', '', 'kb-chat-welcome');
+          searchWelcome.innerHTML = `
+            <div style="font-size:28px;">🔍</div>
+            <strong style="font-size:16px;">关键词快搜</strong>
+            <div class="muted" style="font-size:12px;line-height:1.5;">
+              输入标题、标签或原文关键词，按输入法确认键检索。
+            </div>
+          `;
+          stage.append(searchWelcome);
+          return;
+        }
         const matched = wikis.filter(w =>
           (qaScopeCategoryId === 'all' || w.categoryId === qaScopeCategoryId) &&
           (w.title.toLowerCase().includes(term) || w.content.toLowerCase().includes(term) || w.tags.some(t => t.toLowerCase().includes(term)))
         );
-        const hint = node('div', `Quick Switcher · 匹配 ${matched.length} 篇笔记`, 'muted');
+        const hint = node('div', `「${submittedSearchQuery}」命中 ${matched.length} 篇主题笔记`, 'muted');
         hint.style.fontSize = '11px';
-        bodyArea.append(hint);
+        stage.append(hint);
         matched.forEach(wiki => {
           const row = document.createElement('button');
           row.type = 'button';
@@ -336,138 +605,235 @@ const knowledgeBase = (() => {
             <div class="muted" style="font-size:11.5px;line-height:1.5;">${wiki.summary}</div>
           `;
           row.onclick = () => { currentWikiId = wiki.id; subView = 'wiki-detail'; render(); };
-          bodyArea.append(row);
+          stage.append(row);
         });
         if (!matched.length) {
-          bodyArea.append(node('div', '没有匹配笔记，可在下方直接发起 AI 证据问答。', 'muted'));
+          stage.append(node('div', '没有匹配笔记，可点击输入框右侧切换为「AI 提问」。', 'muted'));
         }
         return;
       }
 
-      const askBar = node('div', '', 'kb-ask-bar');
-      const textarea = document.createElement('textarea');
-      textarea.className = 'kb-ask-input';
-      textarea.placeholder = '向知序提问（仅基于真实原文切片作答）…';
-      textarea.value = askInput;
-      textarea.oninput = e => { askInput = e.target.value; };
-      const sendBtn = button('提问', () => {
-        const q = askInput.trim();
-        if (!q) { showToast('请先输入问题'); return; }
-        qaHistory.unshift({
-          id: 'ans-' + Date.now(),
-          question: q,
-          content: `已检索「${qaScopeCategoryId === 'all' ? '全部库' : categoryName(qaScopeCategoryId)}」有效原文与已审核 Wiki：关于「${q}」，核心结论均附原文位置引用[1]。`,
-          evidence: [
-            {
-              number: 1,
-              sourceTitle: '知序检索与证据核验说明.md',
-              location: '证据核验流水线 · 第 2 节',
-              snippet: '每次问答都重新检索当前有效原文，已审核且来源有效的 Wiki 辅助定位和归纳，不复用旧答案缓存。',
-            },
-          ],
-        });
-        askInput = '';
-        render();
-        logAction('知序问答已完成 · ' + q);
-      }, 'kb-ask-send');
-      askBar.append(textarea, sendBtn);
-      bodyArea.append(askBar);
+      const conv = activeConversation();
+      if (!conv || !conv.turns.length) {
+        const welcome = node('div', '', 'kb-chat-welcome');
+        welcome.innerHTML = `
+          <div style="font-size:28px;">✨</div>
+          <strong style="font-size:16px;">你好，向「知序」提问</strong>
+          <div class="muted" style="font-size:12px;line-height:1.5;">
+            仅基于真实原文与已核验 Wiki 作答
+          </div>
+        `;
+        stage.append(welcome);
+        return;
+      }
 
-      qaHistory.forEach(answer => {
-        const turn = node('div', '', 'kb-qa-turn');
-        turn.innerHTML = `
-          <div class="kb-row-between">
-            <span class="kb-qa-question">${answer.question}</span>
+      conv.turns.forEach(turn => {
+        const userWrap = node('div', '', 'kb-user-bubble-wrap');
+        const bubble = node('div', turn.question, 'kb-user-bubble');
+        userWrap.append(bubble);
+        stage.append(userWrap);
+
+        const aiBlock = node('div', '', 'kb-ai-turn');
+        aiBlock.innerHTML = `
+          <div class="kb-ai-header">
+            <span>知序 · 基于原文证据</span>
             <span class="kb-pill ready">已核验</span>
           </div>
-          <div class="kb-prose">${renderMarkdownHtml(answer.content, { isAnswer: true })}</div>
-          <div class="muted" style="font-size:11px;">点击 [编号] 查看原文证据切片（${answer.evidence.length} 条）</div>
+          <div class="kb-prose">${renderMarkdownHtml(turn.content, { isAnswer: true })}</div>
         `;
-        turn.querySelectorAll('.kb-cite-btn').forEach(btn => {
+        aiBlock.querySelectorAll('.kb-cite-btn').forEach(btn => {
           btn.onclick = () => {
             const num = Number(btn.dataset.cite);
-            const ev = answer.evidence.find(item => item.number === num) || answer.evidence[0];
+            const ev = turn.evidence.find(item => item.number === num) || turn.evidence[0];
             openEvidenceModal(ev);
           };
         });
-        bodyArea.append(turn);
+        const actionsRow = node('div', '', 'kb-ai-actions');
+        actionsRow.append(
+          button('复制回答', () => showToast('已复制回答内容'), 'kb-mini-action'),
+          button(`查看证据 (${turn.evidence.length})`, () => turn.evidence[0] && openEvidenceModal(turn.evidence[0]), 'kb-mini-action')
+        );
+        aiBlock.append(actionsRow);
+        stage.append(aiBlock);
       });
     }
 
-    renderQaBody();
+    renderStage();
+
+    const composer = node('div', '', 'kb-composer');
+    const inputEl = document.createElement('input');
+    inputEl.id = 'kb-qa-input';
+    inputEl.type = qaSubMode === 'search' ? 'search' : 'text';
+    inputEl.enterKeyHint = qaSubMode === 'search' ? 'search' : 'send';
+    inputEl.className = 'kb-composer-input';
+    inputEl.placeholder = qaSubMode === 'ask' ? '输入提问，按键盘确认键发送…' : '输入关键词，按键盘确认键搜索…';
+    inputEl.value = qaInput;
+    inputEl.oninput = e => {
+      qaInput = e.target.value;
+      const cur = activeConversation();
+      if (qaSubMode === 'ask' && cur) cur.draftInput = qaInput;
+    };
+    inputEl.onkeydown = e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (qaSubMode === 'ask') submitAsk();
+        else submitSearch();
+      }
+    };
+    const modeSwitchBtn = button(qaSubMode === 'ask' ? '✨ AI提问 ▾' : '🔍 快搜 ▾', () => toggleModeMenu(), 'kb-mode-pill-btn');
+    modeSwitchBtn.setAttribute('aria-label', '切换 AI 提问或关键词快搜模式');
+    modeSwitchBtn.setAttribute('aria-expanded', String(modeMenuOpen));
+    composer.append(inputEl, modeSwitchBtn);
+    if (modeMenuOpen) {
+      const scrim = node('div', '', 'kb-popover-scrim');
+      scrim.onclick = () => toggleModeMenu(false);
+      const popover = node('div', '', 'kb-mode-popover');
+      popover.setAttribute('role', 'menu');
+      [
+        { id: 'ask', label: '✨ AI 提问' },
+        { id: 'search', label: '🔍 关键词快搜' },
+      ].forEach(opt => {
+        const active = qaSubMode === opt.id;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'kb-mode-menu-item' + (active ? ' active' : '');
+        item.setAttribute('role', 'menuitem');
+        item.innerHTML = `<span>${opt.label}</span><span>${active ? '✓' : ''}</span>`;
+        item.onclick = () => selectQaMode(opt.id);
+        popover.append(item);
+      });
+      container.append(scrim);
+      composer.append(popover);
+    }
+    container.append(composer);
   }
 
-  /* 2. Vault 目录树（Obsidian File Explorer 风格：文件夹即分类，一目了然） */
+  /* 2. 库目录（两层级导航：L1 分类总览 -> L2 单分类聚焦笔记，不相互挤压 + 移除顶部重复描述与重复按钮） */
   function renderVaultTab(container) {
-    const headerRow = node('div', '', 'kb-row-between');
-    headerRow.innerHTML = `<span class="muted" style="font-size:11px;">分类文件夹 · ${categories.length} 个（共 ${wikis.length} 篇笔记）</span>`;
-    const newFolderBtn = button('＋ 新建分类', () => openCategoryModal(), 'kb-text-btn confirm');
-    newFolderBtn.style.minHeight = '28px';
-    newFolderBtn.style.padding = '0 4px';
-    newFolderBtn.style.fontSize = '12px';
-    headerRow.append(newFolderBtn);
-    container.append(headerRow);
-
-    const tree = node('div', '', 'kb-vault-tree');
-    categories.forEach(cat => {
-      const folderNotes = wikis.filter(w => w.categoryId === cat.id);
-      const block = node('div', '', 'kb-folder-block' + (cat.open ? ' open' : ''));
-
-      const row = node('div', '', 'kb-folder-row');
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
-      toggle.className = 'kb-folder-toggle';
-      toggle.innerHTML = `
-        <span class="kb-folder-chevron">▶</span>
-        <span class="kb-cat-dot" style="background:${cat.color}"></span>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cat.name}</span>
-        <span class="muted" style="font-size:11px;font-weight:500;">${folderNotes.length}</span>
-      `;
-      toggle.onclick = () => {
-        cat.open = !cat.open;
-        render();
+    if (!vaultFolderId) {
+      const searchWrap = node('div', '', 'kb-search-bar');
+      searchWrap.innerHTML = iconSvg('search');
+      const filterEl = document.createElement('input');
+      filterEl.type = 'search';
+      filterEl.placeholder = '按名称筛选分类文件夹…';
+      filterEl.value = vaultFolderFilter;
+      filterEl.oninput = e => {
+        vaultFolderFilter = e.target.value;
+        drawFolders();
       };
+      searchWrap.append(filterEl);
+      if (vaultFolderFilter) {
+        const clr = button('✕', () => { vaultFolderFilter = ''; render(); }, 'kb-search-clear');
+        searchWrap.append(clr);
+      }
+      container.append(searchWrap);
 
-      row.append(toggle);
-      block.append(row);
+      const listBox = node('div', '', 'kb-vault-tree');
+      container.append(listBox);
 
-      const filesBox = node('div', '', 'kb-folder-files');
-      filesBox.hidden = !cat.open;
-      if (!folderNotes.length) {
-        const emptyRow = node('div', '暂无笔记，点右侧 ＋ 导入资料或记笔记', 'muted');
-        emptyRow.style.fontSize = '11px';
-        emptyRow.style.padding = '6px 12px';
-        filesBox.append(emptyRow);
-      } else {
-        folderNotes.forEach(wiki => {
-          const pendingSugg = wiki.suggestions.some(s => s.status === 'pending');
-          const fileBtn = document.createElement('button');
-          fileBtn.type = 'button';
-          fileBtn.className = 'kb-file-row';
-          fileBtn.innerHTML = `
-            <div class="kb-row-between">
-              <div class="kb-file-title">
-                <span>${wiki.title}.md</span>
-              </div>
-              <span class="kb-pill ${pendingSugg ? 'warn' : wiki.status === 'published' ? 'ready' : ''}">
-                ${pendingSugg ? 'AI 建议' : statusLabels[wiki.status]}
-              </span>
+      function drawFolders() {
+        listBox.replaceChildren();
+        const term = vaultFolderFilter.trim().toLowerCase();
+        const matchedCats = categories.filter(c =>
+          !term || c.name.toLowerCase().includes(term) || (c.description || '').toLowerCase().includes(term)
+        );
+        if (!matchedCats.length) {
+          listBox.append(node('div', '未找到匹配分类，可点顶栏 ＋ 新建或进入设置管理', 'muted'));
+          return;
+        }
+        matchedCats.forEach(cat => {
+          const count = wikis.filter(w => w.categoryId === cat.id).length;
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'kb-folder-summary-row';
+          row.innerHTML = `
+            <span class="kb-cat-dot" style="background:${cat.color}"></span>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cat.name}</div>
+              <div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cat.description || '分类文件夹'}</div>
             </div>
-            <div class="muted" style="font-size:11px;line-height:1.45;">${wiki.summary}</div>
+            <span class="muted" style="font-size:12px;font-weight:600;">${count} 篇 ›</span>
           `;
-          fileBtn.onclick = () => {
-            currentWikiId = wiki.id;
-            subView = 'wiki-detail';
+          row.onclick = () => {
+            vaultFolderId = cat.id;
+            vaultNoteFilter = '';
             render();
           };
-          filesBox.append(fileBtn);
+          listBox.append(row);
         });
       }
-      block.append(filesBox);
-      tree.append(block);
-    });
+      drawFolders();
+      return;
+    }
 
-    container.append(tree);
+    const currentCat = categories.find(c => c.id === vaultFolderId) || categories[0];
+    const folderNotesAll = wikis.filter(w => w.categoryId === currentCat.id);
+
+    const navBar = node('div', '', 'kb-folder-nav-bar');
+    navBar.append(
+      button('← 所有分类', () => { vaultFolderId = null; render(); }, 'kb-pill-btn'),
+      button(`📂 ${currentCat.name} (${folderNotesAll.length}) ▾`, () => openCategoryPickerModal({
+        title: '切换到其他分类目录',
+        selectedId: currentCat.id,
+        includeAll: false,
+        onSelect: id => {
+          vaultFolderId = id;
+          vaultNoteFilter = '';
+          render();
+        },
+      }), 'kb-pill-btn accent')
+    );
+    container.append(navBar);
+
+    const noteSearchWrap = node('div', '', 'kb-search-bar');
+    noteSearchWrap.innerHTML = iconSvg('search');
+    const noteFilterEl = document.createElement('input');
+    noteFilterEl.type = 'search';
+    noteFilterEl.placeholder = `在「${currentCat.name}」内筛选笔记…`;
+    noteFilterEl.value = vaultNoteFilter;
+    noteFilterEl.oninput = e => {
+      vaultNoteFilter = e.target.value;
+      drawNotes();
+    };
+    noteSearchWrap.append(noteFilterEl);
+    container.append(noteSearchWrap);
+
+    const notesBox = node('div', '', '');
+    container.append(notesBox);
+
+    function drawNotes() {
+      notesBox.replaceChildren();
+      const term = vaultNoteFilter.trim().toLowerCase();
+      const filtered = folderNotesAll.filter(w =>
+        !term || w.title.toLowerCase().includes(term) || w.summary.toLowerCase().includes(term)
+      );
+      if (!filtered.length) {
+        notesBox.append(node('div', '当前分类暂无匹配笔记，点顶栏 ＋ 可收藏或记笔记。', 'muted'));
+        return;
+      }
+      filtered.forEach(wiki => {
+        const pendingSugg = wiki.suggestions.some(s => s.status === 'pending');
+        const fileBtn = document.createElement('button');
+        fileBtn.type = 'button';
+        fileBtn.className = 'kb-list-item';
+        fileBtn.innerHTML = `
+          <div class="kb-row-between">
+            <strong style="font-size:13.5px;">${wiki.title}.md</strong>
+            <span class="kb-pill ${pendingSugg ? 'warn' : wiki.status === 'published' ? 'ready' : ''}">
+              ${pendingSugg ? 'AI 建议' : statusLabels[wiki.status]}
+            </span>
+          </div>
+          <div class="muted" style="font-size:11.5px;line-height:1.45;">${wiki.summary}</div>
+        `;
+        fileBtn.onclick = () => {
+          currentWikiId = wiki.id;
+          subView = 'wiki-detail';
+          render();
+        };
+        notesBox.append(fileBtn);
+      });
+    }
+    drawNotes();
   }
 
   /* 3. 待核查收件箱 */
@@ -760,16 +1126,25 @@ const knowledgeBase = (() => {
   }
 
   function renderCategoriesView(container) {
+    const routeLabel = !serviceOnline
+      ? '未连接'
+      : (routeMode === 'lan' ? '内网直连' : 'kb.wjlhm.top');
+    const channelText = routeMode === 'lan' ? '局域网直连（同 Wi-Fi 自动优先）' : publicServiceUrl;
     const statusCard = node('div', '', 'kb-card');
     statusCard.innerHTML = `
       <div class="kb-row-between">
-        <strong style="font-size:13px;">服务状态（内置零配置）</strong>
-        <span class="kb-pill ${serviceOnline ? 'ready' : 'danger'}">${serviceOnline ? 'kb.wjlhm.top 在线' : '未连接'}</span>
+        <strong style="font-size:13px;">智能连接（内网优先 + 公网兜底）</strong>
+        <span class="kb-pill ${serviceOnline ? 'ready' : 'danger'}">${routeLabel}</span>
       </div>
       <div class="muted" style="font-size:11px;line-height:1.5;">
-        原件与 Wiki 存放在 NAS，PG 17 与向量库位于 Mac 本机并定时冷备至 NAS；访问令牌打包时已自动注入。
+        当前通道：${channelText}。离家自动切回 ${publicServiceUrl}；问答对话记录跟随「系统设置 → NAS 备份」同步导出。
       </div>
     `;
+    const reprobeBtn = button('重新检测并优选线路', () => {
+      showToast(routeMode === 'lan' ? '内网直连已就绪' : `已自动回退公网隧道（${publicServiceUrl}）`);
+    }, 'kb-secondary-btn');
+    reprobeBtn.style.minHeight = '36px';
+    statusCard.append(reprobeBtn);
     container.append(statusCard);
 
     const catHeading = node('div', '分类目录管理（点击整行可编辑名称、颜色与 AI 整理重点）', 'muted');
@@ -914,8 +1289,8 @@ const knowledgeBase = (() => {
     bar.setAttribute('aria-label', '知序底部导航');
 
     const tabs = [
-      { id: 'vault', icon: 'folder', label: '库目录' },
       { id: 'qa', icon: 'search', label: '问答快搜' },
+      { id: 'vault', icon: 'folder', label: '库目录' },
       { id: 'reviews', icon: 'inbox', label: '待核查', badge: pendingReviewCount() },
     ];
 
@@ -925,6 +1300,7 @@ const knowledgeBase = (() => {
       btn.className = 'kb-nav-tab' + (activeTab === item.id ? ' active' : '');
       btn.innerHTML = iconSvg(item.icon) + `<span>${item.label}</span>` + (item.badge ? `<span class="kb-nav-badge">${item.badge}</span>` : '');
       btn.onclick = () => {
+        if (activeTab === 'qa') syncActiveDraftFromInput();
         activeTab = item.id;
         render();
       };
@@ -1102,6 +1478,19 @@ const knowledgeBase = (() => {
   }
 
   function back() {
+    if (modeMenuOpen) {
+      modeMenuOpen = false;
+      render();
+      return true;
+    }
+    if (byId('modal-kb-picker')?.classList.contains('show')) {
+      hideOverlay('modal-kb-picker');
+      return true;
+    }
+    if (byId('drawer-kb-history')?.classList.contains('show')) {
+      hideOverlay('drawer-kb-history');
+      return true;
+    }
     if (byId('modal-kb-category')?.classList.contains('show')) {
       byId('kb-cat-cancel')?.click();
       return true;
@@ -1124,6 +1513,11 @@ const knowledgeBase = (() => {
       render();
       return true;
     }
+    if (activeTab === 'vault' && vaultFolderId) {
+      vaultFolderId = null;
+      render();
+      return true;
+    }
     goTo('page-home', '返回「生活助手」首页');
     return true;
   }
@@ -1132,7 +1526,7 @@ const knowledgeBase = (() => {
     const sample = 'https://www.anthropic.com/engineering/building-effective-agents';
     clipboardPendingUrl = sample;
     clipboardPromptedUrls.delete(sample);
-    if (currentPageId !== pageId) goTo(pageId, '模拟复制链接后进入「知序知识库」');
+    if (currentPageId !== pageId) goTo(pageId, '模拟复制链接后进入「知序」');
     else openCaptureModal({ source: 'clipboard', url: sample });
   }
 
@@ -1150,6 +1544,13 @@ const knowledgeBase = (() => {
     if (buttonEl) buttonEl.textContent = serviceOnline ? '🌐 知序服务：在线' : '🌐 知序服务：离线（Mac关机）';
     render();
     logAction(serviceOnline ? '知序 Mac 服务恢复在线' : '模拟 Mac 关机 · 知序服务不可达');
+  }
+
+  function toggleNetworkSim(buttonEl) {
+    routeMode = routeMode === 'lan' ? 'public' : 'lan';
+    if (buttonEl) buttonEl.textContent = routeMode === 'lan' ? '📶 链路：内网直连' : '☁️ 链路：公网 kb.wjlhm.top';
+    render();
+    logAction(routeMode === 'lan' ? '切换至局域网直连' : '离开内网 · 自动切换公网隧道 kb.wjlhm.top');
   }
 
   function simulateAiArchiveDone() {
@@ -1221,6 +1622,7 @@ const knowledgeBase = (() => {
     simulateClipboardLink,
     simulateSystemShare,
     toggleOnlineSim,
+    toggleNetworkSim,
     simulateAiArchiveDone,
     setupShot,
   };

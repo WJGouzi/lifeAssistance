@@ -497,7 +497,7 @@ private fun ToolPluginCard(
 
             when (cardStyle) {
                 is ToolHomeCardStyle.Status -> Text(
-                    text = cardStyle.footerText,
+                    text = if (masked) cardStyle.footerText else summary?.statusFooterOverride ?: cardStyle.footerText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

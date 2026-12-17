@@ -47,8 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -103,7 +105,7 @@ internal fun KnowledgeBaseScreen(
                     KbSubView.REVIEW_DETAIL -> "核查详情"
                     KbSubView.CATEGORIES -> "知序设置与分类管理"
                     KbSubView.JOBS -> "AI 归档队列"
-                    null -> "知序 Vault"
+                    null -> "知序"
                 }
                 BackNavigationHeader(
                     title = title,
@@ -123,28 +125,40 @@ internal fun KnowledgeBaseScreen(
                                 }
                             }
                             null -> {
-                                IconButton(
-                                    onClick = { viewModel.openCaptureDialog(source = "manual", mode = CaptureMode.NOTE) },
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "新增笔记或收藏")
-                                }
-                                Box {
-                                    IconButton(onClick = { viewModel.openSubView(KbSubView.JOBS) }) {
-                                        Icon(Icons.Rounded.Schedule, contentDescription = "AI 归档队列")
+                                    IconButton(
+                                        onClick = { viewModel.openCaptureDialog(source = "manual", mode = CaptureMode.NOTE) },
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "新增笔记或收藏", modifier = Modifier.size(21.dp))
                                     }
-                                    if (state.runningJobCount > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 10.dp, end = 9.dp)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary),
-                                        )
+                                    Box {
+                                        IconButton(
+                                            onClick = { viewModel.openSubView(KbSubView.JOBS) },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Schedule, contentDescription = "AI 归档队列", modifier = Modifier.size(20.dp))
+                                        }
+                                        if (state.runningJobCount > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(top = 8.dp, end = 7.dp)
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary),
+                                            )
+                                        }
                                     }
-                                }
-                                IconButton(onClick = { viewModel.openSubView(KbSubView.CATEGORIES) }) {
-                                    Icon(Icons.Rounded.Settings, contentDescription = "知序设置与分类管理")
+                                    IconButton(
+                                        onClick = { viewModel.openSubView(KbSubView.CATEGORIES) },
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Settings, contentDescription = "知序设置与分类管理", modifier = Modifier.size(20.dp))
+                                    }
                                 }
                             }
                             else -> Unit
@@ -240,6 +254,8 @@ internal fun KnowledgeBaseScreen(
                             state = state,
                             onEditCategory = { cat -> viewModel.openCategoryDialog(existing = cat) },
                             onCreateCategory = { viewModel.openCategoryDialog() },
+                            onReprobeRoute = viewModel::reprobeRoute,
+                            onSaveCustomLanUrl = viewModel::saveCustomLanUrl,
                         )
                     }
                     KbSubView.JOBS -> {
@@ -249,24 +265,38 @@ internal fun KnowledgeBaseScreen(
                         )
                     }
                     null -> {
+                        val clipboardManager = LocalClipboardManager.current
                         when (state.mainTab) {
-                            KbMainTab.VAULT -> VaultExplorerTab(
+                            KbMainTab.QA_SEARCH -> QaSearchTab(
                                 state = state,
-                                onToggleFolder = viewModel::toggleFolder,
-                                onOpenNewCategory = { viewModel.openCategoryDialog() },
-                                onOpenWiki = { wiki -> viewModel.openWiki(wiki) },
-                            )
-                            KbMainTab.QA -> QaSearchTab(
-                                state = state,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onSelectScope = viewModel::setQaScope,
-                                onAskInputChange = viewModel::updateAskInput,
-                                onSubmitAsk = viewModel::submitAsk,
-                                onOpenWikiById = { id ->
-                                    state.wikis.firstOrNull { it.id == id }?.let { viewModel.openWiki(it) }
+                                onOpenDrawer = { viewModel.setHistoryDrawerVisible(true) },
+                                onOpenScopePicker = { viewModel.openCategoryPicker(KbCategoryPickerTarget.QA_SCOPE) },
+                                onNewAction = {
+                                    if (state.qaSubMode == KbQaSubMode.ASK) {
+                                        viewModel.createNewConversation()
+                                    } else {
+                                        viewModel.selectQaMode(KbQaSubMode.SEARCH)
+                                    }
                                 },
+                                onInputChange = viewModel::updateComposerInput,
+                                onSubmit = viewModel::submitComposerAction,
+                                onSelectMode = viewModel::selectQaMode,
+                                onOpenWikiById = viewModel::openWikiById,
                                 onClickEvidence = viewModel::showEvidence,
                                 onClickWikiLink = viewModel::openWikiByTitle,
+                                onCopyText = { text ->
+                                    clipboardManager.setText(AnnotatedString(text))
+                                    viewModel.showToast("已复制回答内容")
+                                },
+                            )
+                            KbMainTab.VAULT -> VaultExplorerTab(
+                                state = state,
+                                onEnterFolder = viewModel::enterVaultFolder,
+                                onUpdateFolderFilter = viewModel::updateVaultFolderFilter,
+                                onUpdateNoteFilter = viewModel::updateVaultNoteFilter,
+                                onOpenSwitchFolder = { viewModel.openCategoryPicker(KbCategoryPickerTarget.VAULT_FOLDER) },
+                                onOpenNewCategory = { viewModel.openCategoryDialog() },
+                                onOpenWiki = { wiki -> viewModel.openWiki(wiki) },
                             )
                             KbMainTab.REVIEWS -> ReviewsInboxTab(
                                 state = state,
@@ -279,37 +309,41 @@ internal fun KnowledgeBaseScreen(
         }
     }
 
+    HistoryDrawerOverlay(
+        visible = state.showHistoryDrawer,
+        conversations = state.conversations,
+        activeConversationId = state.activeConversation?.id,
+        backendAnswers = state.backendAnswers,
+        categories = state.categories,
+        onDismiss = { viewModel.setHistoryDrawerVisible(false) },
+        onCreateNew = { viewModel.createNewConversation() },
+        onSelectConversation = viewModel::openConversation,
+        onDeleteConversation = viewModel::deleteConversation,
+        onImportBackendAnswer = viewModel::openBackendAnswer,
+    )
+
+    state.categoryPickerTarget?.let { target ->
+        CategoryPickerDialog(
+            title = if (target == KbCategoryPickerTarget.QA_SCOPE) "切换问答 / 检索范围" else "切换到其他分类目录",
+            categories = state.categories,
+            wikis = state.wikis,
+            selectedCategoryId = if (target == KbCategoryPickerTarget.QA_SCOPE) state.qaScopeCategoryId else state.vaultSelectedCategoryId,
+            includeAll = target == KbCategoryPickerTarget.QA_SCOPE,
+            onSelect = { selectedId ->
+                if (target == KbCategoryPickerTarget.QA_SCOPE) {
+                    viewModel.setQaScope(selectedId)
+                } else if (selectedId != null) {
+                    viewModel.enterVaultFolder(selectedId)
+                }
+            },
+            onDismiss = { viewModel.openCategoryPicker(null) },
+        )
+    }
+
     state.activeEvidence?.let { ev ->
-        AlertDialog(
-            onDismissRequest = { viewModel.showEvidence(null) },
-            title = { Text(ev.title.ifBlank { "原文证据" }, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (ev.location.isNotBlank()) {
-                        Text(
-                            text = "${ev.location} · 版本 v${ev.version}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = ev.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.showEvidence(null) }) {
-                    Text("关闭")
-                }
-            },
+        KbEvidenceDialog(
+            evidence = ev,
+            onDismiss = { viewModel.showEvidence(null) },
         )
     }
 
@@ -355,19 +389,19 @@ private fun KnowledgeBaseBottomBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 BottomTabItem(
+                    label = "问答快搜",
+                    icon = Icons.Rounded.Search,
+                    selected = activeTab == KbMainTab.QA_SEARCH,
+                    badgeCount = 0,
+                    onClick = { onSelectTab(KbMainTab.QA_SEARCH) },
+                    modifier = Modifier.weight(1f),
+                )
+                BottomTabItem(
                     label = "库目录",
                     icon = Icons.Rounded.FolderOpen,
                     selected = activeTab == KbMainTab.VAULT,
                     badgeCount = 0,
                     onClick = { onSelectTab(KbMainTab.VAULT) },
-                    modifier = Modifier.weight(1f),
-                )
-                BottomTabItem(
-                    label = "问答快搜",
-                    icon = Icons.Rounded.Search,
-                    selected = activeTab == KbMainTab.QA,
-                    badgeCount = 0,
-                    onClick = { onSelectTab(KbMainTab.QA) },
                     modifier = Modifier.weight(1f),
                 )
                 BottomTabItem(
