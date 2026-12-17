@@ -1,4 +1,4 @@
-# 知序知识库产品需求文档
+# 知序产品需求文档
 
 2026-12-16 · 交互评审稿。本工具将个人本地知识库「知序」（`knowledgeBase`）以**原生 Compose 界面 + 远程 API（方案 B）**融入生活助手，提供证据问答、全局检索、剪贴板链接自动识别导入、系统分享选分类入库、主题 Wiki 浏览与编辑、待核查事项处理以及后台 AI 归档队列追踪。 [交互原型](../../系统文档/prototypes/index.html#page-knowledge-base)
 
@@ -6,7 +6,7 @@
 
 ## 产品定位与底座集成清单
 
-「知序知识库」作为生活助手的独立工具模块接入，后端继续运行于用户个人 Mac 主机（Python FastAPI + PostgreSQL 17 + 本地 Qdrant + Swift OCR + NAS SMB），通过 Cloudflare Tunnel 域名 `https://kb.wjlhm.top` 对手机端提供服务。Mac 关机或深度休眠时，手机端明确呈现离线占位提示，确保不卡死、不丢本地状态。
+「知序」作为生活助手的独立工具模块接入，后端继续运行于用户个人 Mac 主机（Python FastAPI + PostgreSQL 17 + 本地 Qdrant + Swift OCR + NAS SMB），通过 Cloudflare Tunnel 域名 `https://kb.wjlhm.top` 对手机端提供服务。Mac 关机或深度休眠时，手机端明确呈现离线占位提示，确保不卡死、不丢本地状态。
 
 | 项目 | 规格 |
 | --- | --- |
