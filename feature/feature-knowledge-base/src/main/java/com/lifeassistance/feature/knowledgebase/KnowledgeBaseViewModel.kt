@@ -100,24 +100,14 @@ class KnowledgeBaseViewModel @Inject constructor(
                 coroutineScope {
                     val categoriesDeferred = async { api.categories() }
                     val wikisDeferred = async { api.wikis() }
-                    val sourcesDeferred = async { api.sources() }
-                    val jobsDeferred = async { api.jobs() }
-                    val reviewsDeferred = async { api.reviews() }
+                    val sourcesDeferred = async { runCatching { api.sources() } }
+                    val jobsDeferred = async { runCatching { api.jobs() } }
+                    val reviewsDeferred = async { runCatching { api.reviews() } }
                     val relationsDeferred = async { runCatching { api.relations().items }.getOrDefault(emptyList()) }
                     val importsDeferred = async { runCatching { api.fileImports() }.getOrDefault(emptyList()) }
 
                     val categories = categoriesDeferred.await()
                     val wikis = wikisDeferred.await()
-                    val sources = sourcesDeferred.await()
-                    val jobs = jobsDeferred.await()
-                    val reviews = reviewsDeferred.await()
-                    val relations = relationsDeferred.await()
-                    val fileImports = importsDeferred.await()
-
-                    val inbox = buildInbox(wikis, sources, reviews, relations, fileImports)
-                    val pendingCount = inbox.count { it.isPending }
-                    val runningCount = jobs.count { it.status == "queued" || it.status == "running" }
-                    prefs.updateSummary(online = true, pendingReviews = pendingCount, runningJobs = runningCount)
 
                     _uiState.update { current ->
                         val defaultExpanded = if (current.expandedFolderIds.isEmpty()) {
@@ -126,20 +116,53 @@ class KnowledgeBaseViewModel @Inject constructor(
                             current.expandedFolderIds
                         }
                         val updatedSelectedWiki = current.selectedWiki?.let { sel ->
-                            wikis.firstOrNull { it.id == sel.id } ?: sel
+                            val matched = wikis.firstOrNull { it.id == sel.id }
+                            when {
+                                matched == null -> sel
+                                matched.content.isNotBlank() || sel.content.isBlank() -> matched
+                                else -> sel
+                            }
                         }
+                        current.copy(
+                            loading = false,
+                            refreshing = true,
+                            serviceOnline = true,
+                            unauthorized = false,
+                            categories = categories,
+                            wikis = wikis,
+                            expandedFolderIds = defaultExpanded,
+                            selectedWiki = updatedSelectedWiki,
+                        )
+                    }
+
+                    val sourcesResult = sourcesDeferred.await()
+                    val jobsResult = jobsDeferred.await()
+                    val reviewsResult = reviewsDeferred.await()
+                    val relations = relationsDeferred.await()
+                    val fileImports = importsDeferred.await()
+
+                    val sources = sourcesResult.getOrElse { _uiState.value.sources }
+                    val jobs = jobsResult.getOrElse { _uiState.value.jobs }
+                    val reviews = reviewsResult.getOrElse { emptyList() }
+                    val auxiliaryFailure = sourcesResult.exceptionOrNull()
+                        ?: jobsResult.exceptionOrNull()
+                        ?: reviewsResult.exceptionOrNull()
+
+                    val inbox = buildInbox(wikis, sources, reviews, relations, fileImports)
+                    val pendingCount = inbox.count { it.isPending }
+                    val runningCount = jobs.count { it.status == "queued" || it.status == "running" }
+                    prefs.updateSummary(online = true, pendingReviews = pendingCount, runningJobs = runningCount)
+
+                    _uiState.update { current ->
                         current.copy(
                             loading = false,
                             refreshing = false,
                             serviceOnline = true,
                             unauthorized = false,
-                            categories = categories,
-                            wikis = wikis,
                             sources = sources,
                             jobs = jobs,
                             inboxItems = inbox,
-                            expandedFolderIds = defaultExpanded,
-                            selectedWiki = updatedSelectedWiki,
+                            statusMessage = auxiliaryFailure?.message,
                         )
                     }
                 }
@@ -193,10 +216,11 @@ class KnowledgeBaseViewModel @Inject constructor(
                 if (rev.kind != "suggestion") return@forEachIndexed
                 val status = rev.reviewStatus
                 val isPending = status.isNullOrBlank()
+                val realPosition = rev.position ?: index
                 list += KbInboxItem.WikiSuggestion(
-                    key = "sugg:${wiki.id}:$index",
+                    key = "sugg:${wiki.id}:$realPosition",
                     wiki = wiki,
-                    position = index,
+                    position = realPosition,
                     suggestion = rev,
                     isPending = isPending,
                     statusText = when (status) {

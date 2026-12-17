@@ -57,6 +57,7 @@ data class KbWikiRevision(
     val content: String = "",
     val evidence: List<KbEvidence> = emptyList(),
     val revision: Int? = null,
+    val position: Int? = null,
     @SerialName("review_status") val reviewStatus: String? = null,
 )
 
@@ -65,6 +66,7 @@ data class KbWiki(
     val id: String,
     val title: String,
     val content: String = "",
+    val summary: String = "",
     val status: String = "draft",
     val revision: Int = 1,
     val evidence: List<KbEvidence> = emptyList(),

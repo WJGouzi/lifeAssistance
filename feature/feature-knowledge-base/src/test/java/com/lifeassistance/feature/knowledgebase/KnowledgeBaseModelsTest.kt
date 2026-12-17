@@ -65,6 +65,21 @@ class KnowledgeBaseModelsTest {
         val wiki = json.decodeFromString<KbWiki>(wikiRaw)
         assertEquals(4, wiki.revision)
         assertEquals(1, wiki.history.size)
-        assertNull(wiki.history[0].reviewStatus)
+        val compactRaw = """
+            {
+              "id": "wiki-2",
+              "title": "精简列表项",
+              "summary": "正文摘要预览",
+              "status": "draft",
+              "revision": 2,
+              "history": [
+                {"kind": "suggestion", "position": 3, "content": "建议摘要", "review_status": null}
+              ]
+            }
+        """.trimIndent()
+        val compact = json.decodeFromString<KbWiki>(compactRaw)
+        assertEquals("", compact.content)
+        assertEquals("正文摘要预览", compact.summary)
+        assertEquals(3, compact.history[0].position)
     }
 }

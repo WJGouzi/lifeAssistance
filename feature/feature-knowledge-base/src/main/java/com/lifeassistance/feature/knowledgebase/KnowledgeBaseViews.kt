@@ -226,12 +226,14 @@ internal fun VaultExplorerTab(
                                             warning = hasPendingSuggestion,
                                         )
                                     }
-                                    val preview = remember(wiki.content) {
-                                        wiki.content
-                                            .lineSequence()
-                                            .map { it.trim().trimStart('#', '-', '*', '>', ' ') }
-                                            .firstOrNull { it.isNotEmpty() }
-                                            .orEmpty()
+                                    val preview = remember(wiki.content, wiki.summary) {
+                                        wiki.summary.ifBlank {
+                                            wiki.content
+                                                .lineSequence()
+                                                .map { it.trim().trimStart('#', '-', '*', '>', ' ') }
+                                                .firstOrNull { it.isNotEmpty() }
+                                                .orEmpty()
+                                        }
                                     }
                                     if (preview.isNotEmpty()) {
                                         Text(
@@ -803,7 +805,7 @@ internal fun WikiEditView(
 ) {
     var title by rememberSaveable(wiki.id, wiki.revision) { mutableStateOf(wiki.title) }
     var tags by rememberSaveable(wiki.id, wiki.revision) { mutableStateOf(wiki.tags.joinToString(", ")) }
-    var content by rememberSaveable(wiki.id, wiki.revision) { mutableStateOf(wiki.content) }
+    var content by rememberSaveable(wiki.id, wiki.revision, wiki.content.isNotEmpty()) { mutableStateOf(wiki.content) }
 
     Column(
         modifier = Modifier

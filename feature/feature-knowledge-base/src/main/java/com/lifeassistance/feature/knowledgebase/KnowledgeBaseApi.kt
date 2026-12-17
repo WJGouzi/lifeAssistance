@@ -36,8 +36,8 @@ class KnowledgeBaseApi @Inject constructor() {
     }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
@@ -149,7 +149,7 @@ class KnowledgeBaseApi @Inject constructor() {
         executeRaw(request)
     }
 
-    suspend fun wikis(): List<KbWiki> = get("/api/wiki")
+    suspend fun wikis(): List<KbWiki> = get("/api/wiki?compact=true")
 
     suspend fun wiki(wikiId: String): KbWiki = get("/api/wiki/$wikiId")
 
@@ -240,7 +240,7 @@ class KnowledgeBaseApi @Inject constructor() {
     suspend fun retryJob(jobId: String): KbJob =
         sendJson("POST", "/api/jobs/$jobId/retry", emptyMap<String, String>())
 
-    suspend fun reviews(): List<KbReview> = get("/api/reviews")
+    suspend fun reviews(): List<KbReview> = get("/api/reviews?compact=true")
 
     suspend fun decideReview(reviewId: String, accept: Boolean) {
         val status = if (accept) "accepted" else "rejected"
