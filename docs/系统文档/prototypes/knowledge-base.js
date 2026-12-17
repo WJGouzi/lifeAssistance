@@ -1357,9 +1357,9 @@ const knowledgeBase = (() => {
 
     if (source === 'clipboard') {
       heading.textContent = '检测到剪贴板链接';
-      desc.textContent = '发现复制的网页链接，是否存入「知序 Vault」并由 Mac 后端写入 NAS 及 AI 归档？';
+      desc.textContent = '发现复制的网页链接，是否存入「知序」并由 Mac 后端写入 NAS 及 AI 归档？';
     } else if (source === 'share') {
-      heading.textContent = '存入知序 Vault';
+      heading.textContent = '存入知序';
       desc.textContent = '系统分享内容将把原件保存至 NAS，并交由 Mac 后端自动切分与整理主题 Wiki。';
     } else {
       heading.textContent = '速记与收藏入库';
@@ -1579,17 +1579,22 @@ const knowledgeBase = (() => {
   function setupShot(shot) {
     clipboardPromptedUrls.add(clipboardPendingUrl);
     serviceOnline = true;
+    modeMenuOpen = false;
     if (shot === 'kb-home') {
       activeTab = 'qa';
+      qaSubMode = 'ask';
+      currentConversationId = 'conv-1';
       subView = null;
       goTo(pageId);
     } else if (shot === 'kb-clipboard') {
-      activeTab = 'vault';
+      activeTab = 'qa';
       subView = null;
       clipboardPromptedUrls.delete(clipboardPendingUrl);
       goTo(pageId);
+      openCaptureModal({ source: 'clipboard', url: clipboardPendingUrl });
     } else if (shot === 'kb-wiki') {
       activeTab = 'vault';
+      vaultFolderId = null;
       subView = null;
       goTo(pageId);
     } else if (shot === 'kb-wiki-detail') {
@@ -1612,6 +1617,7 @@ const knowledgeBase = (() => {
       subView = null;
       goTo(pageId);
     }
+    render();
   }
 
   return {

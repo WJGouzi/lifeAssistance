@@ -96,7 +96,8 @@ develop     ──●──●───────────────●�
 | V1.2.1 | 2026-12-12 封版 | `main` | `v1.2.1` | `1.2.1` | `5` |
 | V1.2.2 | 2026-12-12 封版 | `main` | `v1.2.2` | `1.2.2` | `6` |
 | V1.2.2.1 | 2026-12-12 封版 | `main` | `v1.2.2.1` | `1.2.2.1` | `7` |
-| V1.2.2.2 | 开发中 | `develop` | 封版时创建 `v1.2.2.2` | `1.2.2.2` | `8` |
+| V1.2.2.2 | 2026-12-17 封版 | `main` | `v1.2.2.2` | `1.2.2.2` | `8` |
+| V1.2.3 | 开发中 | `develop` | 封版时创建 `v1.2.3` | `1.2.3` | `9` |
 
 #### V1.1.0 迭代记录
 
@@ -140,11 +141,15 @@ develop     ──●──●───────────────●�
 - 校准陪伴角色「林舒」头像左右留白，确保在系统角色设置卡片与肩颈主页头像中人脸中轴正中对齐。
 - 封版验证通过 Debug、已签名 Release 构建及全部单元测试，双产物包名、版本号（`1.2.2.1`，`versionCode=7`）与正式证书校验一致。
 
-#### V1.2.2.2 迭代记录（开发中）
+#### V1.2.2.2 迭代记录
 
-- 新增「知序知识库」工具模块（`feature-knowledge-base`），以 Obsidian 移动端设计语言融入生活助手：支持可折叠分类目录树、Quick Switcher 检索与流式证据问答、引用 `[编号]` 溯源、主题 Wiki 阅读与 Markdown 快捷编辑（含 `revision` 并发保护）、待核查事项处理及 AI 归档队列追踪。
-- 支持手机端进入工具自动读取剪贴板链接弹窗选分类导入、Android 系统级分享「存入知序」（`ShareToKnowledgeActivity`）选分类提交以及弹窗内即建分类。
-- 完成 `knowledgeBase` 公网网关 `serve.mjs` 移动端 Bearer Token 鉴权改造、Mac `launchd` 常驻后端/看门狗/NAS 定时冷备配置，并将构建期令牌注入接入 `secrets.properties`。 [知序知识库 PRD](../工具文档/知序知识库/PRD.md)
+- 新增「知序」工具模块（`feature-knowledge-base`），以 Obsidian 阅读排版与 Gemini 对话风格融入生活助手：
+  - 底栏顺序确立为 **「问答快搜 / 库目录 / 待核查」**；
+  - 「问答快搜」采用底部圆角单胶囊输入（输入法 `Send`/`Search` 确认，尾部轻量 `DropdownMenu` 静默切换 AI 提问/关键词快搜）、左侧滑出历史抽屉（保留未发送草稿并防空新建），多轮对话持久化并接入 `BackupContributor` 随「系统设置 → NAS 备份」同步归档（`知序问答/backup.json` 与 `backup.md`）；
+  - 「库目录」采用两层级聚焦浏览（分类总览 → 单分类笔记）配合可搜索分类选择器，顶栏三按钮紧凑排布，首页卡片支持动态显示「内网直连」或 `kb.wjlhm.top`（不暴露端口号）；
+  - 支持进入工具通过 `ClipDescription` 元数据预检自动识别剪贴板新链接弹窗选分类导入、Android 系统级分享「存入知序」（`ShareToKnowledgeActivity`）以及弹窗内即建分类，支持 Wiki 全文阅读、`[[双链]]`、引用 `[编号]` 证据溯源、Markdown 编辑（`revision` 并发保护）及待核查事项处理。
+- 配套完成 `knowledgeBase` 网关 `serve.mjs` 改造（Bearer Token 鉴权、gzip 压缩、`/api/wiki?compact=true` 与 `/api/reviews?compact=true` 列表精简、局域网鉴权直连与 mDNS `_zhixu-kb._tcp` 广播）以及 Mac `launchd` 常驻、看门狗与 NAS 定时备份脚本。 [知序 PRD](../工具文档/知序知识库/PRD.md)
+- 封版验证通过 `feature-knowledge-base`、`feature-daily-briefing`、`feature-shoulder-care` 单元测试、Debug 与已签名 Release 构建，并在 `vivo X200 Pro mini` 真机验证内网直连与 Cloudflare 隧道访问 409 篇真实笔记、软键盘抬升/点击空白收起、历史抽屉与两级目录等界面交互；部分边缘项（Mac 断电离线兜底、微信跨应用分享实测等）见 PRD 验收清单待补验记录。
 
 ### 5.3 封版流程
 

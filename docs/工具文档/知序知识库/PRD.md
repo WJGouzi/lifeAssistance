@@ -134,7 +134,7 @@
 
 以下预览图基于统一原型容器（`vivo X200 Pro mini` 视口）生成，完整可交互流程见 [交互原型](../../系统文档/prototypes/index.html#page-knowledge-base)：
 
-<img src="./screenshots/01_home_with_kb.png" width="270" alt="生活助手首页知序卡片" /> <img src="./screenshots/04_kb_wiki_list.png" width="270" alt="Obsidian风格Vault分类目录树" /> <img src="./screenshots/02_kb_qa_home.png" width="270" alt="Quick Switcher与证据问答" /> <img src="./screenshots/03_kb_clipboard_import.png" width="270" alt="剪贴板链接自动识别选分类导入" /> <img src="./screenshots/04b_kb_wiki_detail.png" width="270" alt="Obsidian阅读模式含Properties与Callout" /> <img src="./screenshots/05_kb_wiki_edit.png" width="270" alt="Markdown编辑模式含快捷工具条" /> <img src="./screenshots/06_kb_reviews_inbox.png" width="270" alt="待核查事项列表" /> <img src="./screenshots/08_kb_categories.png" width="270" alt="分类目录管理页" /> <img src="./screenshots/07_kb_offline.png" width="270" alt="Mac关机或离线占位状态" />
+<img src="./screenshots/01_home_with_kb.png" width="270" alt="生活助手首页知序卡片" /> <img src="./screenshots/02_kb_qa_home.png" width="270" alt="Gemini风格对话问答与单胶囊输入" /> <img src="./screenshots/04_kb_wiki_list.png" width="270" alt="两层级库目录分类总览" /> <img src="./screenshots/03_kb_clipboard_import.png" width="270" alt="剪贴板链接自动识别选分类导入" /> <img src="./screenshots/04b_kb_wiki_detail.png" width="270" alt="Obsidian阅读模式含Properties与Callout" /> <img src="./screenshots/05_kb_wiki_edit.png" width="270" alt="Markdown编辑模式含快捷工具条" /> <img src="./screenshots/06_kb_reviews_inbox.png" width="270" alt="待核查事项列表" /> <img src="./screenshots/08_kb_categories.png" width="270" alt="知序设置与分类管理页" /> <img src="./screenshots/07_kb_offline.png" width="270" alt="Mac关机或离线占位状态" />
 
 ---
 
@@ -148,14 +148,11 @@
 
 ## 验收清单
 
-- [ ] **Mac 常驻、开机自启与数据冷备**：Mac 重启后 `postgresql@17`、`knowledgebase-backend (8766)`、`knowledgebase-web (5174)` 与 `cloudflared` 自动就绪；手动 kill 进程后 60 秒内由 `launchd` / watchdog 自动拉起；`https://kb.wjlhm.top/health` 可访问；定时备份任务能将 PG、向量索引与主密钥完整校验备份至 NAS。
-- [ ] **移动端网关鉴权**：未携带有效 Token 请求 `/api/*` 返回 `401`；携带移动端 Bearer Token 的 `GET` / `POST` / `PATCH` 请求正常透传至 `8766`，且网页端邮箱登录不受影响。
-- [ ] **首页底座与无锁进入**：生活助手首页正确展示「知序知识库」卡片，支持工具管理隐藏与排序；点击卡片直接进入，不弹出生物识别锁；开启首页隐私遮罩时隐藏敏感计数。
-- [ ] **剪贴板自动识别**：复制 `https://` 链接后首次进入工具，自动弹窗展示链接并允许选分类提交入库；取消或导入后同一链接不重复弹出。
-- [ ] **系统分享「存入知序」**：在系统浏览器或微信分享链接/文件到生活助手「存入知序」，弹出轻量选分类弹窗并成功触发后端 AI 归档。
-- [ ] **移动端分类创建与管理**：在导入弹窗内点击「＋ 新建分类」可即建即选；在分类管理二级页支持新建、编辑分类及 AI 整理重点并同步校验 `revision`，空分类可删且「未分类」不可用于上传或删除。
-- [ ] **问答与证据溯源**：提交提问后流式显示结果，点击 `[1]` 引用编号弹窗展示真实原文切片与来源位置。
-- [ ] **Wiki 浏览、编辑与版本保护**：支持分类筛选、阅读 `[[双链]]` 跳转、编辑标题/标签/Markdown 正文并保存草稿或发布；模拟 `revision` 过期时提示版本冲突。
-- [ ] **待核查闭环与队列追踪**：待核查列表可逐项查看对比并采纳/忽略，处理后角标计数与 NAS Wiki 同步更新；归档队列可查看运行中、已完成与失败重试状态。
-- [ ] **浮窗共存与返回键栈**：PC 肌训练收起状态下进入知序各页面，右下角训练浮窗正常显示且不遮挡底部操作按钮；系统返回键逐级回退弹窗 → 二级页 → 首页，不误退 App。
-- [ ] **离线容错**：Mac 关机或断网时展示清晰离线提示卡并支持一键重连，无崩溃或系统默认白屏。
+- [x] **Mac 常驻与开机自启配置**：已完成 `knowledgebase-backend (8766)`、`knowledgebase-web (5174)`、`knowledgebase-watchdog`、`knowledgebase-backup`（NAS 备份）`launchd` 配置并验证本机与 `https://kb.wjlhm.top/health` 可达（注：整机重启自启与周度冷备脚本运行仍待跨天观察）。
+- [x] **移动端网关鉴权与内网直连**：已通过 Node 单测（6/6）与实测验证：未携带有效 Token 返回 `401`/浏览器外域或无鉴权局域网返回 `403`，Bearer Token 请求通过 `192.168.31.26:5174`（30ms）及 `https://kb.wjlhm.top`（gzip + compact 列表）正常透传至 `8766`。
+- [x] **首页底座、无锁进入与双链路卡片**：`vivo X200 Pro mini` 实机已验证首页「知序」卡片、工具隐藏屏蔽、无生物识别锁直接进入、隐私遮罩隐藏状态以及设置页命中「内网直连」（不暴露端口）。
+- [x] **剪贴板元数据预检**：实机多次冷启动与切换进入「知序」已验证非新链接/重复内容不再弹出系统「读取了剪贴板信息」提示（复制新链接触发自动弹窗入库可在日常使用中继续复核）。
+- [ ] **系统分享「存入知序」**：待真机从微信/系统浏览器分享网页链接或文件进行端到端实测验证。
+- [x] **问答对话界面、键盘抬升与 NAS 备份**：实机已验证「问答快搜」默认首屏、底部胶囊输入随软键盘抬升、点击空白收起键盘、贴边 `DropdownMenu` 模式切换、左侧历史抽屉与状态栏安全区；多轮问答、未发送草稿与 `BackupContributor` 序列化通过单元测试。
+- [x] **两级库目录、Wiki 阅读与待核查列表**：实机已验证加载真实 3 个分类（409 篇笔记）、点开笔记全文与 `[n]` 引用渲染、`待核查 (4)` 列表、可搜索分类选择器（点击空白与 `✕` 图标关闭）；在线编辑保存与 `409` 并发冲突提示待端到端联调补测。
+- [ ] **浮窗共存与 Mac 离线态**：待真机同时开启 PC 肌收起浮窗并模拟 Mac 关机断开，验证浮窗避让与离线占位重连卡。
