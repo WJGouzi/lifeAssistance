@@ -7,6 +7,7 @@
 <link rel="icon" href="../../../app/src/main/res/mipmap-mdpi/ic_launcher.png">
 <link rel="stylesheet" href="tool-management.css">
 <link rel="stylesheet" href="shoulder-care.css">
+<link rel="stylesheet" href="knowledge-base.css">
 <style>
   :root {
     --bg: #070a0e;
@@ -728,6 +729,14 @@
               <span class="muted">久坐活动与轻柔跟练</span>
               <span class="muted sc-tile-meta">肩颈活动</span>
             </button>
+
+            <button class="tool-card sc-home-tile" id="dashboard-kb-tool" type="button" onclick="goTo('page-knowledge-base', '进入「知序知识库」')">
+              <span class="status-badge" id="kb-status-badge">待核查 2</span>
+              <span id="home-icon-knowledge_base" style="font-size:24px; margin-bottom:2px;" aria-hidden="true">📚</span>
+              <strong>知序知识库</strong>
+              <span class="muted">问答 · 检索 · 收藏归档</span>
+              <span class="muted sc-tile-meta" id="kb-meta-home">kb.wjlhm.top</span>
+            </button>
           </div>
           <div class="card tool-home-empty" id="home-tools-empty" hidden>
             <strong>首页没有显示工具</strong>
@@ -1081,6 +1090,19 @@
           </div>
 
           <div id="bf-toast" class="bf-toast"></div>
+        </div>
+
+        <!-- PAGE 8: 知序知识库 (Obsidian 风格原生 Compose + 远程 API) -->
+        <div id="page-knowledge-base" class="page">
+          <div class="kb-topbar">
+            <div class="kb-topbar-left">
+              <button id="kb-back-btn" class="kb-icon-btn" type="button" aria-label="返回" title="返回"></button>
+              <span id="kb-topbar-title" class="kb-topbar-title">知序 Vault</span>
+            </div>
+            <div id="kb-topbar-actions" class="kb-topbar-actions"></div>
+          </div>
+          <div id="kb-content" style="display:flex; flex-direction:column; gap:10px; flex:1;"></div>
+          <div id="kb-toast" class="kb-toast" role="status" aria-live="polite"></div>
         </div>
 
         <!-- PAGE 5: 系统设置 (新增主题设置 + 推送保活自检 + 语音包 + NAS配置后生效) -->
@@ -1441,6 +1463,80 @@
           <button class="sec-btn" onclick="submitRpe('有点吃力')">🥵 有点吃力（下次减负）</button>
         </div>
 
+        <div id="modal-kb-capture" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="kb-capture-heading">
+          <div class="kb-card" style="width:100%; text-align:left;">
+            <strong id="kb-capture-heading" style="font-size:16px;">速记与收藏入库</strong>
+            <div id="kb-capture-desc" class="muted" style="font-size:12px; line-height:1.5;"></div>
+            <div id="kb-capture-modes" class="kb-seg-tabs">
+              <button type="button" class="kb-seg-tab" data-mode="note">随手笔记</button>
+              <button type="button" class="kb-seg-tab active" data-mode="url">网页链接</button>
+              <button type="button" class="kb-seg-tab" data-mode="file">本地文件</button>
+            </div>
+            <div id="kb-capture-url-wrap" class="kb-field">
+              <label for="kb-capture-url">链接地址</label>
+              <input id="kb-capture-url" class="kb-input" type="url" placeholder="https://...">
+            </div>
+            <div id="kb-capture-note-wrap" class="kb-field" hidden>
+              <label for="kb-capture-note-title">笔记标题</label>
+              <input id="kb-capture-note-title" class="kb-input" placeholder="例如：会议灵感记录">
+              <label for="kb-capture-note-body" style="margin-top:4px;">正文</label>
+              <textarea id="kb-capture-note-body" class="kb-ask-input" style="min-height:84px;" placeholder="输入文字后将自动保存为 Markdown 并由后端 AI 归档…"></textarea>
+            </div>
+            <div id="kb-capture-file-wrap" class="kb-field" hidden>
+              <label>已选文件预览</label>
+              <div class="kb-diff-box">手机相册扫描件_20261217.pdf（提交后 Mac 后端自动 OCR 并 AI 归档）</div>
+            </div>
+            <div class="kb-field">
+              <label>选择保存分类</label>
+              <div id="kb-capture-categories" class="kb-category-grid" role="radiogroup" aria-label="知识库分类"></div>
+            </div>
+            <div class="kb-dialog-actions">
+              <button id="kb-capture-cancel" type="button" class="kb-text-btn">取消</button>
+              <button id="kb-capture-submit" type="button" class="kb-text-btn confirm">确认导入并 AI 归档</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="modal-kb-evidence" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="kb-evidence-title">
+          <div class="kb-card" style="width:100%; text-align:left;">
+            <strong id="kb-evidence-title" style="font-size:14px;">[1] 来源标题</strong>
+            <div id="kb-evidence-location" class="muted" style="font-size:11px;">位置信息</div>
+            <div id="kb-evidence-snippet" class="kb-diff-box">原文片段</div>
+            <div class="kb-dialog-actions">
+              <button type="button" class="kb-text-btn confirm" onclick="hideOverlay('modal-kb-evidence')">关闭</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="modal-kb-category" class="overlay-mask" role="dialog" aria-modal="true" aria-labelledby="kb-cat-modal-title">
+          <div class="kb-card" style="width:100%; text-align:left;">
+            <strong id="kb-cat-modal-title" style="font-size:16px;">新建知识分类</strong>
+            <div class="muted" style="font-size:12px; line-height:1.5;">
+              分类决定资料与 AI 归档的隔离边界，新入库内容必须归属到已启用的分类。
+            </div>
+            <div class="kb-field">
+              <label for="kb-cat-name">分类名称</label>
+              <input id="kb-cat-name" class="kb-input" maxlength="100" placeholder="例如：家庭装修、产品灵感">
+            </div>
+            <div class="kb-field">
+              <label>分类标识色</label>
+              <div id="kb-cat-colors" class="kb-color-row" role="radiogroup" aria-label="分类颜色"></div>
+            </div>
+            <div class="kb-field">
+              <label for="kb-cat-desc">简介（可选）</label>
+              <input id="kb-cat-desc" class="kb-input" placeholder="简述该分类存放哪类资料">
+            </div>
+            <div class="kb-field">
+              <label for="kb-cat-rules">AI 整理重点（可选）</label>
+              <textarea id="kb-cat-rules" class="kb-ask-input" style="min-height:68px;" placeholder="例如：重点提取报价对比、合同条款与避坑要点…"></textarea>
+            </div>
+            <div class="kb-dialog-actions">
+              <button id="kb-cat-cancel" type="button" class="kb-text-btn">取消</button>
+              <button id="kb-cat-save" type="button" class="kb-text-btn confirm">保存分类</button>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   </div>
@@ -1461,6 +1557,7 @@
       <button class="nav-pill" onclick="shoulderCare.open()">肩颈保健</button>
       <button class="nav-pill" onclick="openDailyBriefing()">每日简报</button>
       <button class="nav-pill" onclick="openBriefingArticleDemo()">简报二级页</button>
+      <button class="nav-pill" onclick="goTo('page-knowledge-base')">知序知识库</button>
       <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>
       <button class="nav-pill" onclick="goTo('page-pc-notify')">训练提醒</button>
       <button class="nav-pill" onclick="goTo('page-tutorial')">3D 教学</button>
@@ -1470,6 +1567,10 @@
       <button class="chip" id="sim-hs-btn" onclick="toggleHeadsetSim()">🎧 耳机：已连接</button>
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
       <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
+      <button class="chip" id="sim-kb-online-btn" onclick="knowledgeBase.toggleOnlineSim(this)">🌐 知序服务：在线</button>
+      <button class="chip" onclick="knowledgeBase.simulateClipboardLink()">📋 模拟剪贴板有链接</button>
+      <button class="chip" onclick="knowledgeBase.simulateSystemShare()">↗️ 模拟系统分享入库</button>
+      <button class="chip" onclick="knowledgeBase.simulateAiArchiveDone()">🤖 模拟 AI 归档完成</button>
       <button class="chip" onclick="simulateToolReminder()">模拟已开启的训练提醒到点</button>
       <button class="chip" onclick="shoulderCare.setFailure(this)">肩颈教学素材 · 正常</button>
       <button class="chip" onclick="shoulderCare.simulateReminder()">模拟肩颈活动提醒到点</button>
@@ -1536,6 +1637,7 @@
 <script src="shoulder-care-rig.js"></script>
 <script src="shoulder-care-training.js"></script>
 <script src="shoulder-care.js"></script>
+<script src="knowledge-base.js"></script>
 <script src="prototype.js"></script>
 </body>
 </html>

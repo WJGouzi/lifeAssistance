@@ -140,6 +140,12 @@ develop     ──●──●───────────────●�
 - 校准陪伴角色「林舒」头像左右留白，确保在系统角色设置卡片与肩颈主页头像中人脸中轴正中对齐。
 - 封版验证通过 Debug、已签名 Release 构建及全部单元测试，双产物包名、版本号（`1.2.2.1`，`versionCode=7`）与正式证书校验一致。
 
+#### V1.2.2.2 迭代记录（开发中）
+
+- 新增「知序知识库」工具模块（`feature-knowledge-base`），以 Obsidian 移动端设计语言融入生活助手：支持可折叠分类目录树、Quick Switcher 检索与流式证据问答、引用 `[编号]` 溯源、主题 Wiki 阅读与 Markdown 快捷编辑（含 `revision` 并发保护）、待核查事项处理及 AI 归档队列追踪。
+- 支持手机端进入工具自动读取剪贴板链接弹窗选分类导入、Android 系统级分享「存入知序」（`ShareToKnowledgeActivity`）选分类提交以及弹窗内即建分类。
+- 完成 `knowledgeBase` 公网网关 `serve.mjs` 移动端 Bearer Token 鉴权改造、Mac `launchd` 常驻后端/看门狗/NAS 定时冷备配置，并将构建期令牌注入接入 `secrets.properties`。 [知序知识库 PRD](../工具文档/知序知识库/PRD.md)
+
 ### 5.3 封版流程
 
 1. 在 `develop` 核对 [Android 工程版本](../../app/build.gradle.kts)，更新版本记录，并验证调试构建、单元测试和 Release 构建。

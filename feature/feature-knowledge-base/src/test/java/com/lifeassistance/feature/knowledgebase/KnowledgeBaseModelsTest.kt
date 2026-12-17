@@ -1,0 +1,70 @@
+package com.lifeassistance.feature.knowledgebase
+
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KnowledgeBaseModelsTest {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+
+    @Test
+    fun clipboardExtractorExtractsCleanHttpUrls() {
+        assertEquals(
+            "https://developer.android.com/guide/components/intents-filters",
+            ClipboardUrlExtractor.extractFirstHttpUrl(
+                "看看这篇文档 https://developer.android.com/guide/components/intents-filters，很有用。",
+            ),
+        )
+        assertEquals(
+            "http://127.0.0.1:5174/test",
+            ClipboardUrlExtractor.extractFirstHttpUrl("http://127.0.0.1:5174/test!"),
+        )
+        assertNull(ClipboardUrlExtractor.extractFirstHttpUrl("这是一段普通备忘录文本，没有网址"))
+        assertNull(ClipboardUrlExtractor.extractFirstHttpUrl("https://a"))
+    }
+
+    @Test
+    fun categoryCanUploadRejectsUnclassifiedAndDisabled() {
+        assertFalse(KbCategory(id = "unclassified", name = "未分类", enabled = false).canUpload)
+        assertFalse(KbCategory(id = "unclassified", name = "未分类", enabled = true).canUpload)
+        assertFalse(KbCategory(id = "cat-1", name = "旧分类", enabled = false).canUpload)
+        assertTrue(KbCategory(id = "cat-2", name = "技术架构", enabled = true).canUpload)
+    }
+
+    @Test
+    fun deserializesRealBackendOverviewAndWikiPayloads() {
+        val overviewRaw = """
+            {"nas":{"root":"/Volumes/wangjun_dataHouse/knowledgeBase","mounted":false},"revision":57,"sources":6,"active_sources":6,"chunks":636,"pending_reviews":3,"jobs":[]}
+        """.trimIndent()
+        val overview = json.decodeFromString<KbOverview>(overviewRaw)
+        assertEquals(6, overview.sources)
+        assertEquals(3, overview.pendingReviews)
+
+        val wikiRaw = """
+            {
+              "id": "wiki-1",
+              "title": "NAS 备份策略",
+              "content": "内容 [[双链]]",
+              "status": "published",
+              "revision": 4,
+              "category_id": "cat-tech",
+              "updated_at": "2026-12-17",
+              "tags": ["NAS", "备份"],
+              "history": [
+                {"kind": "suggestion", "content": "新建议内容", "review_status": null}
+              ]
+            }
+        """.trimIndent()
+        val wiki = json.decodeFromString<KbWiki>(wikiRaw)
+        assertEquals(4, wiki.revision)
+        assertEquals(1, wiki.history.size)
+        assertNull(wiki.history[0].reviewStatus)
+    }
+}
