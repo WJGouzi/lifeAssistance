@@ -38,16 +38,21 @@ class KnowledgeBaseBackupContributor @Inject constructor(
             appendLine("- 问答总轮次：${payload.conversations.sumOf { it.turns.size }}")
             appendLine()
             for (conv in payload.conversations) {
-                if (conv.turns.isEmpty() && conv.draftInput.isBlank()) continue
+                if (conv.isBlankSession) continue
                 val timeStr = if (conv.updatedAtEpochMs > 0L) {
                     timeFormatter.format(Instant.ofEpochMilli(conv.updatedAtEpochMs))
                 } else {
                     "未知时间"
                 }
+                val modeLabel = if (conv.mode == KbQaSubMode.SEARCH) "关键词快搜" else "AI 提问"
                 appendLine("## ${conv.title}")
                 appendLine()
+                appendLine("- 模式：$modeLabel")
                 appendLine("- 更新时间：$timeStr")
                 appendLine("- 范围分类：${conv.scopeCategoryId ?: "全库"}")
+                if (conv.searchQuery.isNotBlank() && conv.turns.isEmpty()) {
+                    appendLine("- 检索词：${conv.searchQuery}")
+                }
                 if (conv.draftInput.isNotBlank()) {
                     appendLine("- 未发送草稿：${conv.draftInput}")
                 }

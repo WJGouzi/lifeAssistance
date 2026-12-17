@@ -118,7 +118,35 @@ class KnowledgeBaseModelsTest {
         val decoded = json.decodeFromString<KbBackupPayload>(encoded)
         assertEquals("192.168.31.26", decoded.customLanUrl)
         assertEquals(1, decoded.conversations.size)
+        assertEquals(KbQaSubMode.ASK, decoded.conversations[0].mode)
         assertEquals("待发送追问", decoded.conversations[0].draftInput)
         assertEquals("如何备份？", decoded.conversations[0].turns[0].question)
+    }
+
+    @Test
+    fun legacyConversationWithoutModeDefaultsToAskAndSearchSerializes() {
+        val legacyJson = """{"id":"conv-legacy","title":"旧问答","draft_input":"未发送"}"""
+        val legacy = json.decodeFromString<KbConversation>(legacyJson)
+        assertEquals(KbQaSubMode.ASK, legacy.mode)
+        assertEquals("", legacy.searchQuery)
+        assertEquals(false, legacy.isBlankSession)
+
+        val searchConv = KbConversation(
+            id = "conv-search",
+            title = "WebDAV",
+            mode = KbQaSubMode.SEARCH,
+            searchQuery = "WebDAV",
+            searchResults = KbGlobalSearchResult(
+                notes = listOf(KbGlobalSearchHit(id = "wiki-1", title = "NAS 备份策略")),
+            ),
+        )
+        val encoded = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(
+            KbConversation.serializer(),
+            searchConv,
+        )
+        val decoded = json.decodeFromString<KbConversation>(encoded)
+        assertEquals(KbQaSubMode.SEARCH, decoded.mode)
+        assertEquals("WebDAV", decoded.searchQuery)
+        assertEquals(1, decoded.searchResults?.notes?.size)
     }
 }

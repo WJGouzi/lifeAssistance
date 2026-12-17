@@ -105,6 +105,7 @@ const shoulderCare = (() => {
     byId('shoulder-book').hidden=name!=='home';
     byId('shoulder-settings').hidden=name!=='home';
     if (byId('shoulder-refs')) byId('shoulder-refs').hidden=true;
+    if (byId('shoulder-repeat-pill')) byId('shoulder-repeat-pill').hidden=name!=='reminders';
     byId('shoulder-back').hidden=name==='training';
     byId('shoulder-book').onclick=()=>handbook(home);
     byId('shoulder-settings').onclick=()=>settings(home);

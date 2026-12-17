@@ -133,8 +133,11 @@ class KnowledgeBaseViewModel @Inject constructor(
                     customLanUrl = customLan,
                     conversations = initialList,
                     activeConversationId = active.id,
+                    qaSubMode = active.mode,
                     qaScopeCategoryId = active.scopeCategoryId,
                     composerInput = active.draftInput,
+                    submittedSearchQuery = if (active.mode == KbQaSubMode.SEARCH) active.searchQuery else "",
+                    searchResults = if (active.mode == KbQaSubMode.SEARCH) active.searchResults else null,
                 )
             }
         }
@@ -155,30 +158,13 @@ class KnowledgeBaseViewModel @Inject constructor(
     private fun syncCurrentDraftInState(
         state: KnowledgeBaseUiState,
         draftOverride: String = state.composerInput,
-    ): List<KbConversation> {
-        if (state.qaSubMode != KbQaSubMode.ASK) return state.conversations
-        val activeId = state.activeConversation?.id ?: return state.conversations
-        val trimmed = draftOverride.trim()
-        val now = System.currentTimeMillis()
-        return state.conversations.map { conv ->
-            if (conv.id != activeId) {
-                conv
-            } else {
-                val nextTitle = if (conv.turns.isEmpty()) {
-                    if (trimmed.isNotEmpty()) trimmed.take(40) else "新对话"
-                } else {
-                    conv.title
-                }
-                val nextUpdated = if (draftOverride != conv.draftInput && trimmed.isNotEmpty()) now else conv.updatedAtEpochMs
-                conv.copy(
-                    draftInput = draftOverride,
-                    title = nextTitle,
-                    scopeCategoryId = state.qaScopeCategoryId,
-                    updatedAtEpochMs = nextUpdated,
-                )
-            }
-        }
-    }
+    ): List<KbConversation> = KbSessionReducer.syncDraft(
+        conversations = state.conversations,
+        activeConversationId = state.activeConversation?.id,
+        qaScopeCategoryId = state.qaScopeCategoryId,
+        draftInput = draftOverride,
+        nowEpochMs = System.currentTimeMillis(),
+    )
 
     fun refreshAll(initial: Boolean = false) {
         viewModelScope.launch {
@@ -477,103 +463,84 @@ class KnowledgeBaseViewModel @Inject constructor(
 
     fun createNewConversation(forceIfEmpty: Boolean = false) {
         val state = _uiState.value
-        val cur = state.activeConversation
-        if (state.qaSubMode == KbQaSubMode.ASK) {
-            if (cur != null && cur.turns.isEmpty() && state.composerInput.isBlank() && !forceIfEmpty) {
-                return
-            }
-        }
-        val synced = syncCurrentDraftInState(state)
-        val now = System.currentTimeMillis()
-        val fresh = KbConversation(
-            id = newConversationId(),
-            title = "新对话",
+        val transition = KbSessionReducer.createNewSession(
+            conversations = state.conversations,
+            activeConversationId = state.activeConversation?.id,
+            mode = state.qaSubMode,
             scopeCategoryId = state.qaScopeCategoryId,
-            createdAtEpochMs = now,
-            updatedAtEpochMs = now,
-        )
-        val updatedList = listOf(fresh) + synced
+            currentInput = state.composerInput,
+            forceIfEmpty = forceIfEmpty,
+            nowEpochMs = System.currentTimeMillis(),
+            newId = ::newConversationId,
+        ) ?: return
         _uiState.update {
             it.copy(
-                conversations = updatedList,
-                activeConversationId = fresh.id,
-                qaSubMode = KbQaSubMode.ASK,
+                conversations = transition.conversations,
+                activeConversationId = transition.activeConversation.id,
+                qaSubMode = transition.activeConversation.mode,
                 composerInput = "",
                 submittedSearchQuery = "",
                 searchResults = null,
+                searchLoading = false,
                 showHistoryDrawer = false,
             )
         }
-        persistConversationsAsync(fresh.id, updatedList)
+        persistConversationsAsync(transition.activeConversation.id, transition.conversations)
     }
 
     fun selectQaMode(mode: KbQaSubMode) {
         val state = _uiState.value
-        val synced = syncCurrentDraftInState(state)
-        val cur = synced.firstOrNull { it.id == state.activeConversation?.id } ?: synced.firstOrNull()
-        if (mode == KbQaSubMode.ASK) {
-            if (cur != null && cur.turns.isEmpty() && cur.draftInput.isBlank()) {
-                _uiState.update {
-                    it.copy(
-                        conversations = synced,
-                        qaSubMode = KbQaSubMode.ASK,
-                        composerInput = "",
-                        submittedSearchQuery = "",
-                        searchResults = null,
-                    )
-                }
-                persistConversationsAsync(cur.id, synced)
-            } else {
-                val now = System.currentTimeMillis()
-                val fresh = KbConversation(
-                    id = newConversationId(),
-                    title = "新对话",
-                    scopeCategoryId = state.qaScopeCategoryId,
-                    createdAtEpochMs = now,
-                    updatedAtEpochMs = now,
-                )
-                val nextList = listOf(fresh) + synced
-                _uiState.update {
-                    it.copy(
-                        conversations = nextList,
-                        activeConversationId = fresh.id,
-                        qaSubMode = KbQaSubMode.ASK,
-                        composerInput = "",
-                        submittedSearchQuery = "",
-                        searchResults = null,
-                    )
-                }
-                persistConversationsAsync(fresh.id, nextList)
-            }
-        } else {
-            _uiState.update {
-                it.copy(
-                    conversations = synced,
-                    qaSubMode = KbQaSubMode.SEARCH,
-                    composerInput = "",
-                    submittedSearchQuery = "",
-                    searchResults = null,
-                )
-            }
-            persistConversationsAsync(cur?.id, synced)
+        val transition = KbSessionReducer.switchMode(
+            conversations = state.conversations,
+            activeConversationId = state.activeConversation?.id,
+            targetMode = mode,
+            scopeCategoryId = state.qaScopeCategoryId,
+            currentInput = state.composerInput,
+            nowEpochMs = System.currentTimeMillis(),
+            newId = ::newConversationId,
+        )
+        _uiState.update {
+            it.copy(
+                conversations = transition.conversations,
+                activeConversationId = transition.activeConversation.id,
+                qaSubMode = transition.activeConversation.mode,
+                composerInput = "",
+                submittedSearchQuery = "",
+                searchResults = null,
+                searchLoading = false,
+            )
         }
+        persistConversationsAsync(transition.activeConversation.id, transition.conversations)
     }
 
     fun openConversation(conv: KbConversation) {
         val state = _uiState.value
-        val synced = syncCurrentDraftInState(state)
-        val target = synced.firstOrNull { it.id == conv.id } ?: conv
+        val transition = KbSessionReducer.openSession(
+            conversations = state.conversations,
+            activeConversationId = state.activeConversation?.id,
+            targetConv = conv,
+            scopeCategoryId = state.qaScopeCategoryId,
+            currentInput = state.composerInput,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+        val target = transition.activeConversation
         _uiState.update {
             it.copy(
-                conversations = synced,
+                conversations = transition.conversations,
                 activeConversationId = target.id,
+                qaSubMode = target.mode,
                 qaScopeCategoryId = target.scopeCategoryId,
                 composerInput = target.draftInput,
-                qaSubMode = KbQaSubMode.ASK,
+                submittedSearchQuery = if (target.mode == KbQaSubMode.SEARCH) target.searchQuery else "",
+                searchResults = if (target.mode == KbQaSubMode.SEARCH) target.searchResults else null,
+                searchLoading = false,
                 showHistoryDrawer = false,
             )
         }
-        persistConversationsAsync(target.id, synced)
+        persistConversationsAsync(target.id, transition.conversations)
+        if (target.mode == KbQaSubMode.SEARCH && target.searchQuery.isNotBlank() && target.searchResults == null) {
+            fetchSearchResultForConversation(target.id, target.searchQuery, target.scopeCategoryId, restoreQueryOnError = false)
+        }
     }
 
     fun openBackendAnswer(answer: KbAnswer) {
@@ -620,37 +587,35 @@ class KnowledgeBaseViewModel @Inject constructor(
 
     fun deleteConversation(convId: String) {
         val state = _uiState.value
-        val remaining = state.conversations.filterNot { it.id == convId }
-        val now = System.currentTimeMillis()
-        val nextList = remaining.ifEmpty {
-            listOf(
-                KbConversation(
-                    id = newConversationId(),
-                    title = "新对话",
-                    scopeCategoryId = state.qaScopeCategoryId,
-                    createdAtEpochMs = now,
-                    updatedAtEpochMs = now,
-                ),
-            )
-        }
-        val nextActive = if (state.activeConversationId == convId) nextList.first() else (
-            nextList.firstOrNull { it.id == state.activeConversationId } ?: nextList.first()
+        val transition = KbSessionReducer.deleteSession(
+            conversations = state.conversations,
+            activeConversationId = state.activeConversationId,
+            activeMode = state.qaSubMode,
+            scopeCategoryId = state.qaScopeCategoryId,
+            convId = convId,
+            nowEpochMs = System.currentTimeMillis(),
+            newId = ::newConversationId,
         )
+        val nextActive = transition.activeConversation
         _uiState.update {
             it.copy(
-                conversations = nextList,
+                conversations = transition.conversations,
                 activeConversationId = nextActive.id,
-                composerInput = if (state.qaSubMode == KbQaSubMode.ASK) nextActive.draftInput else state.composerInput,
+                qaSubMode = nextActive.mode,
+                qaScopeCategoryId = nextActive.scopeCategoryId,
+                composerInput = nextActive.draftInput,
+                submittedSearchQuery = if (nextActive.mode == KbQaSubMode.SEARCH) nextActive.searchQuery else "",
+                searchResults = if (nextActive.mode == KbQaSubMode.SEARCH) nextActive.searchResults else null,
             )
         }
-        persistConversationsAsync(nextActive.id, nextList)
+        persistConversationsAsync(nextActive.id, transition.conversations)
     }
 
     fun setQaScope(categoryId: String?) {
         _uiState.update { state ->
             val activeId = state.activeConversation?.id
             val nextConvs = state.conversations.map { conv ->
-                if (conv.id == activeId && conv.turns.isEmpty()) {
+                if (conv.id == activeId && conv.turns.isEmpty() && conv.searchQuery.isBlank()) {
                     conv.copy(scopeCategoryId = categoryId)
                 } else {
                     conv
@@ -673,18 +638,74 @@ class KnowledgeBaseViewModel @Inject constructor(
     }
 
     private fun runKeywordSearch(query: String) {
+        val state = _uiState.value
+        val now = System.currentTimeMillis()
+        val transition = KbSessionReducer.prepareSearchSession(
+            conversations = state.conversations,
+            activeConversationId = state.activeConversation?.id,
+            scopeCategoryId = state.qaScopeCategoryId,
+            query = query,
+            nowEpochMs = now,
+            newId = ::newConversationId,
+        )
+        val targetConv = transition.activeConversation
+        _uiState.update {
+            it.copy(
+                conversations = transition.conversations,
+                activeConversationId = targetConv.id,
+                qaSubMode = KbQaSubMode.SEARCH,
+                composerInput = "",
+                submittedSearchQuery = query,
+                searchLoading = true,
+            )
+        }
+        fetchSearchResultForConversation(targetConv.id, query, state.qaScopeCategoryId, restoreQueryOnError = true)
+    }
+
+    private fun fetchSearchResultForConversation(
+        targetId: String,
+        query: String,
+        scopeCategoryId: String?,
+        restoreQueryOnError: Boolean,
+    ) {
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    submittedSearchQuery = query,
-                    searchLoading = true,
-                )
-            }
+            _uiState.update { it.copy(searchLoading = true) }
             try {
                 val res = api.globalSearch(query)
-                _uiState.update { it.copy(searchLoading = false, searchResults = res) }
+                val now = System.currentTimeMillis()
+                var persistedList: List<KbConversation> = emptyList()
+                _uiState.update { current ->
+                    val nextList = KbSessionReducer.applySearchResult(
+                        conversations = current.conversations,
+                        targetId = targetId,
+                        query = query,
+                        scopeCategoryId = scopeCategoryId,
+                        result = res,
+                        nowEpochMs = now,
+                    )
+                    persistedList = nextList
+                    current.copy(
+                        searchLoading = false,
+                        searchResults = res,
+                        conversations = nextList,
+                    )
+                }
+                persistConversationsAsync(targetId, persistedList)
             } catch (e: Exception) {
-                _uiState.update { it.copy(searchLoading = false) }
+                _uiState.update { current ->
+                    val restoredConvs = if (restoreQueryOnError && current.composerInput.isBlank()) {
+                        current.conversations.map { c ->
+                            if (c.id == targetId) c.copy(draftInput = query) else c
+                        }
+                    } else {
+                        current.conversations
+                    }
+                    current.copy(
+                        searchLoading = false,
+                        composerInput = if (restoreQueryOnError && current.composerInput.isBlank()) query else current.composerInput,
+                        conversations = restoredConvs,
+                    )
+                }
                 showToast(e.message ?: "检索失败")
             }
         }
@@ -1162,5 +1183,225 @@ class KnowledgeBaseViewModel @Inject constructor(
                 }
             }
         }
+    }
+}
+
+internal object KbSessionReducer {
+    data class SessionTransition(
+        val conversations: List<KbConversation>,
+        val activeConversation: KbConversation,
+    )
+
+    fun defaultTitle(mode: KbQaSubMode): String =
+        if (mode == KbQaSubMode.SEARCH) "新检索" else "新对话"
+
+    fun syncDraft(
+        conversations: List<KbConversation>,
+        activeConversationId: String?,
+        qaScopeCategoryId: String?,
+        draftInput: String,
+        nowEpochMs: Long,
+    ): List<KbConversation> {
+        val activeId = activeConversationId ?: conversations.firstOrNull()?.id ?: return conversations
+        val trimmed = draftInput.trim()
+        return conversations.map { conv ->
+            if (conv.id != activeId) {
+                conv
+            } else {
+                val hasCommittedHistory = conv.turns.isNotEmpty() || conv.searchQuery.isNotBlank()
+                val nextTitle = if (!hasCommittedHistory) {
+                    if (trimmed.isNotEmpty()) trimmed.take(40) else defaultTitle(conv.mode)
+                } else {
+                    conv.title
+                }
+                val nextUpdated = if (draftInput != conv.draftInput && trimmed.isNotEmpty()) nowEpochMs else conv.updatedAtEpochMs
+                conv.copy(
+                    draftInput = draftInput,
+                    title = nextTitle,
+                    scopeCategoryId = qaScopeCategoryId,
+                    updatedAtEpochMs = nextUpdated,
+                )
+            }
+        }
+    }
+
+    fun createNewSession(
+        conversations: List<KbConversation>,
+        activeConversationId: String?,
+        mode: KbQaSubMode,
+        scopeCategoryId: String?,
+        currentInput: String,
+        forceIfEmpty: Boolean,
+        nowEpochMs: Long,
+        newId: () -> String,
+    ): SessionTransition? {
+        val synced = syncDraft(conversations, activeConversationId, scopeCategoryId, currentInput, nowEpochMs)
+        val cur = synced.firstOrNull { it.id == activeConversationId } ?: synced.firstOrNull()
+        if (cur != null && cur.mode == mode && cur.isBlankSession && currentInput.isBlank() && !forceIfEmpty) {
+            return null
+        }
+        val fresh = KbConversation(
+            id = newId(),
+            title = defaultTitle(mode),
+            mode = mode,
+            scopeCategoryId = scopeCategoryId,
+            createdAtEpochMs = nowEpochMs,
+            updatedAtEpochMs = nowEpochMs,
+        )
+        val cleaned = synced.filter { !it.isBlankSession }
+        return SessionTransition(
+            conversations = listOf(fresh) + cleaned,
+            activeConversation = fresh,
+        )
+    }
+
+    fun switchMode(
+        conversations: List<KbConversation>,
+        activeConversationId: String?,
+        targetMode: KbQaSubMode,
+        scopeCategoryId: String?,
+        currentInput: String,
+        nowEpochMs: Long,
+        newId: () -> String,
+    ): SessionTransition {
+        val synced = syncDraft(conversations, activeConversationId, scopeCategoryId, currentInput, nowEpochMs)
+        val cur = synced.firstOrNull { it.id == activeConversationId } ?: synced.firstOrNull()
+        if (cur != null && cur.mode == targetMode && cur.isBlankSession) {
+            val cleaned = synced.filter { it.id == cur.id || !it.isBlankSession }
+            return SessionTransition(conversations = cleaned, activeConversation = cur)
+        }
+        val fresh = KbConversation(
+            id = newId(),
+            title = defaultTitle(targetMode),
+            mode = targetMode,
+            scopeCategoryId = scopeCategoryId,
+            createdAtEpochMs = nowEpochMs,
+            updatedAtEpochMs = nowEpochMs,
+        )
+        val cleaned = synced.filter { !it.isBlankSession }
+        return SessionTransition(
+            conversations = listOf(fresh) + cleaned,
+            activeConversation = fresh,
+        )
+    }
+
+    fun openSession(
+        conversations: List<KbConversation>,
+        activeConversationId: String?,
+        targetConv: KbConversation,
+        scopeCategoryId: String?,
+        currentInput: String,
+        nowEpochMs: Long,
+    ): SessionTransition {
+        val synced = syncDraft(conversations, activeConversationId, scopeCategoryId, currentInput, nowEpochMs)
+        val target = synced.firstOrNull { it.id == targetConv.id } ?: targetConv
+        val cleaned = synced.filter { it.id == target.id || !it.isBlankSession }
+        return SessionTransition(
+            conversations = if (cleaned.any { it.id == target.id }) cleaned else listOf(target) + cleaned,
+            activeConversation = target,
+        )
+    }
+
+    fun prepareSearchSession(
+        conversations: List<KbConversation>,
+        activeConversationId: String?,
+        scopeCategoryId: String?,
+        query: String,
+        nowEpochMs: Long,
+        newId: () -> String,
+    ): SessionTransition {
+        val cur = conversations.firstOrNull { it.id == activeConversationId } ?: conversations.firstOrNull()
+        val reuseCurrent = cur != null && cur.mode == KbQaSubMode.SEARCH &&
+            (cur.searchQuery.isBlank() || cur.searchQuery == query)
+        if (reuseCurrent) {
+            val cleared = conversations.map { c ->
+                if (c.id == cur.id) c.copy(draftInput = "", title = query.take(40)) else c
+            }
+            val updated = cleared.first { it.id == cur.id }
+            return SessionTransition(conversations = cleared, activeConversation = updated)
+        }
+        val clearedPrevious = if (cur != null && cur.draftInput.isNotBlank()) {
+            conversations.map { c -> if (c.id == cur.id) c.copy(draftInput = "") else c }
+        } else {
+            conversations
+        }
+        val fresh = KbConversation(
+            id = newId(),
+            title = query.take(40),
+            mode = KbQaSubMode.SEARCH,
+            scopeCategoryId = scopeCategoryId,
+            draftInput = "",
+            createdAtEpochMs = nowEpochMs,
+            updatedAtEpochMs = nowEpochMs,
+        )
+        val cleaned = clearedPrevious.filter { !it.isBlankSession }
+        return SessionTransition(
+            conversations = listOf(fresh) + cleaned,
+            activeConversation = fresh,
+        )
+    }
+
+    fun deleteSession(
+        conversations: List<KbConversation>,
+        activeConversationId: String?,
+        activeMode: KbQaSubMode,
+        scopeCategoryId: String?,
+        convId: String,
+        nowEpochMs: Long,
+        newId: () -> String,
+    ): SessionTransition {
+        val remaining = conversations.filterNot { it.id == convId }
+        val sameModeRemaining = remaining.filter { it.mode == activeMode }
+        return if (sameModeRemaining.isEmpty()) {
+            val fresh = KbConversation(
+                id = newId(),
+                title = defaultTitle(activeMode),
+                mode = activeMode,
+                scopeCategoryId = scopeCategoryId,
+                createdAtEpochMs = nowEpochMs,
+                updatedAtEpochMs = nowEpochMs,
+            )
+            SessionTransition(conversations = listOf(fresh) + remaining, activeConversation = fresh)
+        } else {
+            val nextActive = if (activeConversationId == convId) {
+                sameModeRemaining.first()
+            } else {
+                sameModeRemaining.firstOrNull { it.id == activeConversationId } ?: sameModeRemaining.first()
+            }
+            SessionTransition(conversations = remaining, activeConversation = nextActive)
+        }
+    }
+
+    fun applySearchResult(
+        conversations: List<KbConversation>,
+        targetId: String,
+        query: String,
+        scopeCategoryId: String?,
+        result: KbGlobalSearchResult,
+        nowEpochMs: Long,
+    ): List<KbConversation> {
+        val summary = "命中笔记 ${result.notes.size} 篇 · 原文片段 ${result.chunks.size} 条 · 资料 ${result.files.size} 份"
+        val turn = KbChatTurn(
+            id = "search-$targetId-$nowEpochMs",
+            question = query,
+            content = summary,
+            createdAtEpochMs = nowEpochMs,
+        )
+        return conversations.map { conv ->
+            if (conv.id != targetId) {
+                conv
+            } else {
+                conv.copy(
+                    title = query.take(40),
+                    mode = KbQaSubMode.SEARCH,
+                    scopeCategoryId = scopeCategoryId,
+                    draftInput = "",
+                    updatedAtEpochMs = nowEpochMs,
+                    searchQuery = query,
+                    searchResults = result,
+                    turns = listOf(turn),
+                )
+            }
+        }.sortedByDescending { it.updatedAtEpochMs }
     }
 }

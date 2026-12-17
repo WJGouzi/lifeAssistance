@@ -310,13 +310,7 @@ internal fun KnowledgeBaseScreen(
                                 state = state,
                                 onOpenDrawer = { viewModel.setHistoryDrawerVisible(true) },
                                 onOpenScopePicker = { viewModel.openCategoryPicker(KbCategoryPickerTarget.QA_SCOPE) },
-                                onNewAction = {
-                                    if (state.qaSubMode == KbQaSubMode.ASK) {
-                                        viewModel.createNewConversation()
-                                    } else {
-                                        viewModel.selectQaMode(KbQaSubMode.SEARCH)
-                                    }
-                                },
+                                onNewAction = { viewModel.createNewConversation() },
                                 onInputChange = viewModel::updateComposerInput,
                                 onSubmit = viewModel::submitComposerAction,
                                 onSelectMode = viewModel::selectQaMode,
@@ -350,6 +344,7 @@ internal fun KnowledgeBaseScreen(
 
     HistoryDrawerOverlay(
         visible = state.showHistoryDrawer,
+        activeMode = state.qaSubMode,
         conversations = state.conversations,
         activeConversationId = state.activeConversation?.id,
         backendAnswers = state.backendAnswers,

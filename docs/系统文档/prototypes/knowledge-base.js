@@ -32,20 +32,24 @@ const knowledgeBase = (() => {
   let conversations = [
     {
       id: 'conv-0',
+      mode: 'ask',
       title: '新对话',
       scopeCategoryId: 'all',
       groupLabel: '今天',
       updatedAt: '刚刚',
       draftInput: '',
+      searchQuery: '',
       turns: [],
     },
     {
       id: 'conv-1',
+      mode: 'ask',
       title: 'NAS WebDAV 备份写入失败时如何回滚？',
       scopeCategoryId: 'all',
       groupLabel: '今天',
       updatedAt: '22:05',
       draftInput: '',
+      searchQuery: '',
       turns: [
         {
           id: 'turn-1',
@@ -70,12 +74,25 @@ const knowledgeBase = (() => {
       ],
     },
     {
+      id: 'conv-search-1',
+      mode: 'search',
+      title: 'WebDAV',
+      scopeCategoryId: 'cat-tech',
+      groupLabel: '今天',
+      updatedAt: '21:40',
+      draftInput: '',
+      searchQuery: 'WebDAV',
+      turns: [],
+    },
+    {
       id: 'conv-2',
+      mode: 'ask',
       title: 'vivo Android 15 后台保活怎么引导用户？',
       scopeCategoryId: 'cat-tech',
       groupLabel: '最近 7 天',
       updatedAt: '昨天',
       draftInput: '',
+      searchQuery: '',
       turns: [
         {
           id: 'turn-2',
@@ -333,6 +350,14 @@ const knowledgeBase = (() => {
       .replace(/\n/g, '<br>');
   }
 
+  function defaultSessionTitle(modeId) {
+    return modeId === 'search' ? '新检索' : '新对话';
+  }
+
+  function isConversationBlank(conv) {
+    return !conv.turns.length && !(conv.searchQuery && conv.searchQuery.trim()) && !(conv.draftInput && conv.draftInput.trim());
+  }
+
   function activeConversation() {
     return conversations.find(c => c.id === currentConversationId) || conversations[0] || null;
   }
@@ -341,10 +366,10 @@ const knowledgeBase = (() => {
     const domEl = byId('kb-qa-input');
     if (domEl) qaInput = domEl.value;
     const cur = activeConversation();
-    if (qaSubMode === 'ask' && cur) {
+    if (cur) {
       cur.draftInput = qaInput;
-      if (cur.turns.length === 0) {
-        cur.title = qaInput.trim() ? qaInput.trim() : '新对话';
+      if (!cur.turns.length && !(cur.searchQuery && cur.searchQuery.trim())) {
+        cur.title = qaInput.trim() ? qaInput.trim() : defaultSessionTitle(cur.mode || qaSubMode);
       }
       if (qaInput.trim()) cur.updatedAt = '草稿';
     }
@@ -353,23 +378,23 @@ const knowledgeBase = (() => {
   function startNewConversation({ forceIfEmpty = false } = {}) {
     syncActiveDraftFromInput();
     const cur = activeConversation();
-    if (qaSubMode === 'ask') {
-      if (cur && cur.turns.length === 0 && !qaInput.trim() && !forceIfEmpty) {
-        return;
-      }
+    if (cur && (cur.mode || 'ask') === qaSubMode && isConversationBlank(cur) && !qaInput.trim() && !forceIfEmpty) {
+      return;
     }
     const id = 'conv-' + Date.now();
+    conversations = conversations.filter(c => !isConversationBlank(c));
     conversations.unshift({
       id,
-      title: '新对话',
+      mode: qaSubMode,
+      title: defaultSessionTitle(qaSubMode),
       scopeCategoryId: qaScopeCategoryId,
       groupLabel: '今天',
       updatedAt: '刚刚',
       draftInput: '',
+      searchQuery: '',
       turns: [],
     });
     currentConversationId = id;
-    qaSubMode = 'ask';
     qaInput = '';
     submittedSearchQuery = '';
     render();
@@ -386,17 +411,13 @@ const knowledgeBase = (() => {
     const cur = activeConversation();
     qaInput = '';
     submittedSearchQuery = '';
-    if (modeId === 'ask') {
-      if (cur && cur.turns.length === 0 && !cur.draftInput.trim()) {
-        qaSubMode = 'ask';
-        render();
-      } else {
-        startNewConversation({ forceIfEmpty: true });
-      }
-    } else {
-      qaSubMode = 'search';
+    qaSubMode = modeId;
+    if (cur && (cur.mode || 'ask') === modeId && isConversationBlank(cur)) {
+      conversations = conversations.filter(c => c.id === cur.id || !isConversationBlank(c));
       render();
+      return;
     }
+    startNewConversation({ forceIfEmpty: true });
   }
 
   function openCategoryPickerModal({ title = '选择知识分类', selectedId = 'all', includeAll = true, onSelect }) {
@@ -452,8 +473,13 @@ const knowledgeBase = (() => {
 
   function openHistoryDrawer() {
     syncActiveDraftFromInput();
+    const titleEl = byId('kb-history-title');
+    if (titleEl) {
+      titleEl.textContent = qaSubMode === 'search' ? '关键词快搜历史' : 'AI 提问历史';
+    }
     const newBtn = byId('kb-drawer-new-chat');
     if (newBtn) {
+      newBtn.textContent = qaSubMode === 'search' ? '＋ 新建空白检索' : '＋ 新建空白对话';
       newBtn.onclick = () => {
         hideOverlay('drawer-kb-history');
         startNewConversation();
@@ -461,41 +487,59 @@ const knowledgeBase = (() => {
     }
     const listEl = byId('kb-history-list');
     listEl.replaceChildren();
+    let totalRendered = 0;
     ['今天', '最近 7 天'].forEach(group => {
       const groupItems = conversations.filter(c =>
-        (c.groupLabel || '今天') === group && (c.turns.length > 0 || (c.draftInput && c.draftInput.trim()) || c.id === currentConversationId)
+        (c.groupLabel || '今天') === group &&
+        (c.mode || 'ask') === qaSubMode &&
+        (!isConversationBlank(c) || c.id === currentConversationId)
       );
       if (!groupItems.length) return;
+      totalRendered += groupItems.length;
       const gLabel = node('div', group, 'muted');
       gLabel.style.fontSize = '11px';
       gLabel.style.marginTop = '4px';
       listEl.append(gLabel);
       groupItems.forEach(conv => {
+        const modeId = conv.mode || 'ask';
+        const isSearch = modeId === 'search';
         const hasDraft = Boolean(conv.draftInput && conv.draftInput.trim());
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'kb-history-item' + (conv.id === currentConversationId ? ' active' : '');
         const scopeLabel = conv.scopeCategoryId === 'all' ? '全库' : categoryName(conv.scopeCategoryId);
-        const titleText = conv.turns.length === 0 && hasDraft ? conv.draftInput.trim() : conv.title;
+        const titleText = (!conv.turns.length && !(conv.searchQuery && conv.searchQuery.trim()) && hasDraft) ? conv.draftInput.trim() : conv.title;
+        const modePill = `<span class="kb-pill ${isSearch ? '' : 'ready'}" style="font-size:10px;">${isSearch ? '关键词快搜' : 'AI 提问'}</span>`;
+        const statusDesc = isSearch
+          ? (conv.searchQuery ? '已检索' : (hasDraft ? '未检索草稿' : '空白检索'))
+          : (conv.turns.length > 0 ? `${conv.turns.length} 轮问答` : (hasDraft ? '未发送草稿' : '空白对话'));
         item.innerHTML = `
           <div class="kb-row-between">
-            <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${hasDraft ? '📝 ' : ''}${titleText}</strong>
+            <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isSearch ? '🔍 ' : '✨ '}${hasDraft ? '📝 ' : ''}${titleText}</strong>
             ${hasDraft ? '<span class="kb-pill warn">草稿</span>' : `<span class="muted" style="font-size:10px;flex-shrink:0;">${conv.updatedAt}</span>`}
           </div>
-          <div class="muted" style="font-size:11px;">${conv.turns.length > 0 ? `${conv.turns.length} 轮问答` : (hasDraft ? '未发送草稿' : '空白对话')} · 范围：${scopeLabel}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;">
+            ${modePill}
+            <span class="muted" style="font-size:11px;">${statusDesc} · 范围：${scopeLabel}</span>
+          </div>
         `;
         item.onclick = () => {
           syncActiveDraftFromInput();
+          conversations = conversations.filter(c => c.id === conv.id || !isConversationBlank(c));
           currentConversationId = conv.id;
+          qaSubMode = conv.mode || 'ask';
           qaScopeCategoryId = conv.scopeCategoryId || 'all';
           qaInput = conv.draftInput || '';
-          qaSubMode = 'ask';
+          submittedSearchQuery = qaSubMode === 'search' ? (conv.searchQuery || '') : '';
           hideOverlay('drawer-kb-history');
           render();
         };
         listEl.append(item);
       });
     });
+    if (totalRendered === 0) {
+      listEl.append(node('div', qaSubMode === 'search' ? '暂无关键词快搜记录' : '暂无 AI 提问记录', 'muted'));
+    }
     showOverlay('drawer-kb-history');
   }
 
@@ -516,14 +560,8 @@ const knowledgeBase = (() => {
       },
     }), 'kb-pill-btn' + (qaScopeCategoryId !== 'all' ? ' accent' : ''));
     scopeBtn.style.margin = '0 auto';
-    const newChatBtn = makeIconBtn('edit', qaSubMode === 'ask' ? '新建空白对话' : '清空检索重新开始', () => {
-      if (qaSubMode === 'ask') {
-        startNewConversation();
-      } else {
-        qaInput = '';
-        submittedSearchQuery = '';
-        render();
-      }
+    const newChatBtn = makeIconBtn('edit', qaSubMode === 'ask' ? '新建空白对话' : '新建空白检索', () => {
+      startNewConversation();
     });
     sessionBar.append(drawerBtn, scopeBtn, newChatBtn);
     container.append(sessionBar);
@@ -565,8 +603,35 @@ const knowledgeBase = (() => {
     function submitSearch(customTerm) {
       const q = (customTerm !== undefined ? customTerm : qaInput).trim();
       if (!q) { showToast('请输入关键词后按输入法确认键搜索'); return; }
+      let conv = activeConversation();
+      if (!conv || (conv.mode || 'ask') !== 'search' || (conv.searchQuery && conv.searchQuery !== q)) {
+        if (conv) conv.draftInput = '';
+        const id = 'conv-' + Date.now();
+        conv = {
+          id,
+          mode: 'search',
+          title: q,
+          scopeCategoryId: qaScopeCategoryId,
+          groupLabel: '今天',
+          updatedAt: '刚刚',
+          draftInput: '',
+          searchQuery: q,
+          turns: [],
+        };
+        conversations = conversations.filter(c => !isConversationBlank(c));
+        conversations.unshift(conv);
+        currentConversationId = id;
+      } else {
+        conv.mode = 'search';
+        conv.title = q;
+        conv.draftInput = '';
+        conv.scopeCategoryId = qaScopeCategoryId;
+        conv.updatedAt = '刚刚';
+        conv.searchQuery = q;
+      }
+      qaInput = '';
       submittedSearchQuery = q;
-      renderStage();
+      render();
       logAction('知序关键词快搜 · ' + q);
     }
 
@@ -671,7 +736,7 @@ const knowledgeBase = (() => {
     inputEl.oninput = e => {
       qaInput = e.target.value;
       const cur = activeConversation();
-      if (qaSubMode === 'ask' && cur) cur.draftInput = qaInput;
+      if (cur) cur.draftInput = qaInput;
     };
     inputEl.onkeydown = e => {
       if (e.key === 'Enter') {

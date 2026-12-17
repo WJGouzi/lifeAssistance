@@ -1979,6 +1979,7 @@ internal fun CategoryPickerDialog(
 @Composable
 internal fun HistoryDrawerOverlay(
     visible: Boolean,
+    activeMode: KbQaSubMode,
     conversations: List<KbConversation>,
     activeConversationId: String?,
     backendAnswers: List<KbAnswer>,
@@ -1995,9 +1996,9 @@ internal fun HistoryDrawerOverlay(
     val formatter = remember {
         DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
     }
-    val visibleConversations = remember(conversations, activeConversationId) {
+    val visibleConversations = remember(conversations, activeConversationId, activeMode) {
         conversations.filter {
-            it.turns.isNotEmpty() || it.draftInput.isNotBlank() || it.id == activeConversationId
+            it.mode == activeMode && (!it.isBlankSession || it.id == activeConversationId)
         }
     }
     val todayConvs = remember(visibleConversations, todayEpoch) {
@@ -2054,9 +2055,13 @@ internal fun HistoryDrawerOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column {
-                                Text("对话历史", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "已接入「系统设置 → NAS 备份」",
+                                    text = if (activeMode == KbQaSubMode.SEARCH) "关键词快搜历史" else "AI 提问历史",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = if (activeMode == KbQaSubMode.SEARCH) "仅展示关键词检索记录" else "已接入「系统设置 → NAS 备份」",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -2073,13 +2078,23 @@ internal fun HistoryDrawerOverlay(
                                 .fillMaxWidth()
                                 .height(42.dp),
                         ) {
-                            Text("＋ 新建空白对话")
+                            Text(if (activeMode == KbQaSubMode.SEARCH) "＋ 新建空白检索" else "＋ 新建空白对话")
                         }
 
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            if (visibleConversations.isEmpty()) {
+                                item(key = "grp_empty") {
+                                    Text(
+                                        text = if (activeMode == KbQaSubMode.SEARCH) "暂无关键词快搜记录" else "暂无 AI 提问记录",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                    )
+                                }
+                            }
                             if (todayConvs.isNotEmpty()) {
                                 item(key = "grp_today") {
                                     Text(
@@ -2120,10 +2135,10 @@ internal fun HistoryDrawerOverlay(
                                     )
                                 }
                             }
-                            if (backendAnswers.isNotEmpty()) {
+                            if (backendAnswers.isNotEmpty() && activeMode == KbQaSubMode.ASK) {
                                 item(key = "grp_cloud") {
                                     Text(
-                                        text = "Mac 端历史问答（${backendAnswers.size} 条）",
+                                        text = "Mac 端历史 AI 问答（${backendAnswers.size} 条）",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = 10.dp),
@@ -2166,11 +2181,33 @@ private fun DrawerConversationRow(
     onSelect: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val isSearch = conv.mode == KbQaSubMode.SEARCH
     val hasDraft = conv.draftInput.isNotBlank()
     val scopeName = conv.scopeCategoryId?.let { id ->
         categories.firstOrNull { it.id == id }?.name
     } ?: "全库"
-    val displayTitle = if (conv.turns.isEmpty() && hasDraft) conv.draftInput.trim() else conv.title
+    val displayTitle = if (conv.turns.isEmpty() && conv.searchQuery.isBlank() && hasDraft) {
+        conv.draftInput.trim()
+    } else {
+        conv.title
+    }
+    val modeIcon = if (isSearch) "🔍" else "✨"
+    val modeLabel = if (isSearch) "关键词快搜" else "AI 提问"
+    val countLabel = if (isSearch) {
+        val res = conv.searchResults
+        when {
+            res != null -> "${res.notes.size + res.chunks.size + res.files.size} 条命中"
+            conv.searchQuery.isNotBlank() -> "已检索"
+            hasDraft -> "未检索草稿"
+            else -> "空白"
+        }
+    } else {
+        when {
+            conv.turns.isNotEmpty() -> "${conv.turns.size} 轮"
+            hasDraft -> "未发送草稿"
+            else -> "空白"
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -2194,14 +2231,14 @@ private fun DrawerConversationRow(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = if (hasDraft) "📝 $displayTitle" else displayTitle,
+                        text = if (hasDraft) "$modeIcon 📝 $displayTitle" else "$modeIcon $displayTitle",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -2212,18 +2249,25 @@ private fun DrawerConversationRow(
                         KbStatusPill(text = "草稿", warning = true)
                     }
                 }
-                Text(
-                    text = "${if (conv.turns.isNotEmpty()) "${conv.turns.size} 轮" else if (hasDraft) "未发送草稿" else "空白"} · $scopeName · $timeText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    KbStatusPill(text = modeLabel, highlight = !isSearch)
+                    Text(
+                        text = "$countLabel · $scopeName · $timeText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "删除对话",
+                    contentDescription = if (isSearch) "删除检索记录" else "删除对话",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )

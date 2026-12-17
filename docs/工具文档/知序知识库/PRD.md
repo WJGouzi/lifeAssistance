@@ -1,6 +1,6 @@
 # 知序产品需求文档
 
-2026-12-16 · 交互评审稿。本工具将个人本地知识库「知序」（`knowledgeBase`）以**原生 Compose 界面 + 远程 API（方案 B）**融入生活助手，提供证据问答、全局检索、剪贴板链接自动识别导入、系统分享选分类入库、主题 Wiki 浏览与编辑、待核查事项处理以及后台 AI 归档队列追踪。 [交互原型](../../系统文档/prototypes/index.html#page-knowledge-base)
+当前稳定版本：`V1.2.2.2`（更新于 2026-12-17）。本工具将个人本地知识库「知序」（`knowledgeBase`）以**原生 Compose 界面 + 远程 API（方案 B）**融入生活助手，提供证据问答、全局检索、剪贴板链接自动识别导入、系统分享选分类入库、主题 Wiki 浏览与编辑、待核查事项处理以及后台 AI 归档队列追踪。 [交互原型](../../系统文档/prototypes/index.html#page-knowledge-base)
 
 ---
 
@@ -62,13 +62,13 @@
 
 ### 1. 问答快搜（默认第一 Tab · Gemini 风格抽屉历史 + 胶囊单输入）
 
-- **顶部极简会话栏**：左为 **`☰` 历史抽屉按钮**（左侧滑出按「今天」「最近 7 天」分组的历史对话抽屉，点抽屉外空白或图标 `✕` 关闭，支持切换回溯与新建），居中 **`📂 范围：全库 ▾`**（点击弹出**带搜索过滤的分类选择器**，点击弹窗外空白或 `✕` 图标关闭），右为 **`✎` 新建空白对话/清空检索**。
+- **顶部极简会话栏**：左为 **`☰` 历史抽屉按钮**（按外侧当前模式自动隔离展示历史：外侧为「AI 提问」时仅展示 AI 对话历史与 Mac 端历史 AI 问答，外侧为「关键词快搜」时仅展示关键词快搜记录及命中/草稿状态，抽屉内无需用户手动筛选；点抽屉外空白或 `✕` 关闭），居中 **`📂 范围：全库 ▾`**（点击弹出**带搜索过滤的分类选择器**，点击弹窗外空白或 `✕` 图标关闭），右为 **`✎` 新建空白对话/新建空白检索**。
 - **底部单一胶囊输入框（输入法确认提交 + 右侧模式切换弹框）**：
   - 参照 Gemini 移动端极简底部输入胶囊，输入框上方不堆叠切换选项卡，右侧原先发送按钮位置改为 **模式切换胶囊（`✨ AI提问 ▾` / `🔍 快搜 ▾`）**，发送与搜索统一由系统输入法键盘确认键（`Send` / `Search`）触发；
-  - 点击模式切换胶囊，在其正上方贴近输入框弹出轻量锚定菜单（`DropdownMenu`，仅含 **「✨ AI 提问」** 与 **「🔍 关键词快搜」** 两项，点菜单外空白即可关闭）；选择任一模式后静默切入**全新的空白对话 / 空白检索欢迎页**（不弹提示条、不铺推荐提示词；旧对话与未发送草稿自动保留在历史抽屉）；
-  - **新建空白对话防护与草稿保留**：当前对话既无已发送问答轮次、输入框也为空时，点击右上角 **`✎` 新对话** 不执行任何操作；若输入框中有未发送内容，允许新建对话并将该未发送内容保留在原对话的草稿中，下次切回该对话时自动回填到输入框；
+  - 点击模式切换胶囊，在其正上方贴近输入框弹出轻量锚定菜单（`DropdownMenu`，仅含 **「✨ AI 提问」** 与 **「🔍 关键词快搜」** 两项，点菜单外空白即可关闭）；选择任一模式后静默切入**全新的空白对话 / 空白检索欢迎页**（不弹提示条、不铺推荐提示词；旧对话、检索结果与未发送草稿自动按各自模式保留在历史抽屉）；
+  - **新建空白会话防护与草稿保留**：当前会话既无已发送轮次/检索结果、输入框也为空时，点击右上角 **`✎`** 不执行任何操作；若输入框中有未发送内容，允许新建同模式空白会话并将原未发送内容保留为草稿，下次点开该条记录时自动还原对应模式与输入框草稿；
   - **AI 提问模式**：采用用户右对齐气泡 + AI 左对齐流式 Markdown 回答（`已核验` 标识、可点击 `[1]` 原文证据与 `复制回答 / 查看证据` 快捷动作），本地持久化并接入 **「系统设置 → NAS 备份」**（`BackupContributor`，输出 `backup.json` + `backup.md`）；
-  - **关键词快搜模式**：同一干净居中空态引导 + 按输入法搜索键展示匹配的主题笔记与原文切片结果。
+  - **关键词快搜模式**：同一干净居中空态引导 + 按输入法搜索键展示匹配的主题笔记、原文片段与资料；每次检索独立保留于关键词快搜历史（含缓存命中结果，点击历史可直接切回关键词快搜界面并秒开结果）。
 
 ### 2. 库目录（两层级聚焦浏览 · 防列表挤压）
 
@@ -134,7 +134,7 @@
 
 以下预览图基于统一原型容器（`vivo X200 Pro mini` 视口）生成，完整可交互流程见 [交互原型](../../系统文档/prototypes/index.html#page-knowledge-base)：
 
-<img src="./screenshots/01_home_with_kb.png" width="270" alt="生活助手首页知序卡片" /> <img src="./screenshots/02_kb_qa_home.png" width="270" alt="Gemini风格对话问答与单胶囊输入" /> <img src="./screenshots/04_kb_wiki_list.png" width="270" alt="两层级库目录分类总览" /> <img src="./screenshots/03_kb_clipboard_import.png" width="270" alt="剪贴板链接自动识别选分类导入" /> <img src="./screenshots/04b_kb_wiki_detail.png" width="270" alt="Obsidian阅读模式含Properties与Callout" /> <img src="./screenshots/05_kb_wiki_edit.png" width="270" alt="Markdown编辑模式含快捷工具条" /> <img src="./screenshots/06_kb_reviews_inbox.png" width="270" alt="待核查事项列表" /> <img src="./screenshots/08_kb_categories.png" width="270" alt="知序设置与分类管理页" /> <img src="./screenshots/07_kb_offline.png" width="270" alt="Mac关机或离线占位状态" />
+<img src="./screenshots/01_home_with_kb.png" width="270" alt="生活助手首页知序卡片" /> <img src="./screenshots/02_kb_qa_home.png" width="270" alt="Gemini风格对话问答与单胶囊输入" /> <img src="./screenshots/02b_kb_search_history.png" width="270" alt="关键词快搜独立历史抽屉" /> <img src="./screenshots/04_kb_wiki_list.png" width="270" alt="两层级库目录分类总览" /> <img src="./screenshots/03_kb_clipboard_import.png" width="270" alt="剪贴板链接自动识别选分类导入" /> <img src="./screenshots/04b_kb_wiki_detail.png" width="270" alt="Obsidian阅读模式含Properties与Callout" /> <img src="./screenshots/05_kb_wiki_edit.png" width="270" alt="Markdown编辑模式含快捷工具条" /> <img src="./screenshots/06_kb_reviews_inbox.png" width="270" alt="待核查事项列表" /> <img src="./screenshots/08_kb_categories.png" width="270" alt="知序设置与分类管理页" /> <img src="./screenshots/07_kb_offline.png" width="270" alt="Mac关机或离线占位状态" />
 
 ---
 
