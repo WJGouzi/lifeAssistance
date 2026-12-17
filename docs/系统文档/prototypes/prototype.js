@@ -51,13 +51,14 @@ let originOption = null;
 const originStates = restore('origin', {});
 const originOptions = {startup: '自启动', power: '允许后台耗电'};
 
-function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent = 'page-sys-settings'} = {}) {
+function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent = 'page-sys-settings', preserveSubView = false} = {}) {
   const nextPage = byId(pageId);
   if (!nextPage?.classList.contains('page')) return;
   if ((pageId.startsWith('page-pc-') || ['page-plans', 'page-tutorial', 'page-train'].includes(pageId)) &&
       !canOpenPrototypeTool('pc-trainer')) return;
   if (pageId === 'page-daily-briefing' && !canOpenPrototypeTool('daily-briefing')) return;
   if (pageId === shoulderCare.page && !canOpenPrototypeTool('neck_shoulder_care')) return;
+  if (pageId === knowledgeBase.pageId && !canOpenPrototypeTool('knowledge_base')) return;
   if (currentPageId === shoulderCare.page && pageId !== currentPageId && shoulderCare.active()) {
     shoulderCare.back();
     return;
@@ -93,6 +94,7 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
   currentPageId = pageId;
   if (previousPageId === shoulderCare.page && pageId !== previousPageId) shoulderCare.exit();
   if (pageId === shoulderCare.page && previousPageId !== pageId) shoulderCare.home();
+  if (pageId === knowledgeBase.pageId && previousPageId !== pageId) knowledgeBase.enter({ preserveSubView });
   if (location.hash !== '#' + pageId) history.replaceState({pageId}, '', '#' + pageId);
   if (!keepScroll) nextPage.scrollTo(0, 0);
   renderTrainingViewport();
@@ -1722,6 +1724,7 @@ function setupPrototype() {
   renderNas();
   renderPlanSummary();
   renderBriefingHomeCard();
+  knowledgeBase.renderHomeCard();
   setupToolManagement();
   shoulderCare.init();
   renderBriefingNews();
@@ -1753,6 +1756,9 @@ function setupPrototype() {
     else if (currentPageId === shoulderCare.page) {
       event.preventDefault();
       shoulderCare.back();
+    } else if (currentPageId === knowledgeBase.pageId) {
+      event.preventDefault();
+      knowledgeBase.back();
     }
     else if (currentPageId === 'page-tool-management') {
       event.preventDefault();
@@ -1784,6 +1790,8 @@ function setupPrototype() {
       openDailyBriefing();
     } else if (shot === 'article') {
       openBriefingArticleDemo();
+    } else if (shot.startsWith('kb-')) {
+      knowledgeBase.setupShot(shot);
     }
     return;
   }

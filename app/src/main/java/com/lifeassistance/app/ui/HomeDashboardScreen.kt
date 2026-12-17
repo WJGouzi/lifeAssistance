@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Settings
@@ -496,7 +497,7 @@ private fun ToolPluginCard(
 
             when (cardStyle) {
                 is ToolHomeCardStyle.Status -> Text(
-                    text = cardStyle.footerText,
+                    text = if (masked) cardStyle.footerText else summary?.statusFooterOverride ?: cardStyle.footerText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -528,6 +529,7 @@ internal fun ToolCardIcon(icon: ToolIconType, customIcon: HomeToolIcon? = null, 
         ToolIconType.HEALTH -> Icons.Rounded.Favorite
         ToolIconType.UTILITY -> Icons.Rounded.Build
         ToolIconType.NEWS -> Icons.Rounded.Newspaper
+        ToolIconType.KNOWLEDGE -> Icons.AutoMirrored.Rounded.MenuBook
     }
     Icon(
         imageVector = imageVector,
