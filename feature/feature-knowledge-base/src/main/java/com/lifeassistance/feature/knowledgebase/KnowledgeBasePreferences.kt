@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,6 +40,7 @@ class KnowledgeBasePreferences @Inject constructor(
     }
 
     private val handledClipboardUrlKey = stringPreferencesKey("handled_clipboard_url")
+    private val lastObservedClipTimestampKey = longPreferencesKey("last_observed_clip_timestamp")
     private val cachedOnlineKey = booleanPreferencesKey("cached_online")
     private val cachedLanDirectKey = booleanPreferencesKey("cached_lan_direct")
     private val cachedPendingKey = intPreferencesKey("cached_pending_reviews")
@@ -66,6 +68,15 @@ class KnowledgeBasePreferences @Inject constructor(
     suspend fun markClipboardUrlHandled(url: String) {
         context.knowledgeBaseDataStore.edit { prefs ->
             prefs[handledClipboardUrlKey] = url
+        }
+    }
+
+    suspend fun getLastObservedClipTimestamp(): Long =
+        context.knowledgeBaseDataStore.data.first()[lastObservedClipTimestampKey] ?: 0L
+
+    suspend fun markClipTimestampChecked(timestamp: Long) {
+        context.knowledgeBaseDataStore.edit { prefs ->
+            prefs[lastObservedClipTimestampKey] = timestamp
         }
     }
 

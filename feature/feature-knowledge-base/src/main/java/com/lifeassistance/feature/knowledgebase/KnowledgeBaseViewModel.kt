@@ -900,11 +900,22 @@ class KnowledgeBaseViewModel @Inject constructor(
         _uiState.update { it.copy(activeEvidence = evidence) }
     }
 
-    fun onClipboardTextObserved(rawText: CharSequence?) {
-        val url = ClipboardUrlExtractor.extractFirstHttpUrl(rawText) ?: return
+    fun checkClipboardWithPrecheck(
+        timestamp: Long,
+        shouldReadAccordingToMetadata: Boolean,
+        readClipboardText: () -> CharSequence?,
+    ) {
         val current = _uiState.value
         if (!current.serviceOnline || current.captureDialog != null) return
         viewModelScope.launch {
+            if (timestamp > 0L && prefs.getLastObservedClipTimestamp() == timestamp) {
+                return@launch
+            }
+            if (timestamp > 0L) {
+                prefs.markClipTimestampChecked(timestamp)
+            }
+            if (!shouldReadAccordingToMetadata) return@launch
+            val url = ClipboardUrlExtractor.extractFirstHttpUrl(readClipboardText()) ?: return@launch
             if (prefs.shouldPromptClipboardUrl(url)) {
                 openCaptureDialog(source = "clipboard", mode = CaptureMode.URL, initialUrl = url)
             }

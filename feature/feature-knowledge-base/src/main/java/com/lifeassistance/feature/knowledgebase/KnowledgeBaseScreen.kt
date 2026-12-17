@@ -1,7 +1,10 @@
 package com.lifeassistance.feature.knowledgebase
 
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import android.view.textclassifier.TextClassifier
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifeassistance.core.ui.BackNavigationHeader
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun KnowledgeBaseScreen(
@@ -77,9 +81,34 @@ internal fun KnowledgeBaseScreen(
 
     LaunchedEffect(windowInfo.isWindowFocused, state.serviceOnline, state.loading) {
         if (windowInfo.isWindowFocused && !state.loading && state.serviceOnline) {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val clipText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
-            viewModel.onClipboardTextObserved(clipText)
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@LaunchedEffect
+            if (!clipboard.hasPrimaryClip()) return@LaunchedEffect
+            var desc = clipboard.primaryClipDescription ?: return@LaunchedEffect
+            val isText = desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+                desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+            if (!isText) return@LaunchedEffect
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                desc.classificationStatus == ClipDescription.CLASSIFICATION_NOT_COMPLETE
+            ) {
+                delay(200L)
+                desc = clipboard.primaryClipDescription ?: desc
+            }
+            val shouldRead = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                when (desc.classificationStatus) {
+                    ClipDescription.CLASSIFICATION_COMPLETE ->
+                        desc.getConfidenceScore(TextClassifier.TYPE_URL) >= 0.5f
+                    else -> true
+                }
+            } else {
+                true
+            }
+            viewModel.checkClipboardWithPrecheck(
+                timestamp = desc.timestamp,
+                shouldReadAccordingToMetadata = shouldRead,
+                readClipboardText = {
+                    clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
+                },
+            )
         }
     }
 
