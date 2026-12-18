@@ -125,8 +125,8 @@ description: >-
    - 确保本地产出最新、可直接拿去安装使用的 APK（优先给出已签名的 Release APK；若未配置 Release 签名，则明确给出可直接安装的 `app/build/outputs/apk/debug/app-debug.apk` 路径）。
 3. **合并发布与打标签**：
    - 将验证通过的提交合并至 `main`，在发布提交上创建小写 `v` 前缀的附注标签（如 `git tag -a v1.2.0 -m "Release v1.2.0"`），并推送 `main` 与标签。
-4. **同步下一开发版本**：
-   - 将发布提交同步回 `develop`，单独提交下一版本的 `versionName` 并递增 `versionCode`（`chore(release): start vX.Y.Z development`），推送 `develop`。
+4. **同步下一开发版本与 Git 路径图**：
+   - 将发布提交同步回 `develop`，单独提交下一版本的 `versionName` 并递增 `versionCode`（`chore(release): start vX.Y.Z development`），同时更新 `docs/系统文档/Git工作流与版本记录.md` 第 **3.1 节「Git 路径图」** 与第 **5.1 节「版本记录」**，推送 `develop`。
 5. **封版后真机推送（如用户要求推真机）**：
    - 仅推送并安装本次封版构建的已签名 Release APK（`app/build/outputs/apk/release/app-release.apk`），核对包名为 `com.wj.personalAssistance`、版本号与封版一致且 `apksigner verify` 通过。
    - 使用 `adb -s <序列号> install -r` 覆盖升级正式版（保留应用数据，严禁卸载或清除数据），验证已安装版本号后拉起正式版主界面。
