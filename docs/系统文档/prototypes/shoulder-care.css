@@ -14,7 +14,7 @@
 
 #shoulder-content, #shoulder-footer, .sc-card { display: grid; gap: 10px; }
 #shoulder-content { padding: 2px 0; }
-#shoulder-footer[hidden], #shoulder-book[hidden], #shoulder-settings[hidden] { display: none; }
+#shoulder-footer[hidden], #shoulder-book[hidden], #shoulder-settings[hidden], #shoulder-plans-btn[hidden], #shoulder-refs[hidden], #shoulder-repeat-pill[hidden], .sc-icon-button[hidden] { display: none; }
 #shoulder-footer { gap: 7px; }
 .sc-icon-button {
   appearance: none; display: inline-grid; place-items: center; flex: none;

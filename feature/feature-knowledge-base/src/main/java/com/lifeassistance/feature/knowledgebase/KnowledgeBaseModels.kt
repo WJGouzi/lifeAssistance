@@ -122,6 +122,7 @@ data class KbAskRequest(
     @SerialName("category_id") val categoryId: String? = null,
 )
 
+@Serializable
 enum class KbQaSubMode {
     ASK,
     SEARCH,
@@ -158,12 +159,18 @@ data class KbChatTurn(
 data class KbConversation(
     val id: String,
     val title: String = "新对话",
+    val mode: KbQaSubMode = KbQaSubMode.ASK,
     @SerialName("scope_category_id") val scopeCategoryId: String? = null,
     @SerialName("draft_input") val draftInput: String = "",
     @SerialName("created_at_epoch_ms") val createdAtEpochMs: Long = 0L,
     @SerialName("updated_at_epoch_ms") val updatedAtEpochMs: Long = 0L,
     val turns: List<KbChatTurn> = emptyList(),
-)
+    @SerialName("search_query") val searchQuery: String = "",
+    @SerialName("search_results") val searchResults: KbGlobalSearchResult? = null,
+) {
+    val isBlankSession: Boolean
+        get() = turns.isEmpty() && searchQuery.isBlank() && draftInput.isBlank()
+}
 
 @Serializable
 data class KbBackupPayload(

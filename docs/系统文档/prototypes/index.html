@@ -753,6 +753,7 @@
               <button id="shoulder-book" class="sc-icon-button" type="button" aria-label="保养手册" title="保养手册"></button>
               <button id="shoulder-settings" class="sc-icon-button" type="button" aria-label="设置" title="设置"></button>
               <button id="shoulder-refs" class="sc-icon-button" type="button" aria-label="参考资料" title="参考资料" hidden></button>
+              <button id="shoulder-repeat-pill" class="chip" type="button" onclick="logAction('肩颈提醒周期：每天 / 工作日 / 自定义时间')" style="font-size:11px;" hidden>每天 ▾</button>
             </div>
           </div>
           <div id="shoulder-content"></div>
@@ -871,10 +872,10 @@
         <div id="page-pc-notify" class="page">
           <div class="top-bar">
             <div class="top-title"><button class="nav-back" aria-label="返回训练主页" onclick="goTo('page-pc-home')">←</button>训练定时提醒</div>
+            <button id="pc-repeat-pill" class="chip" type="button" onclick="logAction('PC 肌提醒周期：每天 / 工作日 / 自定义时间')" style="font-size:11px;">每天 ▾</button>
           </div>
           <div class="card muted" id="reminder-plan-hint">启用与系统性别一致的训练计划后，才会收到定时提醒。</div>
           <div id="reminder-list" class="reminder-list"></div>
-          <div class="card muted">点击提醒可修改标题和时间，左滑可删除。</div>
           <div class="fixed-bottom"><button class="sec-btn" onclick="openReminderPicker()">＋ 添加自定义提醒时间</button></div>
         </div>
 
