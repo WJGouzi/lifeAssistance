@@ -56,7 +56,7 @@ description: >-
 ## 阶段 4：分支创建与代码实现
 
 1. **分支规范**（遵循 `docs/系统文档/Git工作流与版本记录.md`）：
-   - 基于 `develop` 切出 `feat/<module>-<desc>` 分支（小型调整按需使用 `fix/*` 或 `docs/*`）。
+   - **开工前强制核对基线**：确认 `main` 停在上一已封版稳定版本、`develop` 处于当前开发版本（核对 `app/build.gradle.kts` 的 `versionName` 与 `versionCode`）。所有开发对话都必须基于最新 `develop` 切出 `feat/<module>-<desc>` / `fix/*` / `docs/*` 分支，严禁在历史旧分支上直接改代码或出调试包。
 2. **工程接入与开发**：
    - 独立工具新建 `feature/feature-<name>` 模块，并在 `settings.gradle.kts` 与 `app/build.gradle.kts` 中完成注册与 Hilt 绑定。
    - 严格 1:1 还原已定稿的 HTML 原型与 UI 图；复用 `core-ui` 主题与自定义强调色。
