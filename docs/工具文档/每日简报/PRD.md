@@ -1,6 +1,6 @@
 # 每日简报产品需求文档
 
-当前开发版本：`V1.2.3`（更新于 2026-12-18）。每日简报于 V1.1.0 接入，工具 ID 为 `daily_briefing`，实现于 `feature-daily-briefing`；V1.2.1 完善了 WebView `MATCH_PARENT` 视口布局并将首页底部节奏文案调整为「按计划更新」；V1.2.3 移除主页面原生顶栏与工具名称，使 WebView 在安全区内全屏铺开。
+当前稳定版本：`V1.2.3`（更新于 2026-12-18）。每日简报于 V1.1.0 接入，工具 ID 为 `daily_briefing`，实现于 `feature-daily-briefing`；V1.2.1 完善了 WebView `MATCH_PARENT` 视口布局并将首页底部节奏文案调整为「按计划更新」；V1.2.3 移除主页面原生顶栏与工具名称，使 WebView 在安全区内全屏铺开。
 
 ## 产品定位
 

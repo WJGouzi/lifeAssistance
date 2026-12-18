@@ -101,7 +101,7 @@ develop     ──●──●────────────────�
 | V1.2.2 | 2026-12-12 封版 | `main` | `v1.2.2` | `1.2.2` | `6` |
 | V1.2.2.1 | 2026-12-12 封版 | `main` | `v1.2.2.1` | `1.2.2.1` | `7` |
 | V1.2.2.2 | 2026-12-17 封版 | `main` | `v1.2.2.2` | `1.2.2.2` | `8` |
-| V1.2.3 | 开发中 | `develop` | 封版时创建 `v1.2.3` | `1.2.3` | `9` |
+| V1.2.3 | 2026-12-18 封版 | `main` | `v1.2.3` | `1.2.3` | `9` |
 
 #### V1.1.0 迭代记录
 
@@ -154,6 +154,13 @@ develop     ──●──●────────────────�
   - 支持进入工具通过 `ClipDescription` 元数据预检自动识别剪贴板新链接弹窗选分类导入、Android 系统级分享「存入知序」（`ShareToKnowledgeActivity`）以及弹窗内即建分类，支持 Wiki 全文阅读、`[[双链]]`、引用 `[编号]` 证据溯源、Markdown 编辑（`revision` 并发保护）及待核查事项处理。
 - 配套完成 `knowledgeBase` 网关 `serve.mjs` 改造（Bearer Token 鉴权、gzip 压缩、`/api/wiki?compact=true` 与 `/api/reviews?compact=true` 列表精简、局域网鉴权直连与 mDNS `_zhixu-kb._tcp` 广播）以及 Mac `launchd` 常驻、看门狗与 NAS 定时备份脚本。 [知序 PRD](../工具文档/知序知识库/PRD.md)
 - 封版验证通过 `feature-knowledge-base`、`feature-daily-briefing`、`feature-shoulder-care` 单元测试、Debug 与已签名 Release 构建，并在 `vivo X200 Pro mini` 真机验证内网直连与 Cloudflare 隧道访问 409 篇真实笔记、软键盘抬升/点击空白收起、历史抽屉与两级目录等界面交互；部分边缘项（Mac 断电离线兜底、微信跨应用分享实测等）见 PRD 验收清单待补验记录。
+
+#### V1.2.3 迭代记录
+
+- 每日简报主页面移除原生顶栏与工具名称，保留系统安全区（`safeDrawingPadding()`）使 WebView 在页面全屏铺开；站外文章二级阅读页原生顶栏（关闭、标题/域名、复制链接、用浏览器打开）与系统返回键逐级回退/退出逻辑保持不变。 [每日简报 PRD](../工具文档/每日简报/PRD.md)
+- 知序历史抽屉按当前激活模式隔离对话历史，并对齐全部工具 PRD 与界面截图。 [知序 PRD](../工具文档/知序知识库/PRD.md)
+- 固化 Git Flow 分支基线与版本流转规范：明确 `main` 停留在最近已封版稳定版、`develop` 承载当前开发版、所有开发对话基于最新 `develop` 切出，封版时归集全部分支合入 `develop` → 合入 `main` 打标签 → 推进 `develop` 至下一开发版并同步更新「3.1 Git 路径图」。
+- 封版验证通过全量单元测试、Debug 构建及已签名 Release 构建，核对正式版包名 `com.wj.personalAssistance`、版本号 `1.2.3`（`versionCode=9`）与正式签名证书一致。
 
 ### 5.3 封版流程
 
