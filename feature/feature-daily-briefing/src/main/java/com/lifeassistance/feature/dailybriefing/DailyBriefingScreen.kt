@@ -19,18 +19,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,7 +52,7 @@ private class ArticleWebViewSlot {
 }
 
 @Composable
-internal fun DailyBriefingScreen(title: String, onExit: () -> Unit) {
+internal fun DailyBriefingScreen(onExit: () -> Unit) {
     val context = LocalContext.current
     val main = remember { BriefingPageState(latestBriefingUrl) }
     val articleWebView = remember(context) { ArticleWebViewSlot() }
@@ -89,11 +86,9 @@ internal fun DailyBriefingScreen(title: String, onExit: () -> Unit) {
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             val current = article
-            if (current == null) {
-                BriefingTopBar(main, title, onExit = onExit)
-            } else {
+            if (current != null) {
                 ArticleTopBar(current.state, onClose = { article = null })
             }
 
@@ -160,28 +155,6 @@ internal fun DailyBriefingScreen(title: String, onExit: () -> Unit) {
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BriefingTopBar(state: BriefingPageState, title: String, onExit: () -> Unit) {
-    TopAppBar(
-        title = { Text(if (state.failed) title else state.title ?: title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = {
-            IconButton(onClick = onExit) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回首页")
-            }
-        },
-        actions = {
-            if (state.url?.let(::webUri)?.isBriefingArchive() == true) {
-                TextButton(onClick = { state.load(latestBriefingUrl) }) { Text("最新一期") }
-            }
-            IconButton(onClick = state::reload) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-            }
-        },
-        windowInsets = WindowInsets(0),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
