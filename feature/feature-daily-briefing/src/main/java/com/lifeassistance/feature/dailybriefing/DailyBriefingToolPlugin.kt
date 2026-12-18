@@ -43,7 +43,7 @@ class DailyBriefingToolPlugin @Inject constructor(
     override fun registerNavGraph(navGraphBuilder: NavGraphBuilder, navController: NavHostController) {
         navGraphBuilder.toolDestination(startRoute, id, visibility, navController) {
             LaunchedEffect(Unit) { visibility.tryStartTask(id)?.use { readingPreferences.recordOpened() } }
-            DailyBriefingScreen(title = title, onExit = { navController.popBackStack() })
+            DailyBriefingScreen(onExit = { navController.popBackStack() })
         }
     }
 }
