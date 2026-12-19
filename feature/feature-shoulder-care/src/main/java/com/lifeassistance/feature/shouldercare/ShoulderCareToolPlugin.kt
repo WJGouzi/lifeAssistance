@@ -5,6 +5,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.lifeassistance.core.notify.ToolReminderHandler
 import com.lifeassistance.core.toolapi.ToolDailySummary
 import com.lifeassistance.core.toolapi.ToolHomeCardStyle
 import com.lifeassistance.core.toolapi.ToolIconType
@@ -39,7 +40,7 @@ class ShoulderCareToolPlugin @Inject constructor(
     private val preferences: ShoulderCarePreferences,
     private val visibility: ToolVisibility,
 ) : ToolPlugin {
-    override val id = "neck_shoulder_care"
+    override val id = SHOULDER_TOOL_ID
     override val title = "肩颈保健"
     override val subtitle = "颈肩放松 · 前侧肌群"
     override val icon = ToolIconType.HEALTH
@@ -143,4 +144,8 @@ abstract class ShoulderCarePluginModule {
     @Binds
     @IntoSet
     abstract fun bindShoulderCarePlugin(impl: ShoulderCareToolPlugin): ToolPlugin
+
+    @Binds
+    @IntoSet
+    abstract fun bindShoulderReminders(impl: ShoulderCarePreferences): ToolReminderHandler
 }

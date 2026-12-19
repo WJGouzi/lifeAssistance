@@ -2,7 +2,7 @@ package com.lifeassistance.feature.pctrainer
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import com.lifeassistance.core.notify.ReminderDeliveryGuard
+import com.lifeassistance.core.notify.ToolReminderHandler
 import com.lifeassistance.core.toolapi.BackupContributor
 import com.lifeassistance.core.toolapi.ToolDailySummary
 import com.lifeassistance.core.toolapi.ToolIconType
@@ -125,6 +125,6 @@ abstract class PcTrainerPluginModule {
     abstract fun bindPcTrainerBackup(impl: PcTrainerRepository): BackupContributor
 
     @Binds
-    @Singleton
-    abstract fun bindReminderDeliveryGuard(impl: PcTrainerReminderCoordinator): ReminderDeliveryGuard
+    @IntoSet
+    abstract fun bindToolReminderHandler(impl: PcTrainerReminderCoordinator): ToolReminderHandler
 }

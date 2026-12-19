@@ -1,7 +1,7 @@
 package com.lifeassistance.feature.pctrainer.data
 
 import com.lifeassistance.core.notify.LocalAlarmScheduler
-import com.lifeassistance.core.notify.ReminderDeliveryGuard
+import com.lifeassistance.core.notify.ToolReminderHandler
 import com.lifeassistance.core.notify.ReminderNotificationContent
 import com.lifeassistance.core.notify.ReminderRepeatRepository
 import com.lifeassistance.core.notify.ReminderRepeatSchedule
@@ -26,7 +26,7 @@ class PcTrainerReminderCoordinator @Inject constructor(
     private val repeatRepository: ReminderRepeatRepository,
     private val privacyPreferencesRepository: PrivacyPreferencesRepository,
     private val visibility: ToolVisibility,
-) : ReminderDeliveryGuard {
+) : ToolReminderHandler {
 
     companion object {
         const val TOOL_ID = "pc_trainer"
@@ -95,8 +95,13 @@ class PcTrainerReminderCoordinator @Inject constructor(
         }
     }
 
+    override fun handles(requestCode: Int): Boolean =
+        presetFor(requestCode) != null || customTimeFor(requestCode) != null
+
+    override suspend fun currentDaysMask(): Int = repeatRepository.current(TOOL_ID).effectiveDaysMask
+
     override fun beginDelivery(requestCode: Int, scheduledAtMillis: Long?): Closeable? {
-        if (presetFor(requestCode) == null && customTimeFor(requestCode) == null) return null
+        if (!handles(requestCode)) return null
         return visibility.tryStartTask(TOOL_ID, scheduledAtMillis)
     }
 
