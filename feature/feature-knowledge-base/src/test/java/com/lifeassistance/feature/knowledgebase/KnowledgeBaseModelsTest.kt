@@ -15,6 +15,15 @@ class KnowledgeBaseModelsTest {
     }
 
     @Test
+    fun missingDeviceTokenIsAnAuthErrorBeforeTheNetworkRequest() {
+        for (token in listOf("", "  ")) {
+            val error = runCatching { mobileAuthorization(token) }.exceptionOrNull()
+            assertTrue(error is KbApiException.Unauthorized)
+        }
+        assertEquals("Bearer test-device-token", mobileAuthorization("test-device-token"))
+    }
+
+    @Test
     fun clipboardExtractorExtractsCleanHttpUrls() {
         assertEquals(
             "https://developer.android.com/guide/components/intents-filters",

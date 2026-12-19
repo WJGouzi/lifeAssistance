@@ -42,6 +42,13 @@ sealed class KbApiException(message: String) : Exception(message) {
     class ServerError(message: String) : KbApiException(message)
 }
 
+internal fun mobileAuthorization(token: String): String {
+    if (token.isBlank()) {
+        throw KbApiException.Unauthorized("此安装包缺少知序设备令牌，请更新到已配置令牌的版本。")
+    }
+    return "Bearer $token"
+}
+
 @Singleton
 class KnowledgeBaseApi @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -208,7 +215,7 @@ class KnowledgeBaseApi @Inject constructor(
                 }
             }
 
-            if (isOnLocalNetwork()) {
+            if (token.isNotEmpty() && isOnLocalNetwork()) {
                 val mdnsDeferred = async { discoverMdnsLanUrl() }
                 val staticCandidates = listOf(
                     normalizeLanUrl(prefs.getCustomLanUrl()),
@@ -244,9 +251,7 @@ class KnowledgeBaseApi @Inject constructor(
     suspend fun reselectRoute(): KbRouteMode = resolveRoute(forceReprobe = true).mode
 
     private fun Request.Builder.withAuthHeaders(targetBaseUrl: String): Request.Builder {
-        if (token.isNotEmpty()) {
-            header("Authorization", "Bearer $token")
-        }
+        header("Authorization", mobileAuthorization(token))
         val parsed = targetBaseUrl.toHttpUrlOrNull()
         if (parsed != null && parsed.host in setOf("127.0.0.1", "10.0.2.2", "localhost") &&
             publicUrl.toHttpUrlOrNull()?.host == "kb.wjlhm.top"
