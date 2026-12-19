@@ -163,11 +163,16 @@ develop     ──●──●────────────────�
 - 固化 Git Flow 分支基线与版本流转规范：明确 `main` 停留在最近已封版稳定版、`develop` 承载当前开发版、所有开发对话基于最新 `develop` 切出，封版时归集全部分支合入 `develop` → 合入 `main` 打标签 → 推进 `develop` 至下一开发版并同步更新「3.1 Git 路径图」。
 - 封版验证通过全量单元测试、Debug 构建及已签名 Release 构建，核对正式版包名 `com.wj.personalAssistance`、版本号 `1.2.3`（`versionCode=9`）与正式签名证书一致。
 
+#### V1.2.3.1 开发记录
+
+- 恢复肩颈训练常亮、后台暂停和语音节拍同步。肩颈与 PC 肌按请求编号分发提醒，应用升级后重排。知序增加本机共享凭据与缺失令牌检查。
+- 引入[交付检查脚本](../../scripts/交付检查.py)，覆盖基线、暂存及所有工作区、指定提交、签名和知序 APK 配置。正式包覆盖升级与 Git 封版分别执行。
+
 ### 5.3 封版流程
 
-1. **全部分支归集到当前 `develop`**：扫描全部工作区与分支，将本版本（如 `V1.2.3`）所有待纳入分支的改动全部合入 `develop`，并清理已合入的历史临时分支。
+1. **全部分支归集到当前 `develop`**：扫描全部工作区与分支，将本版本（如 `V1.2.3`）所有待纳入分支的改动全部合入 `develop`。同时核对暂存、未提交改动和私有配置，验收前保留各源现场。
 2. **版本核对与验证**：在 `develop` 核对 [Android 工程版本](../../app/build.gradle.kts)，同步 PRD、文档与版本记录，跑通单元测试、Debug 构建与已签名 Release 构建校验。
-3. **合入 `main` 并打标签**：将验证通过的 `develop` 合入 `main`，在发布提交上创建小写 `v` 前缀的附注标签（如 `v1.2.3`），并推送 `main` 和标签。对应的签名 APK 可随 GitHub Releases 分发，并按规则覆盖安装正式版至真机。
+3. **合入 `main` 并打标签**：将验证通过的 `develop` 合入 `main`，在发布提交上创建小写 `v` 前缀的附注标签（如 `v1.2.3`），并推送 `main` 和标签。含知序设备令牌的 APK 仅供本人设备使用，禁止公开分发。
 4. **切出下一开发版本并更新路径图**：将发布提交同步回 `develop`，单独提交下一版本的 `versionName` 并递增 `versionCode`（`chore(release): start vX.Y.Z development`），同步更新本文件第 **3.1 节「Git 路径图」** 与第 **5.1 节「版本记录」**，推送 `develop` 并确保主工作区位于最新 `develop`，下个开发节奏依次类推。
 
 ### 5.4 签名与覆盖安装
@@ -185,10 +190,11 @@ Release 签名读取仓库根目录的 `signing.properties`。也可用环境变
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 export LIFETOOLS_SIGNING_PROPERTIES="$HOME/.android/lifetools/signing.properties"
-./gradlew :app:assembleRelease
+python3 scripts/交付检查.py 盘点
+python3 scripts/交付检查.py 打包 --包含 <本次归集提交号>
 ```
 
-有签名配置时，产物是 `app/build/outputs/apk/release/app-release.apk`。无签名配置时，`assembleRelease` 仍可生成用于构建验证的未签名 APK。封版前用 `apksigner verify --print-certs` 核对产物的签名证书。
+每项提交分别传入 `--包含`。对保留的独立现场按[交付流程](../../.agents/skills/tool-delivery-workflow/SKILL.md#跨工作区归集与打包)逐项传入 `--已核对`。正式包位于 `app/build/outputs/apk/release/app-release.apk`，缺少签名时停止正式打包。更换正式证书时须先核实升级兼容性，并同步更新脚本中固定的证书指纹。
 
 **保留旧 Debug 数据。** 先从 App 导出一份 JSON 留存，再核对手机内旧 APK 与原 Debug 密钥库的证书 SHA-256 指纹。已安装 APK 的路径可用 `adb shell pm path com.wj.personalAssistance` 查询。将其中的 `base.apk` 拉到本地，用 `apksigner verify --print-certs` 查看指纹。用相同命令检查当初用该 Debug 密钥签出的 APK。若指纹不同，需要找回实际使用过的原密钥。当前 JSON 备份仅支持导出。 [本地导出与 NAS 备份](./本地导出与NAS备份.md)
 

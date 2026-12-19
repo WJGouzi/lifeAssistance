@@ -48,7 +48,7 @@ V1.2.3 优化每日简报与知序使用体验并固化 Git Flow 封版规范：
 
 ## 本地构建
 
-macOS 上使用 JDK 17 和 Android SDK 35。
+macOS 上使用 JDK 17、Python 3 和 Android SDK 35。开发前运行 `python3 scripts/交付检查.py 基线`。正式打包先运行 `python3 scripts/交付检查.py 盘点`，再按[交付流程](./.agents/skills/tool-delivery-workflow/SKILL.md#跨工作区归集与打包)在干净的 `develop` 构建和验收。
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
