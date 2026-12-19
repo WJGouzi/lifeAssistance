@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -80,9 +81,15 @@ fun ShoulderAnatomyWebView(
     showShell: Boolean,
     workoutMode: Boolean,
     modifier: Modifier = Modifier,
+    onReady: () -> Unit = {},
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var pageReady by remember { mutableStateOf(false) }
+    val currentOnReady by rememberUpdatedState(onReady)
+
+    LaunchedEffect(pageReady) {
+        if (pageReady) currentOnReady()
+    }
 
     LaunchedEffect(pose, pageReady) {
         if (!pageReady) return@LaunchedEffect

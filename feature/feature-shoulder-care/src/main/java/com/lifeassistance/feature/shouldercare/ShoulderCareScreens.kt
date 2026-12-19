@@ -2,6 +2,7 @@ package com.lifeassistance.feature.shouldercare
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -81,10 +82,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -94,9 +97,14 @@ import androidx.compose.ui.window.Dialog
 import com.lifeassistance.core.ui.R as CoreUiR
 import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.lifeassistance.core.audio.BeatTone
+import com.lifeassistance.core.audio.TrainingAudioFocus
 import com.lifeassistance.core.notify.ReminderRepeatMode
 import com.lifeassistance.core.notify.ReminderRepeatSchedule
 import com.lifeassistance.core.ui.BackNavigationHeader
@@ -109,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.PI
 import kotlin.math.cos
@@ -656,8 +665,34 @@ fun ShoulderLessonDetailScreen(
     var playing by remember { mutableStateOf(false) }
     var pose by remember(lessonId) { mutableStateOf(ShoulderPoseCommand(lessonId = lessonId)) }
 
+    val hostView = LocalView.current
+    DisposableEffect(hostView, playing) {
+        hostView.keepScreenOn = playing
+        onDispose { hostView.keepScreenOn = false }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                playing = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     DisposableEffect(audioPlayer) {
-        onDispose { audioPlayer.stop() }
+        onDispose { audioPlayer.release() }
+    }
+
+    LaunchedEffect(lessonId, role.id) {
+        val cues = listOfNotNull(
+            lesson.moveCue ?: "neck_${lessonId}_left",
+            if (lesson.bilateral && lesson.moveCue == null) "neck_${lessonId}_right" else null,
+            lesson.returnCue,
+        )
+        audioPlayer.prepare(role.id, cues)
     }
 
     LaunchedEffect(playing, lessonId, role) {
@@ -672,11 +707,11 @@ fun ShoulderLessonDetailScreen(
         val relSec = if (lesson.isContinuousRoll) 0f else lesson.releaseSec
         val cycleLen = if (lesson.isContinuousRoll) moveSec else (moveSec + holdSec + relSec)
         val totalLen = cycleLen * sides
-        val startNs = System.nanoTime()
+        val startMs = SystemClock.elapsedRealtime()
         var lastCueTag = ""
 
         while (playing) {
-            val elapsedTotal = ((System.nanoTime() - startNs) / 1_000_000_000f).coerceAtMost(totalLen)
+            val elapsedTotal = ((SystemClock.elapsedRealtime() - startMs) / 1000f).coerceAtMost(totalLen)
             val cycle = min(sides - 1, (elapsedTotal / cycleLen).toInt())
             val sec = elapsedTotal - cycle * cycleLen
             val sideVal = if (cycle == 0) 1 else -1
@@ -852,53 +887,157 @@ fun ShoulderWorkoutScreen(
     val role by viewModel.selectedRole.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val audioPlayer = remember(context) { ShoulderCareAudioPlayer(context) }
+    val focusScope = rememberCoroutineScope()
+    val audioFocus = remember(context, audioPlayer) {
+        TrainingAudioFocus(
+            context = context,
+            scope = focusScope,
+            onDuckingChanged = { ducked -> audioPlayer.setVolume(if (ducked) 0.2f else 1f) },
+            onFocusInterrupted = { audioPlayer.stop() },
+        )
+    }
 
     var phaseIndex by remember { mutableIntStateOf(0) }
-    var elapsed by remember { mutableFloatStateOf(0f) }
+    var phaseRemainingMs by remember(plan) {
+        mutableIntStateOf((phases.first().seconds * 1000f).roundToInt().coerceAtLeast(1))
+    }
+    var phaseCueSpoken by remember { mutableStateOf(false) }
+    var introPreTonePlayed by remember { mutableStateOf(false) }
+    var visualReady by remember { mutableStateOf(false) }
+    var audioReady by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
     var showStopConfirm by remember { mutableStateOf(false) }
+    var pausedBeforeStop by remember { mutableStateOf(false) }
     var stopHoldProgress by remember { mutableFloatStateOf(0f) }
+
+    val ready = visualReady && audioReady
+
+    // Keep screen awake while active training is running (release on pause, stop dialog, or completion).
+    val hostView = LocalView.current
+    val keepScreenOn = !paused && !completed && !showStopConfirm
+    DisposableEffect(hostView, keepScreenOn) {
+        hostView.keepScreenOn = keepScreenOn
+        onDispose { hostView.keepScreenOn = false }
+    }
+
+    // Pause automatically when app moves to background so audio and timer never drift off-screen.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, completed) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !completed) {
+                if (showStopConfirm) pausedBeforeStop = true
+                paused = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Block system back gesture during active training (exit only via intentional press-and-hold stop).
     BackHandler(enabled = !completed) {}
 
-    DisposableEffect(audioPlayer) {
-        onDispose { audioPlayer.stop() }
-    }
-
-    LaunchedEffect(phaseIndex, completed) {
-        if (completed || phaseIndex >= phases.size) return@LaunchedEffect
-        val current = phases[phaseIndex]
-        if (!paused) {
-            audioPlayer.playCue(role.id, current.toneCue, current.voiceCue)
+    DisposableEffect(audioPlayer, audioFocus) {
+        onDispose {
+            audioFocus.release()
+            audioPlayer.release()
         }
     }
 
-    LaunchedEffect(paused, completed) {
+    LaunchedEffect(Unit) {
+        delay(3_000L)
+        visualReady = true
+    }
+
+    LaunchedEffect(role.id, plan.id) {
+        audioReady = false
+        val cues = (phases.mapNotNull { it.voiceCue } + "shoulder_done").distinct()
+        audioPlayer.prepare(role.id, cues)
+        audioReady = true
+    }
+
+    LaunchedEffect(ready, paused, completed, role.id) {
         if (paused) {
             audioPlayer.stop()
+            audioFocus.release()
             return@LaunchedEffect
         }
-        if (completed) return@LaunchedEffect
-        var lastNs = System.nanoTime()
-        while (!paused && !completed && phaseIndex < phases.size) {
-            delay(16)
-            val now = System.nanoTime()
-            val dt = ((now - lastNs) / 1_000_000_000f).coerceAtMost(0.1f)
-            lastNs = now
-            val nextElapsed = elapsed + dt
-            if (nextElapsed >= phases[phaseIndex].seconds) {
+        if (completed || !ready) return@LaunchedEffect
+
+        try {
+            if (!introPreTonePlayed && phaseIndex == 0 &&
+                phaseRemainingMs == (phases.first().seconds * 1000f).roundToInt().coerceAtLeast(1)
+            ) {
+                val introTone = BeatTone.COUNTDOWN
+                if (audioFocus.holdFor(introTone.durationMs + 200L)) {
+                    audioPlayer.playTone(introTone)
+                }
+                delay(introTone.durationMs + ShoulderCareCatalog.Timing.TONE_TO_VOICE_GAP_MS)
+                introPreTonePlayed = true
+            }
+
+            while (!paused && !completed && phaseIndex < phases.size) {
+                val current = phases[phaseIndex]
+                val nextPhase = phases.getOrNull(phaseIndex + 1)
+                val nextTone = if (nextPhase != null) {
+                    audioPlayer.toneForCue(nextPhase.toneCue)
+                } else {
+                    BeatTone.REST_OR_COMPLETE
+                }
+                val nextToneDurationMs = nextTone?.durationMs ?: 0L
+                var boundaryMs = SystemClock.elapsedRealtime() + phaseRemainingMs
+                val toneStartMs = ShoulderCareCatalog.Timing.preBeatToneStartMs(boundaryMs, nextToneDurationMs)
+                val speechDeadlineMs = ShoulderCareCatalog.Timing.speechDeadlineMs(boundaryMs, nextToneDurationMs)
+
+                if (!phaseCueSpoken && current.voiceCue != null) {
+                    val voiceDurMs = audioPlayer.voiceDurationMs(role.id, current.voiceCue)
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (ShoulderCareCatalog.Timing.canFitVoiceInPhase(nowMs, voiceDurMs, speechDeadlineMs)) {
+                        if (audioFocus.holdFor(voiceDurMs + 200L)) {
+                            audioPlayer.playVoice(role.id, current.voiceCue)
+                        }
+                    }
+                    phaseCueSpoken = true
+                }
+
+                var tonePlayed = false
+                while (!paused && !completed) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (nextTone != null && !tonePlayed && now >= toneStartMs) {
+                        if (audioFocus.holdFor(nextToneDurationMs + 200L)) {
+                            audioPlayer.playTone(nextTone)
+                        }
+                        tonePlayed = true
+                        boundaryMs = maxOf(
+                            boundaryMs,
+                            now + nextToneDurationMs + ShoulderCareCatalog.Timing.TONE_TO_VOICE_GAP_MS,
+                        )
+                    }
+                    val left = (boundaryMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L).toInt()
+                    phaseRemainingMs = left
+                    if (left == 0) break
+                    val nextWake = if (!tonePlayed && nextTone != null) minOf(boundaryMs, toneStartMs) else boundaryMs
+                    delay((nextWake - SystemClock.elapsedRealtime()).coerceIn(1L, 16L))
+                }
+
+                if (paused) return@LaunchedEffect
                 if (phaseIndex + 1 >= phases.size) {
                     completed = true
-                    audioPlayer.playCue(role.id, "change", "shoulder_done")
+                    val doneDurMs = audioPlayer.voiceDurationMs(role.id, "shoulder_done")
+                    if (audioFocus.holdFor(doneDurMs + 200L)) {
+                        audioPlayer.playVoice(role.id, "shoulder_done")
+                    }
                     break
                 } else {
-                    phaseIndex += 1
-                    elapsed = 0f
+                    val nextIdx = phaseIndex + 1
+                    phaseIndex = nextIdx
+                    phaseRemainingMs = (phases[nextIdx].seconds * 1000f).roundToInt().coerceAtLeast(1)
+                    phaseCueSpoken = false
                 }
-            } else {
-                elapsed = nextElapsed
+            }
+        } finally {
+            if (!completed) {
+                audioPlayer.stop()
             }
         }
     }
@@ -907,7 +1046,7 @@ fun ShoulderWorkoutScreen(
         AlertDialog(
             onDismissRequest = {
                 showStopConfirm = false
-                paused = false
+                paused = pausedBeforeStop
             },
             title = { Text("确认终止本次训练？") },
             confirmButton = {
@@ -923,7 +1062,7 @@ fun ShoulderWorkoutScreen(
                 TextButton(
                     onClick = {
                         showStopConfirm = false
-                        paused = false
+                        paused = pausedBeforeStop
                     },
                 ) { Text("取消") }
             },
@@ -990,7 +1129,9 @@ fun ShoulderWorkoutScreen(
     val current = phases[phaseIndex]
     val nextPhase = phases.getOrNull(phaseIndex + 1)
     val lesson = ShoulderCareCatalog.lessonById(current.lessonId)
-    val beat = (elapsed / current.seconds.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+    val phaseTotalMs = (current.seconds * 1000f).roundToInt().coerceAtLeast(1)
+    val elapsed = ((phaseTotalMs - phaseRemainingMs) / 1000f).coerceIn(0f, current.seconds)
+    val beat = (1f - phaseRemainingMs.toFloat() / phaseTotalMs).coerceIn(0f, 1f)
     val ease = ((1.0 - cos(PI * beat)) / 2.0).toFloat()
     val fraction = when (current.type) {
         ShoulderPhaseType.MOVE -> ease
@@ -1015,7 +1156,7 @@ fun ShoulderWorkoutScreen(
         ShoulderPhaseType.RETURN -> Color(0xFF38BDF8)
         else -> MaterialTheme.colorScheme.primary
     }
-    val remaining = (current.seconds - elapsed).coerceAtLeast(0f)
+    val remaining = (phaseRemainingMs / 1000f).coerceAtLeast(0f)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -1056,6 +1197,7 @@ fun ShoulderWorkoutScreen(
                                         val p = ((System.currentTimeMillis() - start) / 1000f).coerceIn(0f, 1f)
                                         stopHoldProgress = p
                                         if (p >= 1f) {
+                                            pausedBeforeStop = paused
                                             paused = true
                                             showStopConfirm = true
                                             break
@@ -1138,15 +1280,26 @@ fun ShoulderWorkoutScreen(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (paused) "已暂停" else current.label,
+                        text = when {
+                            paused -> "已暂停"
+                            !ready -> "准备加载…"
+                            else -> current.label
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = phaseColor,
                     )
                     Text(
-                        text = if (current.type == ShoulderPhaseType.COUNTDOWN) "${current.countValue}" else "00:%04.1f".format(remaining),
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        text = if (current.type == ShoulderPhaseType.COUNTDOWN) {
+                            "${current.countValue}"
+                        } else {
+                            String.format(Locale.US, "00:%04.1f", remaining)
+                        },
+                        style = TextStyle(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum",
+                        ),
                     )
                 }
             }
@@ -1218,6 +1371,7 @@ fun ShoulderWorkoutScreen(
                     showShell = true,
                     workoutMode = true,
                     modifier = Modifier.fillMaxSize(),
+                    onReady = { visualReady = true },
                 )
             }
         }

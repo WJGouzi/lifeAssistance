@@ -385,6 +385,34 @@ object ShoulderCareCatalog {
         return (totalSeconds / 60.0).roundToInt().coerceAtLeast(1)
     }
 
+    object Timing {
+        const val TONE_TO_VOICE_GAP_MS = 12L
+        const val SPEECH_END_MARGIN_MS = 25L
+        const val SPEECH_START_MARGIN_MS = 35L
+
+        fun toneDurationMs(toneCue: String?): Long = when (toneCue) {
+            "count" -> 80L
+            "up", "down" -> 140L
+            "change" -> 130L
+            else -> 0L
+        }
+
+        fun preBeatToneStartMs(boundaryMs: Long, toneDurationMs: Long): Long =
+            if (toneDurationMs > 0L) boundaryMs - toneDurationMs - TONE_TO_VOICE_GAP_MS else Long.MAX_VALUE
+
+        fun speechDeadlineMs(boundaryMs: Long, nextToneDurationMs: Long): Long {
+            val cutoff = if (nextToneDurationMs > 0L) {
+                preBeatToneStartMs(boundaryMs, nextToneDurationMs)
+            } else {
+                boundaryMs
+            }
+            return cutoff - SPEECH_END_MARGIN_MS
+        }
+
+        fun canFitVoiceInPhase(nowMs: Long, voiceDurationMs: Long, speechDeadlineMs: Long): Boolean =
+            nowMs + voiceDurationMs + SPEECH_START_MARGIN_MS <= speechDeadlineMs
+    }
+
     val handbookChapters: List<ShoulderHandbookChapter> = listOf(
         ShoulderHandbookChapter(
             id = "front",
