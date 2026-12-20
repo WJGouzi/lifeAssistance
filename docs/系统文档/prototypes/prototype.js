@@ -225,7 +225,14 @@ const resetMetrics = setupBriefingMetrics(byId('briefing-view-latest').querySele
 function resetBriefingMetrics() {
   byId('demo-shanghai').innerHTML = briefingDay === 'term'
     ? '<span>上证指数·前收</span><strong>3,620.00</strong><em class="up">+0.10% ↑</em>'
-    : '<span>早晨能见度</span><strong>9.5 km</strong><em>07–09 时</em>';
+    : '<span>COMEX 白银</span><strong>45.23</strong><em class="down">−0.36% ↓</em>';
+  const [label, value, detail] = {
+    sun: ['距元旦', '12 天', '连休 3 天'],
+    term: ['距元旦', '10 天', '连休 3 天'],
+    holiday: ['元旦假期', '第 1 天', '共 3 天'],
+    makeup: ['距春节', '42 天', '连休 9 天'],
+  }[briefingDay];
+  byId('holiday-countdown').innerHTML = `<span>${label}</span><strong>${value}</strong><em>${detail}</em>`;
   resetMetrics();
 }
 resetBriefingMetrics();
@@ -405,6 +412,7 @@ function pulseBriefingProgress() {
 
 function syncBriefingView() {
   const evening = briefingLatest === 'evening' && briefingDay === 'sun' && briefingViewMode !== 'snapshot';
+  byId('temp-delta').innerHTML = evening ? '<span>明日最高温</span><strong>升 1℃</strong><em>最高 9℃</em>' : '<span>今日最高温</span><strong>降 3℃</strong><em>最高 8℃</em>';
   const [date, lunar, festival, oil] = briefingDays[briefingDay];
   const page = byId('briefing-view-latest');
   page.querySelector('.masthead-meta strong').textContent = date;
