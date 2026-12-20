@@ -205,18 +205,6 @@
     color: var(--accent); border-radius: 999px; padding: 3px 9px;
     font-size: 11px; font-weight: 600; cursor: pointer;
   }
-  #briefing-schedule { justify-content: center; padding: 16px; backdrop-filter: none; }
-  .bf-settings { padding: 18px; display: grid; gap: 14px; border-radius: 20px; background: var(--card); overflow-y: auto; }
-  .bf-settings .muted { font-size: 12px; }
-  .bf-settings .sec-btn { text-align: left; padding: 11px; font-size: 13px; font-weight: 500; }
-  .bf-settings button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .bf-settings .bf-times { display: flex; gap: 10px; }
-  .bf-times strong { font-size: 23px; font-variant-numeric: tabular-nums; margin-top: 6px; display: block; }
-  #briefing-days:not([hidden]) { display: flex; justify-content: space-between; }
-  .bf-hero {
-    background: linear-gradient(145deg, var(--card-2), var(--card));
-    border: 1px solid var(--border); border-radius: 16px; padding: 12px 13px;
-  }
   .bf-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
   .bf-tab {
     flex-shrink: 0; padding: 5px 10px; border-radius: 999px;
@@ -445,17 +433,6 @@
   .reminder-edit > span { overflow-wrap: anywhere; }
   .reminder-delete { position: absolute; right: 0; inset-block: 0; width: 70px; background: var(--rose); color: white; border: 0; cursor: pointer; }
   .reminder-delete[hidden] { display: none; }
-  #modal-reminder-picker { backdrop-filter: none; background: rgba(0,0,0,.40); }
-  #modal-reminder-picker:focus { outline: none; }
-  #modal-reminder-picker .sheet-body { max-height: 100%; }
-  #reminder-save { min-height: 48px; border-radius: 14px; position: sticky; bottom: 0; background: var(--accent); }
-  #reminder-error:empty { display: none; }
-  .reminder-wheel-fields { display: flex; justify-content: center; align-items: center; gap: 12px; position: relative; }
-  .reminder-wheel-fields::after { position: absolute; inset: 40% 0; border-block: 1px solid var(--border); content: ""; pointer-events: none; }
-  .reminder-wheel { position: relative; display: grid; grid-template-rows: repeat(5, 42px); min-width: 72px; background: var(--card); border-radius: 12px; cursor: ns-resize; touch-action: none; user-select: none; }
-  .reminder-wheel > span { display: grid; place-items: center; font-variant-numeric: tabular-nums; color: var(--muted); }
-  .reminder-wheel > span.selected { font-size: 32px; font-weight: 700; color: var(--text); }
-  .reminder-wheel > span:first-child, .reminder-wheel > span:last-child { opacity: .32; }
   .sheet-body.scrollable { max-height: 74%; overflow-y: auto; }
   .sheet-note { color: var(--rose); font-size: 12px; min-height: 1em; }
   .plan-audiences { display: flex; gap: 3px; flex-shrink: 0; }
@@ -660,6 +637,7 @@
   .spec-table th, .spec-table td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
   .spec-table th { color: var(--cyan); font-weight: 600; }
 </style>
+<link rel="stylesheet" href="时间选择.css">
 </head>
 <body>
 
@@ -889,7 +867,10 @@
             <button id="pc-repeat-pill" class="chip" type="button" onclick="logAction('PC 肌提醒周期：每天 / 工作日 / 自定义时间')" style="font-size:11px;">每天 ▾</button>
           </div>
           <div class="card muted" id="reminder-plan-hint">启用与系统性别一致的训练计划后，才会收到定时提醒。</div>
-          <div id="reminder-list" class="reminder-list"></div>
+          <div class="card pc-reminders">
+            <strong>⏰ 推送时间设置</strong>
+            <div id="reminder-list" class="reminder-list"></div>
+          </div>
           <div class="fixed-bottom"><button class="sec-btn" onclick="openReminderPicker()">＋ 添加自定义提醒时间</button></div>
         </div>
 
@@ -975,49 +956,73 @@
           </div>
         </div>
 
-        <!-- PAGE 7: 每日简报 (混合模式：原生顶栏 + WebView 正文) -->
+        <!-- 每日简报沿用站点顶栏与推送设置 -->
         <div id="page-daily-briefing" class="page">
-          <div class="briefing-topbar">
-            <div class="top-title" style="font-size:15px;">
-              <button class="nav-back" aria-label="返回首页" onclick="goTo('page-home', '返回「生活助手」首页')">←</button>
-              <span id="briefing-nav-title">每日简报</span>
+          <header class="topbar" id="briefing-site-header">
+            <div class="topbar-inner">
+              <div class="tb-left">
+                <span class="tb-title" id="briefing-nav-title">每日简报</span>
+                <span class="tb-single-badge">早报</span>
+              </div>
+
+              <div class="tb-right">
+                <button class="bf-link-btn" id="briefing-latest-btn" onclick="showBriefingLatest()">最新一期</button>
+                <button class="tb-icon-btn" onclick="openBriefingArchive()" title="历史归档" aria-label="历史归档">
+                  <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
+                </button>
+                <button type="button" class="tb-icon-btn" id="briefing-push" onclick="openBriefingSchedule()" title="推送设置" aria-label="推送设置">
+                  <svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="var(--paper-2)"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="var(--paper-2)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2.2" fill="var(--paper-2)"/></svg>
+                </button>
+              </div>
             </div>
-            <div style="display:flex; gap:6px; align-items:center;">
-              <button class="chip" id="briefing-latest-btn" style="display:none;" onclick="showBriefingLatest()">最新一期</button>
-              <button class="icon-btn" title="刷新页面" onclick="refreshBriefing()">↻</button>
-            </div>
-          </div>
+          </header>
           <div class="briefing-progress"><div class="briefing-progress-bar" id="briefing-progress-bar"></div></div>
 
           <div class="briefing-web" id="briefing-web-scroll">
             <!-- 最新一期视图 -->
-            <div id="briefing-view-latest" style="display:flex; flex-direction:column; gap:10px;">
-              <div class="bf-meta">
-                <span>2026-12-08 08:30 · 成都 · 87 条</span>
-                <button class="bf-link-btn" id="briefing-push" onclick="openBriefingSchedule()">推送设置</button>
-                <button class="bf-link-btn" onclick="openBriefingArchive()">归档 ↗</button>
+            <div id="briefing-view-latest" style="display:flex; flex-direction:column;">
+              <div class="masthead">
+                <div>
+                  <div class="ed-tag morning">☀️ 早报 · 07:30</div>
+                  <h1>早安，成都</h1>
+                </div>
+                <div class="masthead-meta">
+                  <strong>第 37 期</strong>
+                  <span>12月20日 星期日</span>
+                </div>
               </div>
-
-              <div class="bf-hero">
-                <div class="row-between">
-                  <div>
-                    <div style="font-size:11px; color:var(--accent); font-weight:600;">成都 · 阴 · 实况</div>
-                    <div style="font-size:26px; font-weight:800; line-height:1.15; margin-top:2px;">9.0℃</div>
+              <div class="quote-strip"><span class="quote-mark">“</span><span>不必一次性看清整条山路，把手头这一公里走扎实，视野自然会抬高。</span></div>
+              <div class="hero-grid">
+                <div class="dash-card">
+                  <div class="dash-row">
+                    <div class="wx-left">
+                      <div class="wx-temp">-1°</div>
+                      <div class="wx-info">
+                        <b>成都 · 晴 -1°~8°</b>
+                        <span>AQI 183 中度污染 · 湿度 81%</span>
+                      </div>
+                    </div>
+                    <div class="limit-box"><span>今日限行</span><b>不限行</b></div>
                   </div>
-                  <div style="text-align:right; font-size:11px; color:var(--text-dim); line-height:1.5;">
-                    <div>最高 11.7℃ / 最低 8.4℃</div>
-                    <div>降水 53% · AQI 134 轻度</div>
+                  <p class="wx-advice">全天晴朗无降水，早晚偏冷而午后日照回暖明显、昼夜温差较大，建议穿羽绒服或防风厚外套内搭保暖层方便增减，当前空气处于中度污染水平，外出建议佩戴防护口罩并减少户外高强度运动。</p>
+                  <div class="tickers">
+                    <div class="tick"><span>道琼斯</span><strong>49,575</strong><em class="up">+1.23% ↑</em></div>
+                    <div class="tick"><span>上证指数</span><strong>3,620</strong><em class="up">+0.10% ↑</em></div>
+                    <div class="tick"><span>比特币</span><strong>46,885</strong><em class="up">+2.59% ↑</em></div>
                   </div>
                 </div>
-                <div class="muted" style="font-size:11px; margin-top:7px;">体感 6.6℃，阴冷有雨意，出门带伞并穿厚外套。</div>
-              </div>
-
-              <div class="card" style="padding:11px 12px; gap:4px;">
-                <div class="row-between">
-                  <span style="font-size:12px; font-weight:700;">⛽ 成都油价 · 92# 8.11 元</span>
-                  <span class="chip" style="font-size:10px; padding:2px 7px;">下轮或再降</span>
+                <div class="hero-oil">
+                  <div class="sec-head hero-oil-head"><div class="sec-title"><span class="sec-num">01</span>今日油价</div><span class="sec-meta">12月24日 24 时</span></div>
+                  <article class="oil-card">
+                    <div class="oil-head">
+                      <div>
+                        <div class="oil-sub">成都油价 · 下一窗口 12月24日 24 时</div>
+                        <h3>92 号现价 8.11 元，下轮窗口或再降</h3>
+                      </div>
+                      <div class="oil-stamp">按现行价加</div>
+                    </div>
+                  </article>
                 </div>
-                <div class="muted" style="font-size:11px;">12 月 10 日 24 时窗口预计下调 0.30–0.36 元/升（92# 约 7.78 元）</div>
               </div>
 
               <div style="display:flex; flex-direction:column; gap:8px;">
@@ -1044,7 +1049,7 @@
               <div class="card" style="padding:11px 12px;">
                 <div class="row-between">
                   <div>
-                    <div style="font-size:13px; font-weight:700;">2026-12-08 08:30 · 第 27 期</div>
+                    <div style="font-size:13px; font-weight:700;">2026-12-20 08:17 · 第 37 期</div>
                     <div class="muted" style="font-size:11px; margin-top:2px;">成都 · 87 条 · 7 板块</div>
                   </div>
                   <span class="chip" style="opacity:0.6;">当前</span>
@@ -1106,21 +1111,28 @@
           </div>
 
           <div class="sheet-mask" id="briefing-schedule" role="dialog" aria-modal="true" aria-label="推送设置" onclick="if(event.target===this) closeBriefingSchedule()">
-            <div class="bf-settings">
-              <div class="row-between"><strong>推送设置</strong><button class="icon-btn" aria-label="关闭" onclick="closeBriefingSchedule()">×</button></div>
-              <span class="muted">推送日期策略</span>
-              <div style="display:grid; gap:6px">
-                <button class="sec-btn" data-policy="daily" onclick="setBriefingPolicy('daily')">每天推送</button>
-                <button class="sec-btn" data-policy="workdays" onclick="setBriefingPolicy('workdays')">中国法定工作日</button>
-                <button class="sec-btn" data-policy="custom" onclick="setBriefingPolicy('custom')">自定义星期</button>
+            <div class="modal-box">
+              <div class="modal-head">
+                <h2>推送设置</h2>
+                <button type="button" class="modal-close" onclick="closeBriefingSchedule()">关闭</button>
               </div>
-              <div id="briefing-days" hidden></div>
-              <span class="muted">早晚更新时间 · 北京时间</span>
-              <div class="bf-times">
-                <button class="sec-btn" onclick="editBriefingTime(0)">早报<strong id="briefing-time-0"></strong></button>
-                <button class="sec-btn" onclick="editBriefingTime(1)">晚报<strong id="briefing-time-1"></strong></button>
+              <div class="set-group">
+                <span class="set-label">推送日期策略</span>
+                <div class="set-opts">
+                  <button type="button" class="set-radio" data-policy="daily" onclick="setBriefingPolicy('daily')"><span>每天推送</span><span>周一至周日</span></button>
+                  <button type="button" class="set-radio" data-policy="workdays" onclick="setBriefingPolicy('workdays')"><span>中国法定工作日</span><span>对齐国务院放假与调休</span></button>
+                  <button type="button" class="set-radio" data-policy="custom" onclick="setBriefingPolicy('custom')"><span>自定义星期</span><span>按需勾选</span></button>
+                </div>
+                <div class="day-checks" id="briefing-days" hidden></div>
               </div>
-              <button class="cta-btn" onclick="saveBriefingSchedule()">保存推送设置</button>
+              <div class="set-group">
+                <span class="set-label">早晚更新时间</span>
+                <div class="time-row">
+                  <label>早报 <button class="time-input" id="briefing-time-0" onclick="editBriefingTime(0)"></button></label>
+                  <label>晚报 <button class="time-input" id="briefing-time-1" onclick="editBriefingTime(1)"></button></label>
+                </div>
+              </div>
+              <button type="button" class="save-btn" onclick="saveBriefingSchedule()">保存推送设置</button>
             </div>
           </div>
           <div id="bf-toast" class="bf-toast"></div>
@@ -1349,9 +1361,12 @@
 
         <div id="modal-reminder-picker" class="sheet-mask" role="dialog" aria-modal="true" aria-label="时间选择器" tabindex="-1" onclick="if(event.target===this) closeReminderPicker()">
           <form class="sheet-body scrollable" onsubmit="saveReminder(event)">
-            <strong id="picker-field" hidden></strong>
-            <label id="reminder-title-label" class="muted" for="reminder-title">提醒标题</label>
-            <input class="input-box" id="reminder-title" maxlength="40" autocomplete="off">
+            <div class="picker-heading">
+              <strong id="picker-field" hidden></strong>
+              <label id="reminder-title-label" for="reminder-title">提醒标题</label>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L18 9.75 14.25 6 3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0L15.13 4.5l3.75 3.75 1.83-1.21z"/></svg>
+              <input class="input-box" id="reminder-title" maxlength="40" autocomplete="off">
+            </div>
             <div class="reminder-wheel-fields">
               <div class="reminder-wheel" id="reminder-hour" role="spinbutton" aria-label="小时" tabindex="0"></div><span class="muted">时</span>
               <div class="reminder-wheel" id="reminder-minute" role="spinbutton" aria-label="分钟" tabindex="0"></div><span class="muted">分</span>
@@ -1621,6 +1636,7 @@
       <button class="nav-pill" onclick="goTo('page-pc-home')">PC 肌训练</button>
       <button class="nav-pill" onclick="shoulderCare.open()">肩颈保健</button>
       <button class="nav-pill" onclick="openDailyBriefing()">每日简报</button>
+      <a class="nav-pill" href="时间选择对照.html">正式版与时间滚轮对照</a>
       <button class="nav-pill" onclick="openBriefingArticleDemo()">简报二级页</button>
       <button class="nav-pill" onclick="goTo('page-knowledge-base')">知序</button>
       <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>

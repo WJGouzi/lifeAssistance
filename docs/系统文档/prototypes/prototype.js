@@ -84,6 +84,7 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
     setToolEditing(false);
   }
   if (pageId === 'page-tool-management' && currentPageId !== pageId) toolManagementParent = toolParent;
+  if (byId('briefing-schedule').classList.contains('show')) closeBriefingSchedule();
   document.querySelectorAll('.overlay-mask.show, .sheet-mask.show').forEach(layer => layer.classList.remove('show'));
   document.querySelectorAll('.page').forEach(page => {
     page.classList.toggle('active', page === nextPage);
@@ -225,18 +226,19 @@ function openBriefingSchedule() {
   const days = byId('briefing-days');
   days.replaceChildren(...Array.from('一二三四五六日', (label,index) => {
     const day = (index + 1) % 7;
-    const option = button(label, () => {
+    const option = button('周'+label, () => {
       const selected = scheduleDraft.days;
       if (selected.includes(day)) {
         if (selected.length === 1) return;
         selected.splice(selected.indexOf(day),1);
       } else selected.push(day);
       option.setAttribute('aria-pressed', selected.includes(day));
-    });
+    },'day-chk');
     option.setAttribute('aria-pressed', scheduleDraft.days.includes(day));
     return option;
   }));
   setBriefingPolicy(scheduleDraft.mode);
+  byId('briefing-site-header').inert = byId('briefing-web-scroll').inert = true;
   byId('briefing-schedule').classList.add('show');
   byId('briefing-schedule').querySelector('button').focus();
 }
@@ -259,6 +261,7 @@ function editBriefingTime(index) {
 }
 
 function closeBriefingSchedule() {
+  byId('briefing-site-header').inert = byId('briefing-web-scroll').inert = false;
   byId('briefing-schedule').classList.remove('show');
   byId('briefing-push').focus();
 }
@@ -385,6 +388,9 @@ function syncBriefingView() {
   archive.style.display = (!briefingOfflineSim && briefingViewMode === 'archive') ? 'flex' : 'none';
   error.style.display = briefingOfflineSim ? 'flex' : 'none';
   latestBtn.style.display = (!briefingOfflineSim && briefingViewMode !== 'latest') ? 'inline-flex' : 'none';
+  byId('briefing-site-header').hidden = briefingOfflineSim;
+  byId('briefing-push').hidden = briefingViewMode !== 'latest';
+  byId('briefing-site-header').querySelector('.tb-single-badge').hidden = briefingViewMode !== 'latest';
   if (briefingOfflineSim) title.textContent = '每日简报';
   else if (briefingViewMode === 'archive') title.textContent = '历史归档';
   else if (briefingViewMode === 'snapshot') title.textContent = '往期快照';
@@ -479,6 +485,8 @@ function openBriefingArticleExternal() {
 }
 
 function toggleBriefingOfflineSim() {
+  if (currentPageId === 'page-daily-briefing' && picker) closeReminderPicker();
+  if (byId('briefing-schedule').classList.contains('show')) closeBriefingSchedule();
   briefingOfflineSim = !briefingOfflineSim;
   byId('sim-briefing-offline-btn').textContent = '🌐 简报源站：' + (briefingOfflineSim ? '断网/不可达' : '在线');
   syncBriefingView();
@@ -1061,7 +1069,10 @@ function createReminderCell(reminder, handlers, shoulder=false) {
     remove.focus();
   });
 
-  edit.append(node('strong',reminder.time),node('span',reminder.title));
+  const nameLabel = node('span',reminder.title);
+  const detail = {morning:'仰卧激活', noon:'坐姿训练', night:'深度耐力'}[reminder.id];
+  if (!shoulder && detail) nameLabel.append(node('small', detail));
+  edit.append(node('strong',reminder.time),nameLabel);
   const toggle=button('',()=>{
     enabled=!enabled;
     toggle.classList.toggle('off',!enabled);
@@ -1083,7 +1094,7 @@ function initializeWheel(id, part, limit) {
   wheel.setAttribute('aria-valuemax', String(limit - 1));
   const slide = amount => {
     if (!picker || !amount) return;
-    picker[part] = (picker[part] + amount + limit) % limit;
+    picker[part] = (picker[part] + (amount % limit) + limit) % limit;
     paintWheel(wheel, part, limit);
     updatePickerAction();
     byId('reminder-error').textContent = '';
@@ -1805,6 +1816,12 @@ function setupPrototype() {
     } else if (byId('briefing-schedule').classList.contains('show')) {
       event.preventDefault();
       closeBriefingSchedule();
+    } else if (currentPageId === 'page-daily-briefing') {
+      event.preventDefault();
+      if (byId('briefing-article-overlay').classList.contains('show')) closeBriefingArticle();
+      else if (briefingViewMode === 'snapshot') openBriefingArchive();
+      else if (briefingViewMode === 'archive') showBriefingLatest();
+      else goTo('page-home');
     } else if (byId('modal-custom-accent').classList.contains('show')) closeCustomAccent();
     else if (currentPageId === shoulderCare.page) {
       event.preventDefault();
@@ -1835,12 +1852,22 @@ function setupPrototype() {
   const shot = params.get('shot');
   if (shot) {
     document.body.classList.add('shot-mode');
+    if (params.has('review')) document.body.classList.add('picker-review');
     if (shot === 'home') {
       briefingReadToday = false;
       renderBriefingHomeCard();
       goTo('page-home');
-    } else if (shot === 'briefing') {
+    } else if (['briefing','briefing-settings','briefing-picker'].includes(shot)) {
       openDailyBriefing();
+      if (shot !== 'briefing') openBriefingSchedule();
+      if (shot === 'briefing-picker') editBriefingTime(0);
+    } else if (shot === 'pc-picker') {
+      goTo('page-pc-notify');
+      byId('reminder-list').querySelector('.reminder-edit')?.click();
+    } else if (shot === 'shoulder-picker') {
+      goTo(shoulderCare.page);
+      shoulderCare.reminderList();
+      byId('shoulder-content').querySelector('.reminder-edit')?.click();
     } else if (shot === 'article') {
       openBriefingArticleDemo();
     } else if (shot.startsWith('kb-')) {

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生活助手 · 时间选择对照</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#eff1ef; color:#192a25; font:14px/1.6 -apple-system,"PingFang SC",sans-serif; }
+  main { width:min(100%,760px); margin:auto; padding:22px 16px; }
+  h1 { font-size:23px; letter-spacing:.01em; margin:0; }
+  header, nav { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  header { justify-content:space-between; }
+  nav { margin:12px 0; }
+  a { color:#18624f; }
+  button { font:inherit; border:1px solid #ccd5d1; border-radius:9px; color:inherit; background:white; padding:6px 12px; cursor:pointer; }
+  button[aria-pressed=true] { background:#194f42; color:white; border-color:#194f42; }
+  #hint { margin:8px 0; min-height:24px; }
+  section { display:grid; grid-template-columns:repeat(2,minmax(0,348px)); gap:24px; }
+  figure { margin:0; min-width:0; }
+  figcaption { margin:6px 0; font-weight:600; }
+  img, iframe { width:100%; aspect-ratio:1216/2640; border:0; border-radius:18px; background:#161d26; display:block; box-shadow:0 8px 18px #13292116; }
+  p { color:#4a6058; }
+  @media(max-width:700px) { section { grid-template-columns:minmax(0,348px); justify-content:center; } figure:last-child { grid-row:1; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>时间选择对照</h1><a href="index.html#page-daily-briefing">打开完整原型</a></header>
+  <nav aria-label="查看入口"></nav>
+  <p id="hint"></p>
+  <section>
+    <figure><figcaption>正式版 1.2.3.1 · 实测截图</figcaption><img alt="正式版对照"></figure>
+    <figure><figcaption>交互原型 · 可点击、滑动</figcaption><iframe title="时间选择交互原型"></iframe></figure>
+  </section>
+  <p>左图来自与手机安装包哈希一致的正式版，在 1216 × 2640、560 dpi 的隔离模拟器中截取。系统时间格式、字体和状态栏可能与真机不同。窄屏时原型在上，截图在下。</p>
+  <p>演示数据仅保存在当前浏览器，不会修改线上设置或发送通知。简报页头沿用正式版固定文案，实际计划以推送设置为准。</p>
+</main>
+<script>
+const entries = [
+  ['简报首页','briefing','每日简报','正式版简报首页','点右上角调节图标进入推送设置。保留网页顶栏和归档入口。'],
+  ['推送设置','briefing-settings','每日简报','正式版推送设置','点早报或晚报时刻。保留原来的日期选项、上下排列的时间和底部保存按钮。'],
+  ['简报选时','briefing-picker','每日简报','正式版时间选择','滚动时分后点「确定」回填，点「保存推送设置」才生效。点面板外可取消。'],
+  ['PC 肌','pc-picker','PC肌训练','正式版提醒滚轮','对照 PC 肌现有五行滚轮。点选旁边的数字，或拖动到所需时刻。'],
+  ['肩颈保健','shoulder-picker','肩颈保健','正式版提醒编辑','保留活动提醒列表，用 PC 肌的滚轮替换原来的加减按钮，精确到分钟。']
+];
+function show(entry) {
+  const [label,shot,tool,file,hint] = entry;
+  document.querySelector('img').src = '../../工具文档/'+tool+'/screenshots/'+file+'.png';
+  document.querySelector('img').alt = label+'正式版截图';
+  document.querySelector('iframe').src = 'index.html?review&shot='+shot;
+  document.querySelector('#hint').textContent = hint;
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.textContent===label));
+}
+for (const entry of entries) {
+  const button = document.createElement('button');
+  button.textContent = entry[0];
+  button.onclick = () => show(entry);
+  document.querySelector('nav').append(button);
+}
+show(entries[2]);
+</script>
+</body>
+</html>
