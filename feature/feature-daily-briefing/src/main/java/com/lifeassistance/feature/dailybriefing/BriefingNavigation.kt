@@ -3,7 +3,7 @@ package com.lifeassistance.feature.dailybriefing
 import java.net.URI
 import java.net.URISyntaxException
 
-private const val briefingHost = "briefing.wjlhm.top"
+internal const val briefingHost = "briefing.wjlhm.top"
 internal const val latestBriefingUrl = "https://$briefingHost/"
 
 internal enum class BriefingNavigation { MAIN, ARTICLE, BLOCK }

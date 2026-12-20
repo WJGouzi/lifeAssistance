@@ -220,8 +220,11 @@ let briefingVotes = restore('briefing-votes', {});
 let currentBriefingArticle = null;
 
 let scheduleDraft;
+function readBriefingSchedule() {
+  return restore('briefing-schedule', {mode:'daily',days:[1,2,3,4,5],times:['08:17','21:30']});
+}
 function openBriefingSchedule() {
-  scheduleDraft = restore('briefing-schedule', {mode:'daily',days:[1,2,3,4,5],times:['08:17','21:30']});
+  scheduleDraft = readBriefingSchedule();
   scheduleDraft.times.forEach((time,i) => byId('briefing-time-'+i).textContent = time);
   const days = byId('briefing-days');
   days.replaceChildren(...Array.from('一二三四五六日', (label,index) => {
@@ -268,6 +271,7 @@ function closeBriefingSchedule() {
 
 function saveBriefingSchedule() {
   remember('briefing-schedule', scheduleDraft);
+  byId('briefing-edition-time').textContent = scheduleDraft.times[0];
   closeBriefingSchedule();
   showBriefingToast('推送设置已保存');
 }
@@ -378,6 +382,7 @@ function pulseBriefingProgress() {
 }
 
 function syncBriefingView() {
+  byId('briefing-edition-time').textContent = readBriefingSchedule().times[0];
   const latest = byId('briefing-view-latest');
   const archive = byId('briefing-view-archive');
   const error = byId('briefing-view-error');

@@ -29,6 +29,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:core-ui"))
     implementation(project(":core:core-tool-api"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)

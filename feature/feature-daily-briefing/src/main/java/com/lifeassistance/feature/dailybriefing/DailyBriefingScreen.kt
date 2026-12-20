@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import com.lifeassistance.core.ui.WheelTimePickerSheet
 
 private class ArticlePage(url: String? = null, val popup: Message? = null) {
     val state = BriefingPageState(url)
@@ -153,6 +154,15 @@ internal fun DailyBriefingScreen(onExit: () -> Unit) {
                     )
                 }
             }
+        }
+        main.timeRequest?.let { request ->
+            WheelTimePickerSheet(
+                initialTime = request.initialTime,
+                title = request.edition.label,
+                editTitle = false,
+                onClose = main::finishTimePicker,
+                onConfirm = { _, time -> request.edition.validationError(time) },
+            )
         }
     }
 }

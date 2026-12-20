@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccessTime
@@ -44,9 +43,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -56,7 +52,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -85,6 +80,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -112,11 +108,13 @@ import com.lifeassistance.core.ui.CompanionGreetingPlayer
 import com.lifeassistance.core.ui.CompanionRole
 import com.lifeassistance.core.ui.CompanionRoleRepository
 import com.lifeassistance.core.ui.ReminderRepeatLabel
+import com.lifeassistance.core.ui.WheelTimePickerSheet
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.PI
@@ -1486,109 +1484,119 @@ fun ShoulderRemindersScreen(
     var editingReminder by remember { mutableStateOf<ShoulderReminder?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    if (showAddDialog || editingReminder != null) {
-        ReminderEditorDialog(
-            initial = editingReminder,
-            onDismiss = {
-                showAddDialog = false
-                editingReminder = null
+    val showPicker = showAddDialog || editingReminder != null
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = if (showPicker) Modifier.clearAndSetSemantics {} else Modifier,
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                ShoulderTopBar("活动提醒", onBack) {
+                    ReminderRepeatLabel(
+                        label = repeatSchedule.topBarLabel,
+                        selectedModeIndex = repeatSchedule.mode.ordinal,
+                        customDaysMask = repeatSchedule.customDaysMask,
+                        onSelectEveryDay = {
+                            viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.EVERY_DAY))
+                        },
+                        onSelectWorkdays = {
+                            viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.WORKDAYS))
+                        },
+                        onSelectCustomDays = { mask ->
+                            viewModel.setRepeatSchedule(ReminderRepeatSchedule(ReminderRepeatMode.CUSTOM, mask))
+                        },
+                    )
+                }
             },
-            onSave = { title, hour, minute ->
-                viewModel.upsertReminder(editingReminder?.id, title, hour, minute)
-            },
-        )
-    }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            ShoulderTopBar("活动提醒", onBack) {
-                ReminderRepeatLabel(
-                    label = repeatSchedule.topBarLabel,
-                    selectedModeIndex = repeatSchedule.mode.ordinal,
-                    customDaysMask = repeatSchedule.customDaysMask,
-                    onSelectEveryDay = {
-                        viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.EVERY_DAY))
-                    },
-                    onSelectWorkdays = {
-                        viewModel.setRepeatSchedule(repeatSchedule.copy(mode = ReminderRepeatMode.WORKDAYS))
-                    },
-                    onSelectCustomDays = { mask ->
-                        viewModel.setRepeatSchedule(ReminderRepeatSchedule(ReminderRepeatMode.CUSTOM, mask))
-                    },
-                )
-            }
-        },
-        bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Button(
-                    onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(14.dp),
+            bottomBar = {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("添加提醒时间", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (reminders.isEmpty()) {
-                Text(
-                    text = "暂无提醒时段，点击下方按钮添加。",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp),
-                )
-            }
-            reminders.forEach { item ->
-                ShoulderSwipeToDeleteRow(
-                    title = item.title,
-                    onDelete = { scope.launch { viewModel.deleteReminder(item.id) } },
-                ) {
-                    Row(
+                    Button(
+                        onClick = { showAddDialog = true },
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { editingReminder = item }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .height(48.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = item.timeText,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = item.title,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("添加提醒时间", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (reminders.isEmpty()) {
+                    Text(
+                        text = "暂无提醒时段，点击下方按钮添加。",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+                reminders.forEach { item ->
+                    ShoulderSwipeToDeleteRow(
+                        title = item.title,
+                        onDelete = { scope.launch { viewModel.deleteReminder(item.id) } },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingReminder = item }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = item.timeText,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = item.title,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = item.enabled,
+                                onCheckedChange = { checked -> viewModel.toggleReminder(item.id, checked) },
                             )
                         }
-                        Switch(
-                            checked = item.enabled,
-                            onCheckedChange = { checked -> viewModel.toggleReminder(item.id, checked) },
-                        )
                     }
                 }
             }
+        }
+
+        if (showPicker) {
+            val initial = editingReminder
+            val time = remember(initial) {
+                initial?.let { LocalTime.of(it.hour, it.minute) } ?: LocalTime.now()
+            }
+            WheelTimePickerSheet(
+                initialTime = time,
+                title = initial?.title ?: "肩颈活动提醒",
+                isEditing = initial != null,
+                onClose = {
+                    showAddDialog = false
+                    editingReminder = null
+                },
+                onConfirm = { title, selected ->
+                    viewModel.upsertReminder(initial?.id, title, selected.hour, selected.minute)
+                },
+            )
         }
     }
 }
@@ -1652,121 +1660,6 @@ private fun ShoulderSwipeToDeleteRow(
                 },
             content = content,
         )
-    }
-}
-
-@Composable
-private fun ReminderEditorDialog(
-    initial: ShoulderReminder?,
-    onDismiss: () -> Unit,
-    onSave: suspend (title: String, hour: Int, minute: Int) -> String?,
-) {
-    val scope = rememberCoroutineScope()
-    var title by remember(initial) { mutableStateOf(initial?.title ?: "肩颈活动提醒") }
-    var hour by remember(initial) { mutableIntStateOf(initial?.hour ?: 15) }
-    var minute by remember(initial) { mutableIntStateOf(initial?.minute ?: 30) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(
-                    text = if (initial != null) "编辑提醒时间" else "添加提醒时间",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-
-                // Hour & Minute Wheel-style Stepper
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TimeSpinnerColumn(
-                        value = hour,
-                        onIncrement = { hour = (hour + 1) % 24; errorText = null },
-                        onDecrement = { hour = (hour + 23) % 24; errorText = null },
-                    )
-                    Text(
-                        text = ":",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                    TimeSpinnerColumn(
-                        value = minute,
-                        onIncrement = { minute = (minute + 5) % 60; errorText = null },
-                        onDecrement = { minute = (minute + 55) % 60; errorText = null },
-                    )
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("提醒标题") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (errorText != null) {
-                    Text(
-                        text = errorText!!,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                val err = onSave(title, hour, minute)
-                                if (err != null) errorText = err else onDismiss()
-                            }
-                        },
-                    ) { Text("保存", fontWeight = FontWeight.Bold) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeSpinnerColumn(
-    value: Int,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = onIncrement) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "增加")
-        }
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Text(
-                text = "%02d".format(value),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-            )
-        }
-        IconButton(onClick = onDecrement) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "减少")
-        }
     }
 }
 

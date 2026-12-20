@@ -13,6 +13,7 @@
   header { justify-content:space-between; }
   nav { margin:12px 0; }
   a { color:#18624f; }
+  select { font:inherit; background:transparent; color:#18624f; border:0; padding:0; }
   button { font:inherit; border:1px solid #ccd5d1; border-radius:9px; color:inherit; background:white; padding:6px 12px; cursor:pointer; }
   button[aria-pressed=true] { background:#194f42; color:white; border-color:#194f42; }
   #hint { margin:8px 0; min-height:24px; }
@@ -30,24 +31,34 @@
   <nav aria-label="查看入口"></nav>
   <p id="hint"></p>
   <section>
-    <figure><figcaption>正式版 1.2.3.1 · 实测截图</figcaption><img alt="正式版对照"></figure>
+    <figure><figcaption><select aria-label="切换实测版本">
+      <option>调试版</option><option>正式版</option>
+    </select> 1.2.3.1 · 实测截图</figcaption><img alt="实测对照"></figure>
     <figure><figcaption>交互原型 · 可点击、滑动</figcaption><iframe title="时间选择交互原型"></iframe></figure>
   </section>
-  <p>左图来自与手机安装包哈希一致的正式版，在 1216 × 2640、560 dpi 的隔离模拟器中截取。系统时间格式、字体和状态栏可能与真机不同。窄屏时原型在上，截图在下。</p>
-  <p>演示数据仅保存在当前浏览器，不会修改线上设置或发送通知。简报页头沿用正式版固定文案，实际计划以推送设置为准。</p>
+  <p>可切换查看这次开发的调试版和手机同包的正式版。两版均在 1216 × 2640、560 dpi 的隔离模拟器中截取。系统时间格式、字体和状态栏可能与真机不同。窄屏时原型在上，截图在下。</p>
+  <p>演示数据仅保存在当前浏览器，不会修改线上设置或发送通知。原型页头显示已保存的计划时刻。正式版截图中的 07:30 是原网页的固定文案。</p>
 </main>
 <script>
 const entries = [
-  ['简报首页','briefing','每日简报','正式版简报首页','点右上角调节图标进入推送设置。保留网页顶栏和归档入口。'],
-  ['推送设置','briefing-settings','每日简报','正式版推送设置','点早报或晚报时刻。保留原来的日期选项、上下排列的时间和底部保存按钮。'],
-  ['简报选时','briefing-picker','每日简报','正式版时间选择','滚动时分后点「确定」回填，点「保存推送设置」才生效。点面板外可取消。'],
-  ['PC 肌','pc-picker','PC肌训练','正式版提醒滚轮','对照 PC 肌现有五行滚轮。点选旁边的数字，或拖动到所需时刻。'],
-  ['肩颈保健','shoulder-picker','肩颈保健','正式版提醒编辑','保留活动提醒列表，用 PC 肌的滚轮替换原来的加减按钮，精确到分钟。']
+  ['简报首页','briefing','每日简报','简报首页','点右上角调节图标进入推送设置。保留网页顶栏和归档入口。'],
+  ['推送设置','briefing-settings','每日简报','推送设置','点早报或晚报时刻。保留原来的日期选项、上下排列的时间和底部保存按钮。'],
+  ['简报选时','briefing-picker','每日简报','时间选择','滚动时分后点「确定」回填，点「保存推送设置」才生效。点面板外可取消。'],
+  ['PC 肌','pc-picker','PC肌训练','提醒滚轮','对照 PC 肌现有五行滚轮。点选旁边的数字，或拖动到所需时刻。'],
+  ['肩颈保健','shoulder-picker','肩颈保健','提醒编辑','保留活动提醒列表，用 PC 肌的滚轮替换原来的加减按钮，精确到分钟。']
 ];
+const version = document.querySelector('select');
+let current;
+function updateScreenshot() {
+  const [label,,tool,file] = current;
+  document.querySelector('img').src = '../../工具文档/'+tool+'/screenshots/'+version.value+file+'.png';
+  document.querySelector('img').alt = label+version.value+'截图';
+}
+version.onchange = updateScreenshot;
 function show(entry) {
-  const [label,shot,tool,file,hint] = entry;
-  document.querySelector('img').src = '../../工具文档/'+tool+'/screenshots/'+file+'.png';
-  document.querySelector('img').alt = label+'正式版截图';
+  current = entry;
+  const [label,shot,,,hint] = entry;
+  updateScreenshot();
   document.querySelector('iframe').src = 'index.html?review&shot='+shot;
   document.querySelector('#hint').textContent = hint;
   document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.textContent===label));
