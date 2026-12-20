@@ -94,6 +94,14 @@
 
 Android [低电耗模式](https://developer.android.com/training/monitoring-device-state/doze-standby?hl=zh-cn)会限制后台网络和任务执行。[WorkManager 周期任务](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work?hl=zh-cn)最短间隔为 15 分钟，实际执行也可能延后。锁屏省电、离线或应用被强行停止时，无法保证发布后立即入栏。现有站点通过 Cloudflare 隧道提供访问。若连第三方网络中转也需排除，可改为手机通过局域网或自建 VPN 访问 Mac，手机必须能连通该网络。
 
+#### 目标手机的后台能力复核
+
+2026-12-20 在 vivo V2419A（Android 16）上只读核对。正式版已列入 Android 电池优化豁免名单，系统允许后台运行、精确闹钟及通知。PC 肌训练与简报属于同一应用，正式版内共用这些授权。测试版使用独立包名，本次安装后未获通知授权，也未在豁免名单中。OriginOS 的「自启动」和「允许后台耗电」两个厂商开关无法通过应用自检直接读取，本次未修改任何授权。
+
+系统记录显示，正式版进程曾因内存紧张被回收，也曾由提醒闹钟冷启动，接收器为 `ReminderAlarmReceiver`。此前[本地提醒真机验证](../../系统文档/系统通知与定时提醒.md#验证与排查)已覆盖熄屏和划掉最近任务后的通知入栏。Android [电池优化豁免](https://developer.android.com/training/monitoring-device-state/doze-standby?hl=zh-cn)允许应用在低电耗模式下联网，[Android 16 后台任务仍受调度配额影响](https://developer.android.com/topic/performance/power/power-details?hl=zh-cn)。这些证据支持验证锁屏联网检查，尚未测得简报发布到通知入栏的延迟。
+
+建议按已保存的早晚报计划分别安排短时联网检查。可参考前两期约 4 至 6 分钟的构建耗时，先在计划开始约 3 分钟后检查，未发布时有限重试。具体时刻由系统调度。修改计划后重排，成功或本期过期后停止。沿用现有通知权限检查和去重机制，单独处理联网任务，不用训练播放服务常驻，也不把每次联网重试登记为用户闹钟。验收时分别记录线上可读、手机首次查到和通知入栏的时间，覆盖断开充电后熄屏、进程被回收、断网恢复及同一期重复发布。
+
 ## 站外文章阅读页（二级 WebView）
 
 简报中的新闻原文、GitHub 仓库、Skill 来源、DSH 教程等外链均带有 `target="_blank"` 或指向站外域名。
