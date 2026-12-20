@@ -113,6 +113,7 @@
       applySettings(settings);
       modal.hidden = true;
       showToast('推送设置已保存');
+      window.prompt('briefing:settingsSaved', '');
     } catch (_) {
       showToast('未能确认保存，请重试');
     } finally {

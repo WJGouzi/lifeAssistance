@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import dagger.hilt.android.EntryPointAccessors
 import java.time.LocalTime
 
 internal class BriefingPageState(initialUrl: String? = null) {
@@ -304,6 +305,12 @@ private fun WebView.configureForBriefing(
             if (!isMain || !isBriefingOrigin(url) || !isBriefingOrigin(view.url.orEmpty()) ||
                 state.failed || !view.isShown
             ) return false
+            if (message == "briefing:settingsSaved") {
+                EntryPointAccessors.fromApplication(view.context.applicationContext, BriefingWorkEntry::class.java)
+                    .coordinator().refresh()
+                result.confirm("")
+                return true
+            }
             val request = briefingTimeRequest(message, defaultValue) ?: return false
             state.showTimePicker(request, result)
             return true

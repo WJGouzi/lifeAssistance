@@ -53,9 +53,9 @@ private class ArticleWebViewSlot {
 }
 
 @Composable
-internal fun DailyBriefingScreen(onExit: () -> Unit) {
+internal fun DailyBriefingScreen(onExit: () -> Unit, initialUrl: String = latestBriefingUrl) {
     val context = LocalContext.current
-    val main = remember { BriefingPageState(latestBriefingUrl) }
+    val main = remember { BriefingPageState(initialUrl) }
     val articleWebView = remember(context) { ArticleWebViewSlot() }
     var article by remember { mutableStateOf<ArticlePage?>(null) }
 

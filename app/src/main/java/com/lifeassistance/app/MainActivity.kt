@@ -31,6 +31,12 @@ import com.lifeassistance.app.ui.RoleSettingsScreen
 import com.lifeassistance.app.ui.SystemSettingsScreen
 import com.lifeassistance.app.ui.ToolManagementScreen
 import com.lifeassistance.app.ui.VoiceHubScreen
+import com.lifeassistance.core.security.BiometricAuthHelper
+import com.lifeassistance.core.security.PrivacyPreferencesRepository
+import com.lifeassistance.core.toolapi.ToolVisibility
+import com.lifeassistance.feature.dailybriefing.BriefingLink
+import com.lifeassistance.feature.dailybriefing.BriefingUpdates
+import kotlinx.coroutines.flow.first
 import com.lifeassistance.core.toolapi.ToolRegistry
 import com.lifeassistance.core.ui.theme.LifeAssistanceTheme
 import com.lifeassistance.core.ui.theme.ThemeConfig
@@ -66,10 +72,22 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var training: PcTrainingSession
 
+    @Inject lateinit var briefingUpdates: BriefingUpdates
+    @Inject lateinit var privacy: PrivacyPreferencesRepository
+    @Inject lateinit var visibility: ToolVisibility
+
+    private val briefingDestination = MutableStateFlow<String?>(null)
+
+    override fun onResume() {
+        super.onResume()
+        briefingUpdates.refresh()
+    }
+
     private val openTrainingFromNotification = MutableStateFlow(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        briefingDestination.value = BriefingLink.destination(intent, packageName.endsWith(".debug"))
         if (intent.action == PcTrainerRoutes.OPEN_TRAINING_ACTION) openTrainingFromNotification.value = true
     }
 
@@ -77,6 +95,9 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent.action == PcTrainerRoutes.OPEN_TRAINING_ACTION) {
             openTrainingFromNotification.value = true
+        }
+        if (savedInstanceState == null) {
+            briefingDestination.value = BriefingLink.destination(intent, packageName.endsWith(".debug"))
         }
         enableEdgeToEdge()
         setContent {
@@ -90,6 +111,23 @@ class MainActivity : FragmentActivity() {
                 val route = entry?.destination?.route
                 var homeCardVisible by remember { mutableStateOf(true) }
                 val openFromNotification by openTrainingFromNotification.collectAsStateWithLifecycle()
+                val issueRoute by briefingDestination.collectAsStateWithLifecycle()
+                LaunchedEffect(issueRoute, route) {
+                    val target = issueRoute ?: return@LaunchedEffect
+                    if (route == null) return@LaunchedEffect
+                    val locked = BriefingLink.tool in privacy.settings.first().lockedToolIds
+                    briefingDestination.value = null
+                    if (visibility.isHidden(BriefingLink.tool)) return@LaunchedEffect
+                    val open = {
+                        if (!visibility.isHidden(BriefingLink.tool)) navController.navigate(target) {
+                            popUpTo(AppRoutes.HOME)
+                        }
+                    }
+                    if (locked) {
+                        BiometricAuthHelper.authenticate(this@MainActivity, "解锁 每日简报",
+                            onSuccess = open, onError = {})
+                    } else open()
+                }
                 val navigateToTraining = {
                     if (training.isActive) navController.navigate(PcTrainerRoutes.TRAINING) { launchSingleTop = true }
                 }

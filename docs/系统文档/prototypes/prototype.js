@@ -417,6 +417,19 @@ function openDailyBriefing() {
   return true;
 }
 
+function simulateBriefingReady() {
+  if (!canOpenPrototypeTool('daily-briefing') || briefingOfflineSim) return;
+  byId('briefing-ready-notice').hidden = false;
+  logAction('本期线上归档可读，生活助手收到一条简报通知');
+}
+
+function readBriefingNotice() {
+  if (openDailyBriefing()) {
+    byId('briefing-ready-notice').hidden = true;
+    openBriefingSnapshot('第 37 期早报');
+  }
+}
+
 function openBriefingArchive() {
   briefingViewMode = 'archive';
   syncBriefingView();

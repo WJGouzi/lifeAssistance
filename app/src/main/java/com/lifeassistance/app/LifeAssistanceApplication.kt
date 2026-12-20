@@ -4,6 +4,8 @@ import android.app.Application
 import com.lifeassistance.core.notify.LocalAlarmScheduler
 import com.lifeassistance.core.notify.ReminderDeliveryGuard
 import com.lifeassistance.core.toolapi.ToolVisibility
+import com.lifeassistance.feature.dailybriefing.BriefingLink
+import com.lifeassistance.feature.dailybriefing.BriefingUpdates
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,12 +27,20 @@ class LifeAssistanceApplication : Application() {
     @Inject
     lateinit var toolVisibility: ToolVisibility
 
+    @Inject
+    lateinit var briefingUpdates: BriefingUpdates
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
 
         alarmScheduler.ensureNotificationChannel()
+        appScope.launch {
+            toolVisibility.state.map { BriefingLink.tool !in it.hiddenIds }.distinctUntilChanged().collect {
+                briefingUpdates.setVisible(it)
+            }
+        }
         appScope.launch {
             toolVisibility.state.map { it.hiddenIds }.distinctUntilChanged().collect {
                 reminderDeliveryGuard.rescheduleAllReminders()
