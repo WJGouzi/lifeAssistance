@@ -212,7 +212,37 @@ function passBioLock() {
 }
 
 /* --- 每日简报原型交互 --- */
-let briefingReadToday = restore('briefing-read-today', false);
+let briefingLatest = restore('briefing-latest', 'morning');
+let briefingReadToday = restore('briefing-opened', '') === briefingLatest;
+let briefingDay = 'sun';
+const briefingDays = {
+  sun: ['12月20日 星期日', '农历十一月十二', '', false],
+  term: ['12月22日 星期二', '农历十一月十四', '冬至', true],
+  holiday: ['1月1日 星期四', '农历十一月十三', '元旦 · 假期首日', true],
+  makeup: ['1月4日 星期日', '农历十一月十六', '元旦调休 · 补班', true],
+};
+const resetMetrics = setupBriefingMetrics(byId('briefing-view-latest').querySelector('.tickers'));
+function resetBriefingMetrics() {
+  byId('demo-shanghai').innerHTML = briefingDay === 'term'
+    ? '<span>上证指数·前收</span><strong>3,620.00</strong><em class="up">+0.10% ↑</em>'
+    : '<span>早晨能见度</span><strong>9.5 km</strong><em>07–09 时</em>';
+  resetMetrics();
+}
+resetBriefingMetrics();
+function previewBriefingDay(day) {
+  briefingDay = day;
+  resetBriefingMetrics();
+  briefingViewMode = 'latest';
+  syncBriefingView();
+  goTo('page-daily-briefing', '日期与油价显示示例，天气和金价为示例值');
+  byId('briefing-web-scroll').scrollTo(0, 0);
+}
+function markLatestViewed() {
+  if (briefingOfflineSim || briefingViewMode !== 'latest') return;
+  briefingReadToday = true;
+  remember('briefing-opened', briefingLatest);
+  renderBriefingHomeCard();
+}
 let briefingOfflineSim = false;
 let briefingViewMode = 'latest'; // 'latest' | 'archive' | 'snapshot'
 let briefingCategory = 'finance';
@@ -271,21 +301,13 @@ function closeBriefingSchedule() {
 
 function saveBriefingSchedule() {
   remember('briefing-schedule', scheduleDraft);
-  byId('briefing-edition-time').textContent = scheduleDraft.times[0];
+  byId('briefing-edition-time').textContent = scheduleDraft.times[briefingLatest === 'evening' ? 1 : 0];
   closeBriefingSchedule();
   showBriefingToast('推送设置已保存');
 }
 
 const briefingSampleItems = {
   finance: [
-    {
-      id: 'fin1',
-      title: '国内成品油新一轮调价窗口临近，92 号汽油预计下调约 0.30 元/升',
-      summary: '国际原油近期持续回落，布伦特累计跌幅超 10%，按 10 个工作日测算机制，12 月 10 日 24 时窗口下调概率较高。',
-      source: '新浪财经',
-      host: 'finance.sina.com.cn',
-      url: 'https://finance.sina.com.cn/oil-forecast-20261208',
-    },
     {
       id: 'fin2',
       title: '年末消费电子换新补贴扩容，多地数码品类纳入线上直补',
@@ -382,7 +404,26 @@ function pulseBriefingProgress() {
 }
 
 function syncBriefingView() {
-  byId('briefing-edition-time').textContent = readBriefingSchedule().times[0];
+  const evening = briefingLatest === 'evening' && briefingDay === 'sun' && briefingViewMode !== 'snapshot';
+  const [date, lunar, festival, oil] = briefingDays[briefingDay];
+  const page = byId('briefing-view-latest');
+  page.querySelector('.masthead-meta strong').textContent = date;
+  page.querySelector('.masthead-meta span').textContent = lunar;
+  byId('briefing-festival').hidden = !festival;
+  byId('briefing-festival').textContent = festival;
+  page.querySelector('.hero-oil').hidden = !oil;
+  byId('briefing-next-heading').textContent = (oil ? '02' : '01') + (evening ? '  晚间复盘' : '  头版深读');
+  page.querySelector('.masthead h1').textContent = evening ? '今夜慢看' : '早安，成都';
+  page.querySelector('.ed-tag').className = 'ed-tag ' + (evening ? 'evening' : 'morning');
+  page.querySelector('.ed-tag').firstChild.textContent = evening ? '🌙 晚报 · ' : '☀️ 早报 · ';
+  page.querySelector('.dash-card').classList.toggle('evening', evening);
+  page.querySelector('.limit-box span').textContent = evening ? '明日限行' : '今日限行';
+  page.querySelector('.limit-box b').textContent = evening ? '1 / 6' : briefingDay === 'term' ? '2 / 7' : '不限行';
+  page.querySelector('.wx-temp').textContent = evening ? '6°' : '−1°';
+  page.querySelector('.wx-advice').textContent = evening ? '明早出门偏冷，午后稍暖。明天降雨概率较低，通勤可穿保暖外套。' : '早晚偏冷，午后稍有回暖。出门带一件挡风的厚外套，方便随气温增减。';
+  page.querySelector('.wx-info b').textContent = evening ? '成都 · 明日晴转阴 0°~9°' : '成都 · 晴 -1°~8°';
+  byId('briefing-site-header').querySelector('.tb-single-badge').textContent = evening ? '晚报' : '早报';
+  byId('briefing-edition-time').textContent = readBriefingSchedule().times[evening ? 1 : 0];
   const latest = byId('briefing-view-latest');
   const archive = byId('briefing-view-archive');
   const error = byId('briefing-view-error');
@@ -405,20 +446,25 @@ function syncBriefingView() {
 function openDailyBriefing() {
   if (!canOpenPrototypeTool('daily-briefing')) return;
   if (requestToolManagementExit(openDailyBriefing)) return;
-  briefingReadToday = true;
-  remember('briefing-read-today', true);
-  renderBriefingHomeCard();
+  briefingDay = 'sun';
+  resetBriefingMetrics();
   closeBriefingArticle();
   briefingViewMode = 'latest';
   syncBriefingView();
   renderBriefingNews();
-  goTo('page-daily-briefing', '打开「每日简报」（已标记今日已阅，无隐私锁拦截）');
+  goTo('page-daily-briefing', '打开每日简报');
+  markLatestViewed();
   pulseBriefingProgress();
   return true;
 }
 
 function simulateBriefingReady() {
   if (!canOpenPrototypeTool('daily-briefing') || briefingOfflineSim) return;
+  if (briefingLatest === 'evening') return;
+  briefingLatest = 'evening';
+  remember('briefing-latest', briefingLatest);
+  briefingReadToday = false;
+  renderBriefingHomeCard();
   byId('briefing-ready-notice').hidden = false;
   logAction('本期线上归档可读，生活助手收到一条简报通知');
 }
@@ -426,7 +472,7 @@ function simulateBriefingReady() {
 function readBriefingNotice() {
   if (openDailyBriefing()) {
     byId('briefing-ready-notice').hidden = true;
-    openBriefingSnapshot('第 37 期早报');
+    byId('briefing-nav-title').textContent = '每日简报';
   }
 }
 
@@ -448,7 +494,9 @@ function openBriefingSnapshot(label) {
 }
 
 function showBriefingLatest() {
+  briefingDay = 'sun';
   briefingViewMode = 'latest';
+  markLatestViewed();
   syncBriefingView();
   byId('briefing-web-scroll').scrollTo(0, 0);
   pulseBriefingProgress();
@@ -518,6 +566,7 @@ function retryBriefingFromError() {
   }
   syncBriefingView();
   pulseBriefingProgress();
+  markLatestViewed();
   logAction('每日简报：重新加载成功');
 }
 

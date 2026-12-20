@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.lifeassistance.core.ui.WheelTimePickerSheet
 
 private class ArticlePage(url: String? = null, val popup: Message? = null) {
@@ -53,11 +57,23 @@ private class ArticleWebViewSlot {
 }
 
 @Composable
-internal fun DailyBriefingScreen(onExit: () -> Unit, initialUrl: String = latestBriefingUrl) {
+internal fun DailyBriefingScreen(
+    onExit: () -> Unit,
+    onViewed: suspend (BriefingIssue) -> Unit,
+    initialUrl: String = latestBriefingUrl,
+) {
     val context = LocalContext.current
     val main = remember { BriefingPageState(initialUrl) }
     val articleWebView = remember(context) { ArticleWebViewSlot() }
     var article by remember { mutableStateOf<ArticlePage?>(null) }
+
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val displayed = main.issue
+    if (displayed != null && main.showWebContent && !main.failed && article == null &&
+        lifecycleState == Lifecycle.State.RESUMED
+    ) {
+        LaunchedEffect(displayed) { onViewed(displayed) }
+    }
 
     DisposableEffect(articleWebView) {
         onDispose { articleWebView.take()?.destroy() }

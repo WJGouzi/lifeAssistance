@@ -40,6 +40,7 @@ internal class BriefingNotifications @Inject constructor(
     @ApplicationContext private val context: Context,
     private val privacy: PrivacyPreferencesRepository,
     private val visibility: ToolVisibility,
+    private val reading: BriefingReadingPreferences,
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val prefs = context.getSharedPreferences("briefing_delivery", Context.MODE_PRIVATE)
@@ -85,6 +86,9 @@ internal class BriefingNotifications @Inject constructor(
             if (!allowed() || handled(slot, test) || slot.expired(System.currentTimeMillis())) return
             val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
             val interactive = context.getSystemService(PowerManager::class.java).isInteractive
+            if (test.isEmpty()) {
+                reading.update(BriefingIssue(slot.date, slot.edition, result.issue), viewed = false)
+            }
             manager.notify(notificationTag, slot.edition.ordinal, notice)
             val submitted = System.currentTimeMillis()
             if (debug && test.isNotEmpty()) {

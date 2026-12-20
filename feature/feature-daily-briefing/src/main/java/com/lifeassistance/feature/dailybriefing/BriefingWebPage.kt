@@ -47,6 +47,7 @@ import java.time.LocalTime
 
 internal class BriefingPageState(initialUrl: String? = null) {
     var url by mutableStateOf(initialUrl)
+    var issue by mutableStateOf<BriefingIssue?>(null)
     var title by mutableStateOf<String?>(null)
     var progress by mutableIntStateOf(0)
     var failed by mutableStateOf(false)
@@ -72,6 +73,7 @@ internal class BriefingPageState(initialUrl: String? = null) {
 
     fun start(url: String) {
         finishTimePicker()
+        issue = null
         this.url = url
         title = null
         progress = 0
@@ -81,6 +83,7 @@ internal class BriefingPageState(initialUrl: String? = null) {
     fun fail(url: String) {
         if (isCurrentPage(url)) {
             finishTimePicker()
+            issue = null
             failed = true
             progress = 100
             showWebContent = false
@@ -239,10 +242,21 @@ private fun WebView.configureForBriefing(
     val scheduleScript by lazy {
         resources.openRawResource(R.raw.briefing_schedule).bufferedReader().use { it.readText() }
     }
+    val issueScript by lazy {
+        resources.openRawResource(R.raw.briefing_issue).bufferedReader().use { it.readText() }
+    }
 
-    fun installSchedule(view: WebView, url: String) {
-        if (isMain && isBriefingOrigin(url) && state.isCurrentPage(url) && !state.failed) {
-            view.evaluateJavascript(scheduleScript, null)
+    fun onBriefingVisible(view: WebView, url: String) {
+        if (!isMain || !isBriefingOrigin(url) || !state.isCurrentPage(url) || state.failed) return
+        view.evaluateJavascript(scheduleScript, null)
+        // 正文能读时即可确认版次，无须等下方图片全部下载完成。
+        if (state.issue != null) return
+        view.evaluateJavascript(issueScript) { key ->
+            if (state.webView === view && state.isCurrentPage(url) && !state.failed &&
+                state.isCurrentPage(view.url.orEmpty())
+            ) {
+                BriefingIssue.parse(key?.removeSurrounding("\""))?.let { state.issue = it }
+            }
         }
     }
 
@@ -279,12 +293,12 @@ private fun WebView.configureForBriefing(
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
-            installSchedule(view, url)
+            onBriefingVisible(view, url)
             if (state.isCurrentPage(url) && !state.failed) state.showWebContent = true
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            installSchedule(view, url)
+            onBriefingVisible(view, url)
             if (state.isCurrentPage(url) && !state.failed) {
                 state.title = view.title?.takeIf { it.isNotBlank() }
                 state.progress = 100

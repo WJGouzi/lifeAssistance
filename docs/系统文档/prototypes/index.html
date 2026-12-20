@@ -987,8 +987,9 @@
                   <h1>早安，成都</h1>
                 </div>
                 <div class="masthead-meta">
-                  <strong>第 37 期</strong>
-                  <span>12月20日 星期日</span>
+                  <strong>12月20日 星期日</strong>
+                  <span>农历十一月十二</span>
+                  <div id="briefing-festival" hidden></div>
                 </div>
               </div>
               <div class="quote-strip"><span class="quote-mark">“</span><span>不必一次性看清整条山路，把手头这一公里走扎实，视野自然会抬高。</span></div>
@@ -1005,13 +1006,28 @@
                     <div class="limit-box"><span>今日限行</span><b>不限行</b></div>
                   </div>
                   <p class="wx-advice">全天晴朗无降水，早晚偏冷而午后日照回暖明显、昼夜温差较大，建议穿羽绒服或防风厚外套内搭保暖层方便增减，当前空气处于中度污染水平，外出建议佩戴防护口罩并减少户外高强度运动。</p>
-                  <div class="tickers">
-                    <div class="tick"><span>道琼斯</span><strong>49,575</strong><em class="up">+1.23% ↑</em></div>
-                    <div class="tick"><span>上证指数</span><strong>3,620</strong><em class="up">+0.10% ↑</em></div>
-                    <div class="tick"><span>比特币</span><strong>46,885</strong><em class="up">+2.59% ↑</em></div>
+                  <div class="tickers" tabindex="0" aria-label="三组简报指标，每十秒轮换，可左右滑动">
+                    <div class="metric-track">
+                      <div class="metric-page">
+                        <div class="tick"><span>降雨概率</span><strong>20%</strong><em>体感 2~7℃</em></div>
+                        <div class="tick"><span>COMEX 黄金</span><strong>3,677.9</strong><em class="down">−1.52% ↓</em></div>
+                        <div class="tick"><span>日出</span><strong>07:55</strong><em>日落 18:05</em></div>
+                      </div>
+                      <div class="metric-page">
+                        <div class="tick" id="demo-shanghai"></div>
+                        <div class="tick"><span>美元兑人民币</span><strong>7.0312</strong><em class="up">+0.12% ↑</em></div>
+                        <div class="tick"><span>COMEX 白银</span><strong>45.23</strong><em class="down">−0.36% ↓</em></div>
+                      </div>
+                      <div class="metric-page">
+                        <div class="tick"><span>早高峰降雨</span><strong>10%</strong><em>晚高峰 20%</em></div>
+                        <div class="tick"><span>最大风速</span><strong>3.5 m/s</strong><em>阵风 6 m/s</em></div>
+                        <div class="tick"><span>紫外线峰值</span><strong>3.2</strong><em>13 时最高</em></div>
+                      </div>
+                    </div>
                   </div>
+                  <div class="ticker-position" aria-hidden="true"><i></i><i></i><i></i></div>
                 </div>
-                <div class="hero-oil">
+                <div class="hero-oil" hidden>
                   <div class="sec-head hero-oil-head"><div class="sec-title"><span class="sec-num">01</span>今日油价</div><span class="sec-meta">12月24日 24 时</span></div>
                   <article class="oil-card">
                     <div class="oil-head">
@@ -1027,7 +1043,7 @@
 
               <div style="display:flex; flex-direction:column; gap:8px;">
                 <div class="row-between">
-                  <span style="font-size:13px; font-weight:700;">新闻精选</span>
+                  <span style="font-size:13px; font-weight:700;" id="briefing-next-heading">01  头版深读</span>
                   <span class="muted" style="font-size:11px;">点击原文在二级页阅读</span>
                 </div>
                 <div class="bf-tabs" id="briefing-cat-tabs">
@@ -1653,8 +1669,12 @@
       <button class="chip" onclick="knowledgeBase.simulateClipboardLink()">📋 模拟剪贴板有链接</button>
       <button class="chip" onclick="knowledgeBase.simulateSystemShare()">↗️ 模拟系统分享入库</button>
       <button class="chip" onclick="knowledgeBase.simulateAiArchiveDone()">🤖 模拟 AI 归档完成</button>
-      <button class="chip" onclick="simulateBriefingReady()">模拟简报组装完成</button>
-      <button class="chip" id="briefing-ready-notice" hidden onclick="readBriefingNotice()">每日简报 · 第 37 期早报已更新，点击阅读</button>
+      <button class="chip" onclick="previewBriefingDay('sun')">简报 · 周日</button>
+      <button class="chip" onclick="previewBriefingDay('term')">简报 · 冬至</button>
+      <button class="chip" onclick="previewBriefingDay('holiday')">简报 · 假期首早</button>
+      <button class="chip" onclick="previewBriefingDay('makeup')">简报 · 周日补班</button>
+      <button class="chip" onclick="simulateBriefingReady()">模拟晚报组装完成</button>
+      <button class="chip" id="briefing-ready-notice" hidden onclick="readBriefingNotice()">每日简报 · 第 37 期晚报已更新，点击阅读</button>
       <button class="chip" onclick="simulateToolReminder()">模拟已开启的训练提醒到点</button>
       <button class="chip" onclick="shoulderCare.setFailure(this)">肩颈教学素材 · 正常</button>
       <button class="chip" onclick="shoulderCare.simulateReminder()">模拟肩颈活动提醒到点</button>
@@ -1722,6 +1742,7 @@
 <script src="shoulder-care-training.js"></script>
 <script src="shoulder-care.js"></script>
 <script src="knowledge-base.js"></script>
+<script src="简报轮播.js"></script>
 <script src="prototype.js"></script>
 </body>
 </html>
