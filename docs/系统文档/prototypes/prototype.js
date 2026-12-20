@@ -218,6 +218,57 @@ let briefingCategory = 'finance';
 let briefingVotes = restore('briefing-votes', {});
 let currentBriefingArticle = null;
 
+let scheduleDraft;
+function openBriefingSchedule() {
+  scheduleDraft = restore('briefing-schedule', {mode:'daily',days:[1,2,3,4,5],times:['08:17','21:30']});
+  scheduleDraft.times.forEach((time,i) => byId('briefing-time-'+i).textContent = time);
+  const days = byId('briefing-days');
+  days.replaceChildren(...Array.from('一二三四五六日', (label,index) => {
+    const day = (index + 1) % 7;
+    const option = button(label, () => {
+      const selected = scheduleDraft.days;
+      if (selected.includes(day)) {
+        if (selected.length === 1) return;
+        selected.splice(selected.indexOf(day),1);
+      } else selected.push(day);
+      option.setAttribute('aria-pressed', selected.includes(day));
+    });
+    option.setAttribute('aria-pressed', scheduleDraft.days.includes(day));
+    return option;
+  }));
+  setBriefingPolicy(scheduleDraft.mode);
+  byId('briefing-schedule').classList.add('show');
+  byId('briefing-schedule').querySelector('button').focus();
+}
+
+function setBriefingPolicy(mode) {
+  scheduleDraft.mode = mode;
+  byId('briefing-days').hidden = mode !== 'custom';
+  byId('briefing-schedule').querySelectorAll('[data-policy]').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.policy === mode));
+}
+
+function editBriefingTime(index) {
+  const field = index === 0 ? '早报更新时间' : '晚报更新时间';
+  openReminderPicker({time:scheduleDraft.times[index]}, {field, onTime: time => {
+    if (index === 0 && time >= '16:00') return '早报请选择 00:00–15:59';
+    if (index === 1 && time < '16:00') return '晚报请选择 16:00–23:59';
+    scheduleDraft.times[index] = time;
+    byId('briefing-time-'+index).textContent = time;
+  }});
+}
+
+function closeBriefingSchedule() {
+  byId('briefing-schedule').classList.remove('show');
+  byId('briefing-push').focus();
+}
+
+function saveBriefingSchedule() {
+  remember('briefing-schedule', scheduleDraft);
+  closeBriefingSchedule();
+  showBriefingToast('推送设置已保存');
+}
+
 const briefingSampleItems = {
   finance: [
     {
@@ -1034,6 +1085,7 @@ function initializeWheel(id, part, limit) {
     if (!picker || !amount) return;
     picker[part] = (picker[part] + amount + limit) % limit;
     paintWheel(wheel, part, limit);
+    updatePickerAction();
     byId('reminder-error').textContent = '';
   };
   wheel.addEventListener('wheel', event => {
@@ -1076,41 +1128,39 @@ function paintWheel(wheel, part, limit) {
   }));
 }
 
-function openReminderPicker(reminder = null, {onTime}={}) {
+function updatePickerAction() {
+  const time = pad(picker.hour) + ':' + pad(picker.minute);
+  byId('reminder-save').textContent = picker.field ? '确定 '+time :
+    (picker.reminder ? '保存 ' : '添加 ') + time + ' 提醒';
+}
+
+function openReminderPicker(reminder = null, {onTime, field, defaultTitle='自定义提醒'}={}) {
   const now = new Date();
   const [hour, minute] = reminder ? reminder.time.split(':').map(Number) : [now.getHours(), now.getMinutes()];
-  picker = {reminder, hour, minute, onTime, trigger:document.activeElement};
-  const modal=byId('modal-reminder-picker');
-  const save=byId('reminder-save');
-  byId('shoulder-reminder-header').hidden=!onTime;
-  if (onTime) byId('shoulder-reminder-picker-title').textContent=reminder?'编辑提醒时间':'添加提醒时间';
-  byId('reminder-title').value = reminder?.title ?? '自定义提醒';
+  const parent = byId(currentPageId);
+  picker = {reminder, hour, minute, onTime, field, defaultTitle, parent, trigger:document.activeElement};
+  const modal = byId('modal-reminder-picker');
+  byId('picker-field').hidden = !field;
+  byId('picker-field').textContent = field || '';
+  byId('reminder-title-label').hidden = byId('reminder-title').hidden = Boolean(field);
+  byId('reminder-title').value = reminder?.title ?? defaultTitle;
   byId('reminder-error').textContent = '';
-  if (onTime) {
-    save.className='sc-icon-button sc-reminder-save';
-    shoulderLabelControl(save,'保存提醒时间');
-    save.replaceChildren(shoulderGlyph('check'));
-    byId('shoulder-reminder-close').replaceChildren(shoulderGlyph('cross'));
-    byId(shoulderCare.page).inert=true;
-  } else {
-    save.className='cta-btn';
-    save.removeAttribute('aria-label');
-    save.removeAttribute('title');
-    save.textContent=reminder?'保存':'添加';
-  }
   paintWheel(byId('reminder-hour'), 'hour', 24);
   paintWheel(byId('reminder-minute'), 'minute', 60);
+  updatePickerAction();
+  parent.inert = true;
   modal.classList.add('show');
-  if (onTime) modal.focus();
+  modal.focus();
 }
 
 function closeReminderPicker({restoreFocus=true}={}) {
-  const previous=picker;
+  if (!picker) return;
+  const previous = picker;
   byId('reminder-title').blur();
   byId('modal-reminder-picker').classList.remove('show');
   picker = null;
-  if (previous?.onTime && currentPageId===shoulderCare.page) byId(shoulderCare.page).inert=false;
-  if (previous?.onTime && restoreFocus && previous.trigger?.isConnected) previous.trigger.focus();
+  previous.parent.inert = false;
+  if (restoreFocus && previous.trigger?.isConnected) previous.trigger.focus();
 }
 
 function saveReminder(event) {
@@ -1119,10 +1169,10 @@ function saveReminder(event) {
   const {reminder, hour, minute, onTime} = picker;
   const time = pad(hour) + ':' + pad(minute);
   if (onTime) {
-    const title=byId('reminder-title').value.trim()||defaultReminders.find(item=>item.id===reminder?.id)?.title||'自定义提醒';
+    const title = byId('reminder-title').value.trim() || picker.defaultTitle;
     const error=onTime(time,title);
     if (error) byId('reminder-error').textContent=error;
-    else closeReminderPicker({restoreFocus:false});
+    else closeReminderPicker();
     return;
   }
   const preset = defaultReminders.find(item => item.id === reminder?.id);
@@ -1751,7 +1801,10 @@ function setupPrototype() {
     if (event.key !== 'Escape') return;
     if (currentPageId === 'page-train' || byId('modal-reminder-picker').classList.contains('show')) {
       event.preventDefault();
-      if (picker?.onTime) closeReminderPicker();
+      if (picker) closeReminderPicker();
+    } else if (byId('briefing-schedule').classList.contains('show')) {
+      event.preventDefault();
+      closeBriefingSchedule();
     } else if (byId('modal-custom-accent').classList.contains('show')) closeCustomAccent();
     else if (currentPageId === shoulderCare.page) {
       event.preventDefault();

@@ -580,7 +580,7 @@ const shoulderCare = (() => {
   }
 
   function editReminder(reminder,returnTo) {
-    openReminderPicker(reminder,{onTime:(time,title)=>{
+    openReminderPicker(reminder,{defaultTitle:'肩颈活动提醒',onTime:(time,title)=>{
       if (reminderTimes.some(item=>item.id!==reminder?.id&&item.time===time)) return '该时刻已有提醒，请选择其他时间。';
       if (reminder) Object.assign(reminder,{time,title});
       else reminderTimes.push({id:'custom-'+Date.now(),title,time,enabled:true});

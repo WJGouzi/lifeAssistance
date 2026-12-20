@@ -110,9 +110,6 @@
 .sc-handbook-checks { display: grid; gap: 8px; }
 .sc-handbook-checks p { font-size: 13px; line-height: 1.65; }
 .sc-person, .sc-voice-row, .sc-launch-voice { cursor: pointer; }
-.sc-reminder-header[hidden] { display: none; }
-.sc-reminder-save { align-self: center; }
-#modal-reminder-picker:focus { outline: none; }
 .sc-lessons { display: grid; gap: 9px; padding-inline-start: 20px; }
 .sc-lessons li { font-size: 13px; line-height: 1.5; }
 .sc-people { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }

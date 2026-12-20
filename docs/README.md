@@ -37,7 +37,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [工具 PRD](./工具文档/每日简报/PRD.md) | 首页卡片状态、全屏 WebView 阅读、站外二级页和训练浮窗共存（V1.2.3） |
-| [工具原型](./系统文档/prototypes/index.html#page-daily-briefing) | 从生活助手首页进入每日简报及站外二级阅读页 |
+| [工具原型](./系统文档/prototypes/index.html#page-daily-briefing) | 阅读简报、[设置早晚报更新时间](./工具文档/每日简报/PRD.md#推送设置与生成完成时机)与打开站外二级阅读页 |
 
 ### 肩颈保健
 
