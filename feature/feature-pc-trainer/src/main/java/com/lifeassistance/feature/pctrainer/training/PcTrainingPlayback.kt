@@ -277,7 +277,9 @@ internal class PcTrainingPlayback(
                                 currentSet = 1
                                 currentRep = 1
                                 isExerciseBreak = true
-                                switchPhase(TrainingPhase.INTER_SET_REST, 20_000)
+                                val nextExercise = exercises[exerciseIdx]
+                                val switchRestSec = if (isExtendedVoiceMode) maxOf(20, nextExercise.groupRestSec) else 20
+                                switchPhase(TrainingPhase.INTER_SET_REST, switchRestSec * 1_000)
                             }
                             else -> {
                                 phase = TrainingPhase.COMPLETED

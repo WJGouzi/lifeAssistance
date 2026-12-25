@@ -119,7 +119,9 @@ fun PcPlansScreen(
     var selectedFamilyId by rememberSaveable(state.activePlanId) {
         mutableStateOf(activePlan?.familyId ?: plans.first().familyId)
     }
-    val selectedPlan = plans.first { it.familyId == selectedFamilyId }
+    val selectedPlan = plans.firstOrNull { it.familyId == selectedFamilyId } ?: plans.first().also {
+        selectedFamilyId = it.familyId
+    }
     val savedCustom = state.customSettings(selectedPlan.id)
     var draftCustom by remember(selectedPlan.id, savedCustom) { mutableStateOf(savedCustom) }
     val previewPlan = viewModel.repository.resolvePlan(state, selectedPlan.id, draftCustom)

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.core.toolapi.BackupContributor
 import com.lifeassistance.core.toolapi.ToolVisibility
 import com.lifeassistance.core.toolapi.observeLocalDay
@@ -219,6 +220,7 @@ class PcTrainerRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val profilePreferences: ProfilePreferencesRepository,
     private val visibility: ToolVisibility,
+    private val voicePackRepository: VoicePackRepository,
 ) : BackupContributor {
     override val key: String = "pc_trainer"
     override val backupFolderName: String = "PC肌训练"
@@ -572,6 +574,109 @@ class PcTrainerRepository @Inject constructor(
         ),
     )
 
+    // 独立于原有课表的慢节拍语音陪伴方案：专为长句挑逗语音包（如许宁 v6）预留完整播报窗口，不覆盖既有方案
+    private val voicePacedPlanTemplate = TrainingPlan(
+        id = "voice_paced",
+        tabLabel = "慢节拍",
+        name = "慢节拍陪伴（30天）",
+        totalDays = 30,
+        headline = "独立长语音节奏，每句引导完整播完不抢拍",
+        summaryLine = "保持 16–18s · 放松 10s · 组休 28–30s",
+        stages = listOf(
+            PlanStage(
+                dayStart = 1,
+                dayEnd = 14,
+                rangeLabel = "Day 1–14",
+                title = "沉稳入拍 · 慢节拍耐力",
+                posture = "仰卧 / 静坐",
+                exercises = listOf(
+                    ExerciseBlock(
+                        name = "慢速长耐力",
+                        kind = ExerciseKind.SLOW_HOLD,
+                        sets = 3,
+                        reps = 6,
+                        contractSec = 16,
+                        relaxSec = 10,
+                        restBetweenSetsSec = 28,
+                        posture = "仰卧 / 静坐",
+                        cueHint = "保持段与放松段均预留完整播报窗口，自然呼吸不憋气",
+                    ),
+                    ExerciseBlock(
+                        name = "节奏切换脉冲",
+                        kind = ExerciseKind.QUICK_PULSE,
+                        sets = 2,
+                        reps = 8,
+                        contractSec = 2,
+                        relaxSec = 2,
+                        restBetweenSetsSec = 28,
+                        posture = "仰卧 / 静坐",
+                        cueHint = "短口令干脆收放，每次彻底归零",
+                    ),
+                ),
+            ),
+            PlanStage(
+                dayStart = 15,
+                dayEnd = 30,
+                rangeLabel = "Day 15–30",
+                title = "深度控拍 · 进阶耐力",
+                posture = "坐姿 / 站姿",
+                exercises = listOf(
+                    ExerciseBlock(
+                        name = "深度长耐力",
+                        kind = ExerciseKind.SLOW_HOLD,
+                        sets = 3,
+                        reps = 6,
+                        contractSec = 18,
+                        relaxSec = 10,
+                        restBetweenSetsSec = 30,
+                        posture = "坐姿 / 站姿",
+                        cueHint = "保持稳住不借力，跟随完整语音引导完成",
+                    ),
+                    ExerciseBlock(
+                        name = "爆发收放",
+                        kind = ExerciseKind.QUICK_PULSE,
+                        sets = 3,
+                        reps = 10,
+                        contractSec = 2,
+                        relaxSec = 2,
+                        restBetweenSetsSec = 28,
+                        posture = "坐姿 / 站姿",
+                        cueHint = "快收快放，小腹与臀部始终放松",
+                    ),
+                    ExerciseBlock(
+                        name = "完全松弛收尾",
+                        kind = ExerciseKind.REVERSE_RELAX,
+                        sets = 1,
+                        reps = 5,
+                        contractSec = 8,
+                        relaxSec = 10,
+                        restBetweenSetsSec = 24,
+                        posture = "仰卧",
+                        cueHint = "轻吸后彻底放开，配合呼吸恢复",
+                    ),
+                ),
+            ),
+        ),
+        tutorials = listOf(
+            TutorialPoint("独立节奏说明", "本方案专门为长语音引导包预留保持 16–18 秒、放松 10 秒与组休 28–30 秒，确保每句提醒完整播完且不与节拍音抢拍。"),
+            TutorialPoint("隐私与隔离", "仅在本机私有模式解锁时显示，不会覆盖或修改既有任何训练方案。"),
+        ),
+    )
+
+    private val privateVoicePacedPlans: List<TrainingPlan> =
+        if (voicePackRepository.isFlirtUnlocked) {
+            listOf(
+                voicePacedPlanTemplate.copy(
+                    id = "male_voice_paced",
+                    name = "男性 · ${voicePacedPlanTemplate.name}",
+                    audience = ProfileGender.MALE,
+                    tutorials = listOf(audienceGuidance(ProfileGender.MALE, "endurance_challenge")) + voicePacedPlanTemplate.tutorials,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+
     val allPlans: List<TrainingPlan> = ProfileGender.entries.flatMap { audience ->
         planTemplates.map { template ->
             template.copy(
@@ -584,7 +689,7 @@ class PcTrainerRepository @Inject constructor(
                 tutorials = listOf(audienceGuidance(audience, template.id)) + template.tutorials,
             )
         }
-    }
+    } + privateVoicePacedPlans
 
     private val plansById = (allPlans + planTemplates).associateBy { it.id }
 
