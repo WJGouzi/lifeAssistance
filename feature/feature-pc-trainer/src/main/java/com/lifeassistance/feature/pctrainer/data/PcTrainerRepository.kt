@@ -577,8 +577,8 @@ class PcTrainerRepository @Inject constructor(
     // 独立于原有课表的慢节拍语音陪伴方案：专为长句挑逗语音包（如许宁 v6）预留完整播报窗口，不覆盖既有方案
     private val voicePacedPlanTemplate = TrainingPlan(
         id = "voice_paced",
-        tabLabel = "慢节拍",
-        name = "慢节拍陪伴（30天）",
+        tabLabel = "许宁挑逗版",
+        name = "许宁挑逗版（30天）",
         totalDays = 30,
         headline = "独立长语音节奏，每句引导完整播完不抢拍",
         summaryLine = "保持 16–18s · 放松 10s · 组休 28–30s",
