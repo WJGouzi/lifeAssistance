@@ -61,6 +61,8 @@ internal class PcTrainingPlayback(
     private var isExerciseBreak = false
     private var repsSinceLastMidCue = 2
     private var phaseCueSpoken = false
+    // 挑逗长句模式适当提前触发保持/组休提示，避免因句子较长被 deadline 跳过或截断；原版 v5 节奏零变化
+    private val isExtendedVoiceMode = voicePackId.contains("_flirt_")
 
     private fun publish() {
         onProgress(TrainingProgress(phase, introStep, exerciseIdx, currentSet, currentRep, phaseTotalMs, remainingMs))
@@ -235,7 +237,8 @@ internal class PcTrainingPlayback(
                             }
                             queueSpeech(deadline, cue, guidance, isPhaseCue = true)
                         }) { deadline ->
-                            if (!midHoldSpoken && !isFast && !isReverse && exercise.contractSec >= 6 && remainingMs <= phaseTotalMs / 2) {
+                            val midTriggerRatio = if (isExtendedVoiceMode) 0.72f else 0.50f
+                            if (!midHoldSpoken && !isFast && !isReverse && exercise.contractSec >= 6 && remainingMs <= phaseTotalMs * midTriggerRatio) {
                                 midHoldSpoken = true
                                 if (exercise.contractSec >= 15 || (repsSinceLastMidCue >= 3 && currentRep >= 2)) {
                                     repsSinceLastMidCue = 0
@@ -294,8 +297,10 @@ internal class PcTrainingPlayback(
                                 queueSpeech(it, releaseCue, restCue, isPhaseCue = true)
                             }
                         }) { deadline ->
+                            val restChatRatio = if (isExtendedVoiceMode) 0.80f else 0.62f
+                            val readyWindowMax = if (isExtendedVoiceMode) 6_000 else 4_500
                             if (phaseTotalMs >= 15_000 && !restChatSpoken &&
-                                remainingMs <= phaseTotalMs * 0.62f && remainingMs > 7_000
+                                remainingMs <= phaseTotalMs * restChatRatio && remainingMs > readyWindowMax + 1_500
                             ) {
                                 restChatSpoken = true
                                 val cue = if (forceLocationSpoken) {
@@ -305,7 +310,7 @@ internal class PcTrainingPlayback(
                                     VoiceCue.FORCE_LOCATION
                                 }
                                 queueSpeech(deadline, cue)
-                            } else if (!restReadySpoken && remainingMs in 1_501..4_500) {
+                            } else if (!restReadySpoken && remainingMs in 1_501..readyWindowMax) {
                                 restReadySpoken = true
                                 queueSpeech(deadline, VoiceCue.REST_READY)
                             }

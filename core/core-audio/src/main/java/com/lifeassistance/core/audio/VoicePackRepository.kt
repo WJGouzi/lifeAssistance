@@ -2,6 +2,8 @@ package com.lifeassistance.core.audio
 
 import android.content.Context
 import android.net.Uri
+import android.provider.Settings
+import java.security.MessageDigest
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -29,6 +31,15 @@ import javax.inject.Singleton
 
 private val Context.voiceDataStore: DataStore<Preferences> by preferencesDataStore(name = "voice_pack_prefs")
 
+enum class VoiceStyleMode(val id: String, val label: String) {
+    STANDARD("standard", "专业私教"),
+    FLIRT("flirt", "挑逗互动");
+
+    companion object {
+        fun fromId(id: String?): VoiceStyleMode = entries.firstOrNull { it.id == id } ?: STANDARD
+    }
+}
+
 @Serializable
 data class VoicePack(
     val id: String,
@@ -37,6 +48,7 @@ data class VoicePack(
     val title: String = name,
     val styleTag: String = "",
     val description: String = "",
+    val styleMode: String = VoiceStyleMode.STANDARD.id,
     val sampleUrl: String? = null,
     val downloadUrl: String? = null,
     val sizeMb: Float = 0.42f,
@@ -61,7 +73,9 @@ data class ManifestStatus(
 class VoicePackRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+    private val keySelectedStyleMode = stringPreferencesKey("selected_voice_style_mode_v6")
     private val keySelectedVoiceId = stringPreferencesKey("selected_voice_pack_id_v5")
+    private val keySelectedFlirtVoiceId = stringPreferencesKey("selected_voice_pack_id_flirt_v6")
     private val keyDownloadedIds = stringSetPreferencesKey("downloaded_voice_pack_ids_v5")
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -166,42 +180,210 @@ class VoicePackRepository @Inject constructor(
         ),
     )
 
+    private val flirtDefaultPacks = listOf(
+        VoicePack(
+            id = "xu_ning_flirt_v6",
+            emoji = "🖤",
+            name = "许宁 · 撩人版",
+            title = "许宁 · 反差低语",
+            styleTag = "沉稳反差女声 · PC 肌专用",
+            description = "PC 肌专用 · 只读复用许宁音色参考",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/xu_ning_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/xu_ning_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "yujie_flirt_v6",
+            emoji = "💋",
+            name = "御姐风 · 撩人版",
+            title = "御姐风 · 强支配掌控",
+            styleTag = "成熟磁性女声 · 挑逗掌控",
+            description = "挑逗互动 · 成熟磁性女声 · 强支配掌控",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/yujie_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/yujie_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "chunyu_flirt_v6",
+            emoji = "🌸",
+            name = "纯欲风 · 撩人版",
+            title = "纯欲风 · 贴耳粘人",
+            styleTag = "轻柔气声女声 · 欲擒故纵",
+            description = "挑逗互动 · 轻柔气声女声 · 欲擒故纵",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/chunyu_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/chunyu_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "sichuan_sweet_flirt_v6",
+            emoji = "🌶️",
+            name = "甜美川妹子 · 撩人版",
+            title = "甜美川妹子 · 泼辣撩骚",
+            styleTag = "甜糯成都妹子 · 直球打趣",
+            description = "挑逗互动 · 甜糯成都妹子 · 直球打趣",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/sichuan_sweet_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/sichuan_sweet_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "energetic_f_flirt_v6",
+            emoji = "🔥",
+            name = "活力女私教 · 撩人版",
+            title = "活力女私教 · 狂野激将",
+            styleTag = "元气辣妹女声 · 荷尔蒙激将",
+            description = "挑逗互动 · 元气辣妹女声 · 荷尔蒙激将",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/energetic_f_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/energetic_f_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "midnight_flirt_v6",
+            emoji = "🌙",
+            name = "深夜助眠风 · 撩人版",
+            title = "深夜助眠风 · 暗夜耳语",
+            styleTag = "气声低语女声 · 微醺暧昧",
+            description = "挑逗互动 · 气声低语女声 · 微醺暧昧",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/midnight_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/midnight_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "taiwan_soft_flirt_v6",
+            emoji = "🧋",
+            name = "软糯台腔 · 撩人版",
+            title = "软糯台腔 · 嗲甜诱惑",
+            styleTag = "甜美台腔女声 · 撒娇崇拜",
+            description = "挑逗互动 · 甜美台腔女声 · 撒娇崇拜",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/taiwan_soft_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/taiwan_soft_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+        VoicePack(
+            id = "shaanxi_warm_flirt_v6",
+            emoji = "🎀",
+            name = "邻家学姐 · 撩人版",
+            title = "邻家学姐 · 反差闷骚",
+            styleTag = "知心学姐女声 · 私下撩拨",
+            description = "挑逗互动 · 知心学姐女声 · 私下撩拨",
+            styleMode = VoiceStyleMode.FLIRT.id,
+            sampleUrl = "$rawBase/packs/shaanxi_warm_flirt_v6/preview.mp3",
+            downloadUrl = "$rawBase/packs/shaanxi_warm_flirt_v6.zip",
+            isBuiltIn = false,
+            isDownloaded = false,
+        ),
+    )
+
     init {
-        // Purge legacy v1..v4 extracted packs so old repetitive scripts & removed packs never linger
+        // Purge legacy v1..v4 extracted packs while keeping v5, flirt v6, and local imports intact.
         val root = File(context.filesDir, "voice_packs")
         root.listFiles()?.forEach { dir ->
-            if (!dir.name.endsWith("_v5") && !dir.name.startsWith("local_")) {
+            if (!dir.name.endsWith("_v5") && !dir.name.endsWith("_flirt_v6") && !dir.name.startsWith("local_")) {
                 dir.deleteRecursively()
             }
         }
     }
 
-    private val _rawPacks = MutableStateFlow(defaultPacks)
+    /**
+     * 仅当本机私有构建开启 FLIRT_PRIVATE_ENABLED，且设备 ANDROID_ID SHA-256 与白名单一致时解锁。
+     * 外发给其他手机的 APK 中默认 false，不暴露任何挑逗内容或开关。
+     */
+    val isFlirtUnlocked: Boolean = run {
+        if (!BuildConfig.FLIRT_PRIVATE_ENABLED) return@run false
+        val expectedHash = BuildConfig.FLIRT_ALLOWED_DEVICE_SHA256.trim().lowercase()
+        if (expectedHash.isEmpty()) return@run true
+        val androidId = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty()
+        if (androidId.isEmpty()) return@run false
+        val actualHash = MessageDigest.getInstance("SHA-256")
+            .digest(androidId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        actualHash == expectedHash
+    }
+
+    private fun hasBundledAsset(packId: String): Boolean =
+        runCatching { context.assets.list("voice_packs/$packId")?.any { it.endsWith(".mp3") } == true }
+            .getOrDefault(false)
+
+    private val _rawPacks = MutableStateFlow(
+        if (isFlirtUnlocked) defaultPacks + flirtDefaultPacks else defaultPacks
+    )
     private val _manifestStatus = MutableStateFlow(
         ManifestStatus(online = true, sourceLabel = "女声语音清单 v5", count = defaultPacks.size)
     )
     val manifestStatus: StateFlow<ManifestStatus> = _manifestStatus.asStateFlow()
+
+    val voiceStyleMode: Flow<VoiceStyleMode> = context.voiceDataStore.data.map { prefs ->
+        if (!isFlirtUnlocked) VoiceStyleMode.STANDARD
+        else VoiceStyleMode.fromId(prefs[keySelectedStyleMode])
+    }
 
     val downloadedIds: Flow<Set<String>> = context.voiceDataStore.data.map { prefs ->
         prefs[keyDownloadedIds] ?: setOf("yujie_v5")
     }
 
     val packs: Flow<List<VoicePack>> = combine(_rawPacks, downloadedIds) { list, downloaded ->
-        list.map { pack ->
+        list.filter { isFlirtUnlocked || it.styleMode != VoiceStyleMode.FLIRT.id }.map { pack ->
             val dir = File(context.filesDir, "voice_packs/${pack.id}")
             val hasFiles = dir.exists() && (dir.listFiles()?.isNotEmpty() == true)
-            pack.copy(isDownloaded = pack.isBuiltIn || hasFiles || pack.id in downloaded)
+            val hasAsset = hasBundledAsset(pack.id)
+            val ready = pack.isBuiltIn || hasAsset || hasFiles || pack.id in downloaded
+            val desc = if (pack.styleMode == VoiceStyleMode.FLIRT.id && !ready) {
+                "${pack.styleTag} · 待导入本地 ZIP"
+            } else {
+                pack.description
+            }
+            pack.copy(isDownloaded = ready, isBuiltIn = pack.isBuiltIn || hasAsset, description = desc)
         }
     }
 
     val selectedVoiceId: Flow<String> = context.voiceDataStore.data.map { prefs ->
-        val id = prefs[keySelectedVoiceId] ?: "yujie_v5"
-        if (_rawPacks.value.any { it.id == id }) id else "yujie_v5"
+        val mode = if (isFlirtUnlocked) VoiceStyleMode.fromId(prefs[keySelectedStyleMode]) else VoiceStyleMode.STANDARD
+        when (mode) {
+            VoiceStyleMode.FLIRT -> {
+                val id = prefs[keySelectedFlirtVoiceId] ?: "xu_ning_flirt_v6"
+                if (_rawPacks.value.any { it.id == id && (it.styleMode == VoiceStyleMode.FLIRT.id || it.id.startsWith("local_")) }) {
+                    id
+                } else {
+                    "xu_ning_flirt_v6"
+                }
+            }
+            VoiceStyleMode.STANDARD -> {
+                val id = prefs[keySelectedVoiceId] ?: "yujie_v5"
+                if (_rawPacks.value.any { it.id == id && it.styleMode != VoiceStyleMode.FLIRT.id }) id else "yujie_v5"
+            }
+        }
+    }
+
+    suspend fun setVoiceStyleMode(mode: VoiceStyleMode) {
+        if (!isFlirtUnlocked) return
+        context.voiceDataStore.edit { prefs ->
+            prefs[keySelectedStyleMode] = mode.id
+        }
     }
 
     suspend fun selectVoicePack(packId: String) {
+        val pack = _rawPacks.value.firstOrNull { it.id == packId }
+        if (pack?.styleMode == VoiceStyleMode.FLIRT.id && !isFlirtUnlocked) return
         context.voiceDataStore.edit { prefs ->
-            prefs[keySelectedVoiceId] = packId
+            when (pack?.styleMode) {
+                VoiceStyleMode.FLIRT.id -> prefs[keySelectedFlirtVoiceId] = packId
+                else -> prefs[keySelectedVoiceId] = packId
+            }
         }
     }
 
@@ -327,7 +509,8 @@ class VoicePackRepository @Inject constructor(
 
             if (fetched != null && fetched.version >= 5 && fetched.packs.isNotEmpty()) {
                 val customLocals = _rawPacks.value.filter { it.id.startsWith("local_") }
-                _rawPacks.value = fetched.packs + customLocals
+                val flirtPacks = _rawPacks.value.filter { it.styleMode == VoiceStyleMode.FLIRT.id }
+                _rawPacks.value = fetched.packs + flirtPacks + customLocals
                 val source = if (url.contains("jsdelivr")) "GitHub CDN · manifest v5" else "GitHub · manifest v5"
                 val status = ManifestStatus(online = true, sourceLabel = source, count = fetched.packs.size)
                 _manifestStatus.value = status

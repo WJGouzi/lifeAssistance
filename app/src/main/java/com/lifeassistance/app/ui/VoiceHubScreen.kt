@@ -56,6 +56,7 @@ import com.lifeassistance.core.audio.ManifestStatus
 import com.lifeassistance.core.audio.VoicePack
 import com.lifeassistance.core.audio.VoicePackRepository
 import com.lifeassistance.core.audio.VoicePreviewPlayer
+import com.lifeassistance.core.audio.VoiceStyleMode
 import com.lifeassistance.core.ui.BackNavigationHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -68,8 +69,17 @@ import javax.inject.Inject
 data class VoiceHubUiState(
     val allPacks: List<VoicePack> = emptyList(),
     val selectedVoiceId: String = "yujie_v5",
+    val styleMode: VoiceStyleMode = VoiceStyleMode.STANDARD,
+    val flirtUnlocked: Boolean = false,
     val manifestStatus: ManifestStatus = ManifestStatus(),
-)
+) {
+    val visiblePacks: List<VoicePack>
+        get() = when {
+            !flirtUnlocked -> allPacks.filter { it.styleMode != VoiceStyleMode.FLIRT.id }
+            styleMode == VoiceStyleMode.FLIRT -> allPacks.filter { it.styleMode == VoiceStyleMode.FLIRT.id || it.id.startsWith("local_") }
+            else -> allPacks.filter { it.styleMode != VoiceStyleMode.FLIRT.id }
+        }
+}
 
 @HiltViewModel
 class VoiceHubViewModel @Inject constructor(
@@ -80,11 +90,14 @@ class VoiceHubViewModel @Inject constructor(
     val uiState = combine(
         repository.packs,
         repository.selectedVoiceId,
+        repository.voiceStyleMode,
         repository.manifestStatus,
-    ) { allPacks, selectedId, status ->
+    ) { allPacks, selectedId, styleMode, status ->
         VoiceHubUiState(
             allPacks = allPacks,
             selectedVoiceId = selectedId,
+            styleMode = styleMode,
+            flirtUnlocked = repository.isFlirtUnlocked,
             manifestStatus = status,
         )
     }.stateIn(
@@ -94,6 +107,10 @@ class VoiceHubViewModel @Inject constructor(
     )
 
     suspend fun refreshRemoteManifest(): Result<ManifestStatus> = repository.refreshManifest()
+
+    fun selectStyleMode(mode: VoiceStyleMode) {
+        viewModelScope.launch { repository.setVoiceStyleMode(mode) }
+    }
 
     fun selectVoice(packId: String) {
         viewModelScope.launch { repository.selectVoicePack(packId) }
@@ -162,6 +179,53 @@ fun VoiceHubScreen(
         ) {
             BackNavigationHeader("系统语音包管理", onBack)
 
+            // 仅本机私有解锁后才渲染互动风格切换开关；外发 APK 完全无此入口
+            if (state.flirtUnlocked) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VoiceStyleMode.entries.forEach { mode ->
+                        val active = state.styleMode == mode
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    viewModel.previewPlayer.stopPreview()
+                                    previewingId = null
+                                    viewModel.selectStyleMode(mode)
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.styleMode == VoiceStyleMode.FLIRT) {
+                    Text(
+                        text = "🎧 建议佩戴耳机试听与训练；切换风格不会删除原版语音，训练中切换不影响当前场次。",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             // Status bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -174,7 +238,11 @@ fun VoiceHubScreen(
                         .background(if (state.manifestStatus.online) Color(0xFF22C55E) else Color(0xFFF59E0B)),
                 )
                 Text(
-                    text = "下拉刷新 · ${state.manifestStatus.sourceLabel} · 共 ${state.allPacks.size} 款女生语音包",
+                    text = if (state.styleMode == VoiceStyleMode.FLIRT) {
+                        "挑逗互动 · 女声清单 v6 · 共 ${state.visiblePacks.size} 款（含许宁 PC 肌专用）"
+                    } else {
+                        "下拉刷新 · ${state.manifestStatus.sourceLabel} · 共 ${state.visiblePacks.size} 款女生语音包"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -187,7 +255,7 @@ fun VoiceHubScreen(
                 }
             }
 
-            // Pull-to-refresh list displaying ALL voice packs at once (no search, no local filter, no pagination)
+            // Pull-to-refresh list filtered by active voice style mode
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = {
@@ -206,7 +274,7 @@ fun VoiceHubScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(state.allPacks, key = { it.id }) { pack ->
+                    items(state.visiblePacks, key = { it.id }) { pack ->
                         val isSelected = pack.id == state.selectedVoiceId
                         val progress = downloadingProgress[pack.id]
                         val isPreviewing = previewingId == pack.id

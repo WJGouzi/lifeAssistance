@@ -1358,6 +1358,11 @@
             <div class="top-title"><button class="nav-back" aria-label="返回系统设置" onclick="goTo('page-sys-settings')">←</button>系统语音包管理</div>
             <button class="chip" id="refresh-manifest-btn" aria-label="刷新语音清单" onclick="refreshOnlineManifest()">↻</button>
           </div>
+          <div class="plan-audiences" id="voice-style-toggle" role="group" aria-label="互动风格" style="display:flex; gap:8px; margin-bottom:8px;">
+            <button type="button" class="chip" data-voice-style="standard" aria-pressed="true" onclick="setVoiceStyleMode('standard')">专业私教</button>
+            <button type="button" class="chip" data-voice-style="flirt" aria-pressed="false" onclick="setVoiceStyleMode('flirt')">挑逗互动</button>
+          </div>
+          <p class="muted" id="voice-flirt-hint" hidden style="font-size:11px; margin-bottom:6px;">🎧 建议佩戴耳机试听与训练；切换风格不会删除原版语音，训练中切换不影响当前场次。</p>
           <div class="muted" id="manifest-status-bar">下拉刷新 · 女声语音清单 v5 · 共 7 款</div>
           <p class="muted" id="voice-hub-training-note" hidden>训练语音优先，训练结束后可试听。</p>
           <div class="voice-list" id="voice-hub-list"></div>
@@ -1370,6 +1375,11 @@
         <div id="modal-voice-picker" class="sheet-mask" role="dialog" aria-modal="true" aria-label="选择训练语音包" tabindex="-1" onclick="if(event.target===this) closeVoicePickerModal()">
           <div class="sheet-body scrollable">
             <div class="row-between"><strong>选择训练语音包</strong><button id="voice-picker-close" class="icon-btn" aria-label="关闭" onclick="closeVoicePickerModal()">×</button></div>
+            <div class="plan-audiences" id="voice-picker-style-toggle" role="group" aria-label="互动风格" style="display:flex; gap:8px; margin:8px 0 4px;">
+              <button type="button" class="chip" data-voice-style="standard" aria-pressed="true" onclick="setVoiceStyleMode('standard')">专业私教</button>
+              <button type="button" class="chip" data-voice-style="flirt" aria-pressed="false" onclick="setVoiceStyleMode('flirt')">挑逗互动</button>
+            </div>
+            <p class="muted" id="voice-picker-flirt-hint" hidden style="font-size:11px; margin-bottom:6px;">🎧 建议佩戴耳机试听与训练；原版专业私教随时可切回。</p>
             <p class="muted" id="voice-picker-training-note" hidden>训练语音优先，训练结束后可试听。</p>
             <div class="voice-list" id="voice-picker-list"></div>
           </div>

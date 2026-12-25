@@ -34,3 +34,10 @@ captures/
 .externalNativeBuild/
 .navigation/
 .kotlin/
+
+# 私人语音克隆参考干声与私有挑逗语音产物（不入库）
+assets-src/voice-packs/references/*.wav
+assets-src/voice-packs/packs/*_flirt_v6/
+assets-src/voice-packs/packs/*_flirt_v6.zip
+assets-src/voice-packs/manifest_flirt_v6.json
+assets-src/voice-packs/scripts_flirt_v6.json

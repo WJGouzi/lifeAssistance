@@ -648,12 +648,31 @@ function exportBackupDemo() {
   logAction('已导出演示数据');
 }
 
-let voices = [...builtInVoices, ...shoulderPacks];
-let selectedVoice = restore('voice', 'yujie_v5');
-if (!voices.some(pack => pack.id === selectedVoice)) selectedVoice = 'yujie_v5';
+let voices = [...builtInVoices, ...flirtBuiltInVoices, ...shoulderPacks];
+let voiceStyleMode = restore('voiceStyleMode', 'standard') === 'flirt' ? 'flirt' : 'standard';
+let selectedVoiceStandard = restore('voice', 'yujie_v5');
+let selectedVoiceFlirt = restore('voiceFlirt', 'xu_ning_flirt_v6');
+if (!builtInVoices.some(pack => pack.id === selectedVoiceStandard) && !shoulderPacks.some(pack => pack.id === selectedVoiceStandard)) {
+  selectedVoiceStandard = 'yujie_v5';
+}
+if (!flirtBuiltInVoices.some(pack => pack.id === selectedVoiceFlirt)) {
+  selectedVoiceFlirt = 'xu_ning_flirt_v6';
+}
+let selectedVoice = voiceStyleMode === 'flirt' ? selectedVoiceFlirt : selectedVoiceStandard;
 let previewAudio = null;
 let previewControl = null;
 let voicePickerTrigger = null;
+
+function setVoiceStyleMode(mode) {
+  const next = mode === 'flirt' ? 'flirt' : 'standard';
+  if (next === voiceStyleMode) return;
+  stopPreview();
+  voiceStyleMode = next;
+  remember('voiceStyleMode', voiceStyleMode);
+  selectedVoice = voiceStyleMode === 'flirt' ? selectedVoiceFlirt : selectedVoiceStandard;
+  renderVoiceLists();
+  logAction('已切换互动风格：' + (voiceStyleMode === 'flirt' ? '挑逗互动（建议佩戴耳机）' : '专业私教'));
+}
 
 function stopPreview() {
   if (previewAudio) previewAudio.pause();
@@ -693,7 +712,13 @@ function auditionVoice(pack, control) {
 function selectVoicePack(pack, fromSheet) {
   stopPreview();
   selectedVoice = pack.id;
-  if (!pack.local) remember('voice', selectedVoice);
+  if (pack.styleMode === 'flirt') {
+    selectedVoiceFlirt = pack.id;
+    if (!pack.local) remember('voiceFlirt', selectedVoiceFlirt);
+  } else {
+    selectedVoiceStandard = pack.id;
+    if (!pack.local) remember('voice', selectedVoiceStandard);
+  }
   renderVoiceLists();
   if (fromSheet) closeVoicePickerModal();
   logAction('已选用 ' + pack.name);
@@ -703,19 +728,45 @@ function renderVoiceLists() {
   const selection = voices.find(pack => pack.id === selectedVoice) ?? voices[0];
   byId('pc-home-voice-chip').textContent = '🎙 ' + selection.name + ' ▾';
   byId('sys-voice-name').textContent = selection.name;
+  document.querySelectorAll('[data-voice-style]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.voiceStyle === voiceStyleMode));
+  });
+  const flirtActive = voiceStyleMode === 'flirt';
+  const hubHint = byId('voice-flirt-hint');
+  if (hubHint) hubHint.hidden = !flirtActive;
+  const statusBar = byId('manifest-status-bar');
+  if (statusBar) {
+    statusBar.textContent = flirtActive
+      ? '挑逗互动 · 女声清单 v6 · 共 ' + flirtBuiltInVoices.length + ' 款（含许宁 PC 肌专用）'
+      : '下拉刷新 · 女声语音清单 v5 · 共 ' + builtInVoices.length + ' 款';
+  }
   shoulderCare.refreshVoice();
   for (const listId of ['voice-hub-list', 'voice-picker-list']) {
     const list = byId(listId);
     const shoulderSheet = listId==='voice-picker-list' && byId('modal-voice-picker').dataset.tool==='shoulder';
-    const shown = shoulderSheet?voices.filter(pack=>pack.coach):voices;
+    if (listId==='voice-picker-list') {
+      const pickerToggle = byId('voice-picker-style-toggle');
+      const pickerHint = byId('voice-picker-flirt-hint');
+      if (pickerToggle) pickerToggle.hidden = shoulderSheet;
+      if (pickerHint) pickerHint.hidden = shoulderSheet || !flirtActive;
+    }
+    const shown = shoulderSheet
+      ? voices.filter(pack=>pack.coach)
+      : flirtActive
+        ? voices.filter(pack=>pack.styleMode==='flirt' || pack.local)
+        : voices.filter(pack=>pack.styleMode!=='flirt');
     const current=shoulderSheet?shoulderCare.trainingVoiceId():selectedVoice;
     list.replaceChildren();
     for (const pack of shown) {
       const row = node('div', '', 'voice-row card');
       const label = node('div');
+      const subtitle = shoulderSheet ? '肩颈训练语音'
+        : pack.local ? '本地导入演示'
+        : pack.desc ? pack.desc
+        : pack.styleMode==='flirt' ? '挑逗互动 · 离线包（生成后可试听）'
+        : pack.coach ? '肩颈保健与 PC 肌共用' : '内置离线';
       label.append(node('strong', pack.emoji + ' ' + pack.title),
-        node('p',shoulderSheet?'肩颈训练语音'
-          :pack.local?'本地导入演示':pack.coach?'肩颈保健与 PC 肌共用':'内置离线','muted'));
+        node('p', subtitle, 'muted'));
       const controls = node('div', '', 'controls');
       if (!pack.local) {
         const listen = event=>auditionVoice(pack,event.currentTarget);
