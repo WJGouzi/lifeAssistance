@@ -929,7 +929,7 @@ private fun DietProfileView(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(group.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        // 烹饪难度不提供新增按钮；其他新增按钮纯图标无文字
+                        // 新增按钮纯图标无文字
                         if (group.allowAdd) {
                             IconButton(onClick = {
                                 addText = ""
@@ -946,7 +946,6 @@ private fun DietProfileView(
                                 DietProfileGroup.GOALS -> option in profile.goals
                                 DietProfileGroup.RESTRICTIONS -> option in profile.restrictions
                                 DietProfileGroup.SERVINGS -> profile.servings == option
-                                DietProfileGroup.DIFFICULTIES -> profile.difficulty == option
                             }
                             Surface(
                                 modifier = Modifier.combinedClickable(

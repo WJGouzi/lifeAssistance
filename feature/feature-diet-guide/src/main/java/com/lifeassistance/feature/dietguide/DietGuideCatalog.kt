@@ -132,7 +132,6 @@ object DietGuideCatalog {
             "乳糖不耐", "不吃辣", "不吃牛羊肉", "少油少煎",
         ),
         DietProfileGroup.SERVINGS to listOf("1 人食", "2–4 人家庭", "4–6 人聚餐"),
-        DietProfileGroup.DIFFICULTIES to listOf("快手≤20分", "家常30–40分", "不限时长"),
     )
 
     val DEFAULT_TIPS: List<Triple<List<String>, String, Int>> = listOf(
@@ -706,8 +705,6 @@ object DietRuleEngine {
                 if (gCore.isNotEmpty() && hay.contains(gCore)) score += 2
             }
         }
-        if (profile.difficulty.contains("快手") && recipe.minutes <= 20) score += 2
-        else if (profile.difficulty.contains("家常") && recipe.minutes <= 40) score += 1
         return score
     }
 
@@ -835,14 +832,22 @@ object DietRuleEngine {
                 else -> effectivePool
             }
 
+            // 优先补齐本餐尚未覆盖的核心类别（蛋白 / 蔬菜），确保每餐营养结构均衡
+            val missingCore = setOf(FoodCategory.PROTEIN, FoodCategory.VEGETABLE) - coveredCategories
+            val diversityPreferred = if (scope == "main" && missingCore.isNotEmpty()) {
+                finalPool.filter { (_, audit) -> audit.categories.any { it in missingCore } }.ifEmpty { finalPool }
+            } else {
+                finalPool
+            }
+
             // 权重 = 风险权重（LOW=100, MEDIUM=35, HIGH兜底=10）+ 多样性与地域细分加权
-            val weighted = finalPool.map { (recipe, audit) ->
+            val weighted = diversityPreferred.map { (recipe, audit) ->
                 val riskW = when (audit.riskLevel) {
                     RiskLevel.LOW -> 100
                     RiskLevel.MEDIUM -> 35
                     else -> 10
                 }
-                val diversityBonus = audit.categories.count { it !in coveredCategories } * 18
+                val diversityBonus = audit.categories.count { it !in coveredCategories } * 20
                 val regionBonus = regionMatchTier(recipe, profile.region) * 10
                 val score = riskW + diversityBonus + regionBonus
                 recipe to score

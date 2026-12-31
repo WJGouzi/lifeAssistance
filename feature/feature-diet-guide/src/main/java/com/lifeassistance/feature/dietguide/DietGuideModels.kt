@@ -106,7 +106,6 @@ enum class DietProfileGroup(val key: String, val title: String, val allowAdd: Bo
     GOALS("goals", "健康诉求", true, true),
     RESTRICTIONS("restrictions", "忌口与过敏源", true, true),
     SERVINGS("servings", "用餐人数", true, false),
-    DIFFICULTIES("difficulties", "烹饪难度", false, false),
 }
 
 enum class DietGuideTab(val label: String) {

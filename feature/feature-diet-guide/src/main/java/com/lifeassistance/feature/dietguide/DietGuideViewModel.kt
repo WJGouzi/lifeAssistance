@@ -262,7 +262,6 @@ class DietGuideViewModel @Inject constructor(
                     DietProfileGroup.GOALS -> p.copy(goals = if (value in p.goals) p.goals - value else p.goals + value)
                     DietProfileGroup.RESTRICTIONS -> p.copy(restrictions = if (value in p.restrictions) p.restrictions - value else p.restrictions + value)
                     DietProfileGroup.SERVINGS -> p.copy(servings = value)
-                    DietProfileGroup.DIFFICULTIES -> p.copy(difficulty = value)
                 }
                 payload.copy(profile = updated)
             }
@@ -285,7 +284,6 @@ class DietGuideViewModel @Inject constructor(
                     DietProfileGroup.GOALS -> baseUpdated.copy(goals = (baseUpdated.goals + clean).distinct())
                     DietProfileGroup.RESTRICTIONS -> baseUpdated.copy(restrictions = (baseUpdated.restrictions + clean).distinct())
                     DietProfileGroup.SERVINGS -> baseUpdated.copy(servings = clean)
-                    DietProfileGroup.DIFFICULTIES -> baseUpdated.copy(difficulty = clean)
                 }
                 payload.copy(profile = selectedUpdated)
             }
@@ -309,7 +307,6 @@ class DietGuideViewModel @Inject constructor(
                     DietProfileGroup.GOALS -> baseUpdated.copy(goals = baseUpdated.goals - value)
                     DietProfileGroup.RESTRICTIONS -> baseUpdated.copy(restrictions = baseUpdated.restrictions - value)
                     DietProfileGroup.SERVINGS -> if (baseUpdated.servings == value) baseUpdated.copy(servings = remaining.firstOrNull().orEmpty()) else baseUpdated
-                    DietProfileGroup.DIFFICULTIES -> if (baseUpdated.difficulty == value) baseUpdated.copy(difficulty = remaining.firstOrNull().orEmpty()) else baseUpdated
                 }
                 payload.copy(profile = cleaned)
             }

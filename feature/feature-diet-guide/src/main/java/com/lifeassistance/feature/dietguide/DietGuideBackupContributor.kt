@@ -32,7 +32,6 @@ class DietGuideBackupContributor @Inject constructor(
             appendLine("- 健康诉求：${payload.profile.goals.joinToString("、").ifBlank { "未设置" }}")
             appendLine("- 忌口过敏源：${payload.profile.restrictions.joinToString("、").ifBlank { "无" }}")
             appendLine("- 用餐人数：${payload.profile.servings}")
-            appendLine("- 烹饪难度：${payload.profile.difficulty}")
             appendLine("- 收藏菜谱数：${payload.favorites.size}")
             appendLine("- 历史盲盒天数：${payload.savedDays.size}")
             appendLine("- 本地新增常识类别条数：${payload.customKnowledge.size}")
