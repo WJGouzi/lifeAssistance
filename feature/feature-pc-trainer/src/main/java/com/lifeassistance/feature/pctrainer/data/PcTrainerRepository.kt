@@ -146,6 +146,36 @@ data class StageTimingAdjustment(
 )
 
 @Serializable
+data class PlanProgress(
+    val startedDateIso: String? = null,
+    val completedDatesIso: Set<String> = emptySet(),
+    val completedRounds: Int = 0,
+    val lastCompletedRoundDateIso: String? = null,
+    val timingAdjustment: StageTimingAdjustment? = null,
+    val lastRpeLabel: String? = null,
+) {
+    val completedDaysCount: Int
+        get() = completedDatesIso.size
+
+    fun completedDaysFor(totalDays: Int): Int =
+        completedDaysCount.coerceAtMost(totalDays)
+
+    fun isCurrentRoundCompleted(totalDays: Int): Boolean =
+        totalDays > 0 && completedDaysCount >= totalDays
+}
+
+@Serializable
+data class TrainingHistoryRecord(
+    val planId: String,
+    val planName: String,
+    val roundNumber: Int,
+    val dayNumber: Int,
+    val dateIso: String,
+    val rpeLabel: String,
+    val completedRound: Boolean = false,
+)
+
+@Serializable
 data class PcTrainerState(
     val activePlanId: String? = null,
     val planStartDateIso: String? = null,
@@ -170,6 +200,8 @@ data class PcTrainerState(
     val customPlans: Map<String, CustomTrainingSettings> = emptyMap(),
     val hasLegacyCustomSettings: Boolean = false,
     val timingAdjustment: StageTimingAdjustment? = null,
+    val planProgress: Map<String, PlanProgress> = emptyMap(),
+    val trainingHistory: List<TrainingHistoryRecord> = emptyList(),
     @Transient val profileGender: ProfileGender? = null,
     @Transient internal val lastStartedDay: Long? = null,
 ) {
@@ -202,16 +234,46 @@ data class PcTrainerState(
     fun customReminderEnabled(time: String): Boolean =
         time in customReminderTimes && time !in disabledCustomReminderTimes
 
-    fun completedDaysFor(plan: TrainingPlan): Int = trainedDaysCount.coerceAtMost(plan.totalDays)
+    fun progressFor(planId: String): PlanProgress {
+        planProgress[planId]?.let { return it }
+        if (activePlanId == planId) {
+            val start = planStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val legacyDates = if (start != null) {
+                completedDatesIso.filterTo(mutableSetOf()) { iso ->
+                    val d = runCatching { LocalDate.parse(iso) }.getOrNull()
+                    d != null && !d.isBefore(start)
+                }
+            } else {
+                completedDatesIso
+            }
+            if (legacyDates.isNotEmpty() || planStartDateIso != null || timingAdjustment != null || lastRpeLabel != null) {
+                return PlanProgress(
+                    startedDateIso = planStartDateIso,
+                    completedDatesIso = legacyDates,
+                    timingAdjustment = timingAdjustment?.takeIf { it.planId == planId },
+                    lastRpeLabel = lastRpeLabel,
+                )
+            }
+        }
+        return PlanProgress()
+    }
+
+    fun progressFor(plan: TrainingPlan): PlanProgress {
+        planProgress[plan.id]?.let { return it }
+        val activeId = activePlanId
+        if (activeId == plan.id || activeId == plan.familyId) {
+            return progressFor(activeId)
+        }
+        return PlanProgress()
+    }
+
+    fun completedDaysFor(plan: TrainingPlan): Int =
+        progressFor(plan).completedDaysFor(plan.totalDays)
 
     val trainedDaysCount: Int
         get() {
-            val start = planStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                ?: return completedDatesIso.size
-            return completedDatesIso.count { iso ->
-                val d = runCatching { LocalDate.parse(iso) }.getOrNull()
-                d != null && !d.isBefore(start)
-            }
+            val activeId = activePlanId ?: return 0
+            return progressFor(activeId).completedDaysCount
         }
 }
 
@@ -236,6 +298,8 @@ class PcTrainerRepository @Inject constructor(
     private val keyRpeDelta = intPreferencesKey("rpe_delta_sec")
     private val keyTimingAdjustment = stringPreferencesKey("timing_adjustment")
     private val keyLastRpe = stringPreferencesKey("last_rpe_label")
+    private val keyPlanProgress = stringPreferencesKey("plan_progress_map")
+    private val keyTrainingHistory = stringPreferencesKey("training_history_list")
     private val keyCustomContract = intPreferencesKey("custom_contract_sec")
     private val keyCustomRelax = intPreferencesKey("custom_relax_sec")
     private val keyCustomSets = intPreferencesKey("custom_sets")
@@ -776,9 +840,41 @@ class PcTrainerRepository @Inject constructor(
             timingAdjustment = prefs[keyTimingAdjustment]?.let { value ->
                 runCatching { backupJson.decodeFromString<StageTimingAdjustment>(value) }.getOrNull()
             },
+            planProgress = prefs[keyPlanProgress]?.let { value ->
+                runCatching { backupJson.decodeFromString<Map<String, PlanProgress>>(value) }.getOrDefault(emptyMap())
+            }.orEmpty(),
+            trainingHistory = prefs[keyTrainingHistory]?.let { value ->
+                runCatching { backupJson.decodeFromString<List<TrainingHistoryRecord>>(value) }.getOrDefault(emptyList())
+            }.orEmpty(),
             profileGender = gender,
             lastStartedDay = prefs[keyLastStartedDay],
         )
+    }
+
+    private fun readPlanProgressMap(prefs: Preferences): Map<String, PlanProgress> =
+        prefs[keyPlanProgress]?.let { value ->
+            runCatching { backupJson.decodeFromString<Map<String, PlanProgress>>(value) }.getOrDefault(emptyMap())
+        }.orEmpty()
+
+    private fun readTrainingHistory(prefs: Preferences): List<TrainingHistoryRecord> =
+        prefs[keyTrainingHistory]?.let { value ->
+            runCatching { backupJson.decodeFromString<List<TrainingHistoryRecord>>(value) }.getOrDefault(emptyList())
+        }.orEmpty()
+
+    private fun savePlanProgressMap(prefs: MutablePreferences, map: Map<String, PlanProgress>) {
+        prefs[keyPlanProgress] = backupJson.encodeToString(map)
+    }
+
+    private fun saveTrainingHistory(prefs: MutablePreferences, list: List<TrainingHistoryRecord>) {
+        prefs[keyTrainingHistory] = backupJson.encodeToString(list)
+    }
+
+    private fun syncLegacyFieldsFromProgress(prefs: MutablePreferences, progress: PlanProgress) {
+        if (progress.startedDateIso == null) prefs.remove(keyPlanStartDate) else prefs[keyPlanStartDate] = progress.startedDateIso
+        if (progress.timingAdjustment == null) prefs.remove(keyTimingAdjustment)
+        else prefs[keyTimingAdjustment] = backupJson.encodeToString(progress.timingAdjustment)
+        if (progress.lastRpeLabel == null) prefs.remove(keyLastRpe) else prefs[keyLastRpe] = progress.lastRpeLabel
+        prefs.remove(keyRpeDelta)
     }
 
     val state: Flow<PcTrainerState> = combine(context.pcTrainerDataStore.data, profilePreferences.gender) { prefs, gender ->
@@ -810,6 +906,26 @@ class PcTrainerRepository @Inject constructor(
             if (snapshot.completedDatesIso.isNotEmpty()) {
                 appendLine()
                 snapshot.completedDatesIso.sorted().forEach { appendLine("- $it") }
+            }
+            val finishedRounds = snapshot.planProgress.filterValues { it.completedRounds > 0 }
+            if (finishedRounds.isNotEmpty()) {
+                appendLine()
+                appendLine("## 已完成轮次")
+                appendLine()
+                finishedRounds.forEach { (id, prog) ->
+                    val label = plansById[id]?.name ?: id
+                    val latest = prog.lastCompletedRoundDateIso?.let { "（最近 $it）" }.orEmpty()
+                    appendLine("- ${escapeMarkdown(label)}：${prog.completedRounds} 轮$latest")
+                }
+            }
+            if (snapshot.trainingHistory.isNotEmpty()) {
+                appendLine()
+                appendLine("## 训练历史明细")
+                appendLine()
+                snapshot.trainingHistory.sortedByDescending { it.dateIso }.take(100).forEach { record ->
+                    val roundDone = if (record.completedRound) " · 本轮完结" else ""
+                    appendLine("- ${record.dateIso} · ${escapeMarkdown(record.planName)} · 第 ${record.roundNumber} 轮第 ${record.dayNumber} 天（${escapeMarkdown(record.rpeLabel)}）$roundDone")
+                }
             }
             appendLine()
             appendLine("## 训练设置")
@@ -855,6 +971,12 @@ class PcTrainerRepository @Inject constructor(
         require(saved.activePlanId == null || saved.activePlanId in plansById)
         saved.planStartDateIso?.let { LocalDate.parse(it) }
         saved.completedDatesIso.forEach { LocalDate.parse(it) }
+        saved.planProgress.values.forEach { prog ->
+            prog.startedDateIso?.let { LocalDate.parse(it) }
+            prog.completedDatesIso.forEach { LocalDate.parse(it) }
+            prog.lastCompletedRoundDateIso?.let { LocalDate.parse(it) }
+        }
+        saved.trainingHistory.forEach { LocalDate.parse(it.dateIso) }
         (saved.customReminderTimes + listOf(saved.morningReminderTime, saved.noonReminderTime, saved.nightReminderTime))
             .forEach { LocalTime.parse(it) }
         context.pcTrainerDataStore.edit { prefs ->
@@ -866,6 +988,16 @@ class PcTrainerRepository @Inject constructor(
             val adjustment = saved.timingAdjustment?.takeIf { it.planId == saved.activePlanId }
             if (adjustment == null) prefs.remove(keyTimingAdjustment)
             else prefs[keyTimingAdjustment] = backupJson.encodeToString(adjustment)
+            val importedProgress = saved.planProgress.filterKeys { it in plansById }.toMutableMap()
+            val activeId = saved.activePlanId
+            if (activeId != null && activeId !in importedProgress) {
+                val migrated = saved.progressFor(activeId)
+                if (migrated != PlanProgress()) {
+                    importedProgress[activeId] = migrated
+                }
+            }
+            savePlanProgressMap(prefs, importedProgress)
+            saveTrainingHistory(prefs, saved.trainingHistory)
             val legacyCustomSettings = saved.legacyCustomSettings
             if (legacyCustomSettings != null) {
                 saveCustomSettings(prefs, "custom", legacyCustomSettings.withinEditableRange())
@@ -924,17 +1056,17 @@ class PcTrainerRepository @Inject constructor(
     }
 
     private fun baseStageFor(state: PcTrainerState, plan: TrainingPlan): PlanStage {
-        val currentDay = (state.trainedDaysCount + 1).coerceIn(1, plan.totalDays)
+        val currentDay = (state.completedDaysFor(plan) + 1).coerceIn(1, plan.totalDays)
         return plan.stages.firstOrNull { currentDay in it.dayStart..it.dayEnd } ?: plan.stages.last()
     }
 
     private fun feedbackOffsets(state: PcTrainerState, plan: TrainingPlan, stage: PlanStage): Map<String, Int> {
-        if (state.activePlanId != plan.id && state.activePlanId != plan.familyId) return emptyMap()
         if (state.profileGender != null && plan.audience != null && state.profileGender != plan.audience) return emptyMap()
 
-        val saved = state.timingAdjustment
-        val offsets = saved?.takeIf { it.planId == plan.id && it.stageStartDay == stage.dayStart }?.offsets.orEmpty()
-        val legacyOffset = state.rpeDeltaSec.takeIf { saved == null && !plan.isCustom } ?: 0
+        val progress = state.progressFor(plan)
+        val saved = progress.timingAdjustment ?: state.timingAdjustment?.takeIf { it.planId == plan.id || it.planId == plan.familyId }
+        val offsets = saved?.takeIf { (it.planId == plan.id || it.planId == plan.familyId) && it.stageStartDay == stage.dayStart }?.offsets.orEmpty()
+        val legacyOffset = state.rpeDeltaSec.takeIf { saved == null && !plan.isCustom && (state.activePlanId == plan.id || state.activePlanId == plan.familyId) } ?: 0
         return buildMap {
             for (exercise in stage.exercises) {
                 val offset = exercise.limitFeedbackOffset(offsets[exercise.name] ?: legacyOffset, plan.feedbackMaxSeconds)
@@ -973,57 +1105,146 @@ class PcTrainerRepository @Inject constructor(
             context.pcTrainerDataStore.edit { prefs ->
                 if (!matchesProfile(planId)) return@edit
                 allowed = true
-                val currentId = prefs[keyPlanId]
+                val before = readState(prefs)
+                val currentId = before.activePlanId
+                val progressMap = readPlanProgressMap(prefs).toMutableMap()
+
                 if (customSettings != null) {
                     val settings = customSettings.withinEditableRange()
-                    if (currentId == planId) {
-                        val previous = readState(prefs).customSettings(planId)
-                        if (previous.contractSec != settings.contractSec || previous.relaxSec != settings.relaxSec) {
+                    val previous = before.customSettings(planId)
+                    if (previous.contractSec != settings.contractSec || previous.relaxSec != settings.relaxSec) {
+                        val existing = progressMap[planId] ?: before.progressFor(planId)
+                        val cleared = existing.copy(timingAdjustment = null, lastRpeLabel = null)
+                        progressMap[planId] = cleared
+                        if (currentId == planId) {
                             clearTimingFeedback(prefs)
                         }
                     }
                     saveCustomSettings(prefs, planId, settings)
                 }
 
-                if (currentId == planId) return@edit
-                prefs[keyPlanId] = planId
-                if (currentId == plan.familyId) return@edit
+                // Snapshot outgoing plan's progress so switching away never loses unfinished progress
+                if (currentId != null && currentId != planId) {
+                    val outgoingProgress = before.progressFor(currentId)
+                    if (outgoingProgress != PlanProgress() || currentId in progressMap) {
+                        progressMap[currentId] = outgoingProgress
+                    }
+                }
 
-                prefs[keyPlanStartDate] = todayIso
-                clearTimingFeedback(prefs)
+                val targetProgress = when {
+                    planId in progressMap -> progressMap.getValue(planId)
+                    currentId == plan.familyId -> before.progressFor(currentId).let { carried ->
+                        carried.copy(
+                            timingAdjustment = carried.timingAdjustment?.copy(planId = planId),
+                        )
+                    }
+                    else -> PlanProgress(startedDateIso = todayIso)
+                }
+                progressMap[planId] = targetProgress
+                savePlanProgressMap(prefs, progressMap)
+
+                prefs[keyPlanId] = planId
+                syncLegacyFieldsFromProgress(prefs, targetProgress)
             }
             allowed
         }
     }
 
     /**
-     * Resets the progress of the currently active training plan back to Day 1 (0%):
-     * clears completed check-ins belonging to the current plan period (including today),
-     * resets planStartDate to today, and clears RPE adaptive delta/feedback.
+     * Resets ONLY the current round's unfinished progress for the active plan back to Day 1 (0%):
+     * preserves completedRounds, lastCompletedRoundDateIso, all other plans' progress, and all trainingHistory.
      */
     suspend fun resetActivePlanProgress() {
         val task = visibility.tryStartTask(key) ?: return
         task.use {
-            val today = LocalDate.now()
-            val todayIso = today.toString()
+            val todayIso = LocalDate.now().toString()
             context.pcTrainerDataStore.edit { prefs ->
-                if (!matchesProfile(prefs[keyPlanId])) return@edit
-                val oldStart = prefs[keyPlanStartDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                val existingDates = prefs[keyCompletedDates] ?: emptySet()
-                val remainingDates = existingDates.filterTo(mutableSetOf()) { iso ->
-                    val d = runCatching { LocalDate.parse(iso) }.getOrNull()
-                    if (d == null) {
-                        false
-                    } else if (oldStart != null) {
-                        d.isBefore(oldStart) && d != today
-                    } else {
-                        false
-                    }
-                }
-                prefs[keyCompletedDates] = remainingDates
-                prefs[keyPlanStartDate] = todayIso
-                clearTimingFeedback(prefs)
+                val activeId = prefs[keyPlanId] ?: return@edit
+                if (!matchesProfile(activeId)) return@edit
+                val before = readState(prefs)
+                val progressMap = readPlanProgressMap(prefs).toMutableMap()
+                val current = before.progressFor(activeId)
+                val resetProgress = current.copy(
+                    startedDateIso = todayIso,
+                    completedDatesIso = emptySet(),
+                    timingAdjustment = null,
+                    lastRpeLabel = null,
+                )
+                progressMap[activeId] = resetProgress
+                savePlanProgressMap(prefs, progressMap)
+                syncLegacyFieldsFromProgress(prefs, resetProgress)
             }
+        }
+    }
+
+    /**
+     * Starts the next round for a plan whose current round is complete.
+     * Clears only the current round check-ins and timing adjustments while keeping completedRounds and trainingHistory.
+     */
+    suspend fun startNextRound(planId: String): Boolean {
+        val plan = plansById[planId] ?: return false
+        val task = visibility.tryStartTask(key) ?: return false
+        return task.use {
+            val todayIso = LocalDate.now().toString()
+            var started = false
+            context.pcTrainerDataStore.edit { prefs ->
+                if (!matchesProfile(planId)) return@edit
+                val before = readState(prefs)
+                val progressMap = readPlanProgressMap(prefs).toMutableMap()
+                val current = before.progressFor(planId)
+                if (!current.isCurrentRoundCompleted(plan.totalDays)) return@edit
+                val nextRoundProgress = current.copy(
+                    startedDateIso = todayIso,
+                    completedDatesIso = emptySet(),
+                    completedRounds = current.completedRounds.coerceAtLeast(1),
+                    timingAdjustment = null,
+                    lastRpeLabel = null,
+                )
+                progressMap[planId] = nextRoundProgress
+                savePlanProgressMap(prefs, progressMap)
+                if (prefs[keyPlanId] == planId) {
+                    syncLegacyFieldsFromProgress(prefs, nextRoundProgress)
+                }
+                started = true
+            }
+            started
+        }
+    }
+
+    /**
+     * Debug-only helper to jump a plan's current round to a target day count (e.g. Day 12).
+     * Never exposed in Release builds.
+     */
+    suspend fun debugJumpToDay(planId: String, targetDays: Int): Boolean {
+        val plan = plansById[planId] ?: return false
+        val task = visibility.tryStartTask(key) ?: return false
+        return task.use {
+            var updated = false
+            context.pcTrainerDataStore.edit { prefs ->
+                if (!matchesProfile(planId)) return@edit
+                val clamped = targetDays.coerceIn(0, plan.totalDays)
+                val today = LocalDate.now()
+                val dates = (clamped downTo 1).map { offset ->
+                    today.minusDays(offset.toLong()).toString()
+                }.toSet()
+                val startIso = if (clamped > 0) today.minusDays(clamped.toLong()).toString() else today.toString()
+                val before = readState(prefs)
+                val progressMap = readPlanProgressMap(prefs).toMutableMap()
+                val current = before.progressFor(planId)
+                val jumped = current.copy(
+                    startedDateIso = startIso,
+                    completedDatesIso = dates,
+                    completedRounds = if (clamped >= plan.totalDays && current.completedRounds == 0) 1 else current.completedRounds,
+                    lastCompletedRoundDateIso = if (clamped >= plan.totalDays) today.toString() else current.lastCompletedRoundDateIso,
+                )
+                progressMap[planId] = jumped
+                savePlanProgressMap(prefs, progressMap)
+                prefs[keyPlanId] = planId
+                prefs[keyCompletedDates] = (prefs[keyCompletedDates] ?: emptySet()) + dates
+                syncLegacyFieldsFromProgress(prefs, jumped)
+                updated = true
+            }
+            updated
         }
     }
 
@@ -1038,17 +1259,37 @@ class PcTrainerRepository @Inject constructor(
         context.pcTrainerDataStore.edit { prefs ->
             if (prefs[keyPlanId] != planId || !matchesProfile(planId)) return@edit
             val before = readState(prefs)
-            val after = before.copy(completedDatesIso = before.completedDatesIso + todayIso)
             val plan = resolvePlan(before, planId)
-            val currentStage = baseStageFor(before, plan)
-            val nextStage = baseStageFor(after, plan)
+            val currentProgress = before.progressFor(planId)
+            val wasCompleted = currentProgress.isCurrentRoundCompleted(plan.totalDays)
+            val updatedDates = currentProgress.completedDatesIso + todayIso
+            val justCompletedRound = !wasCompleted && updatedDates.size >= plan.totalDays
+            val newCompletedRounds = if (justCompletedRound) currentProgress.completedRounds + 1 else currentProgress.completedRounds
+            val roundNumber = if (justCompletedRound) newCompletedRounds else currentProgress.completedRounds + 1
+            val dayNumber = updatedDates.size.coerceAtMost(plan.totalDays)
+
+            val tempProgressBefore = currentProgress
+            val tempProgressAfter = currentProgress.copy(
+                startedDateIso = currentProgress.startedDateIso ?: todayIso,
+                completedDatesIso = updatedDates,
+            )
+            val stateBefore = before.copy(
+                planProgress = before.planProgress + (planId to tempProgressBefore),
+                completedDatesIso = before.completedDatesIso + currentProgress.completedDatesIso,
+            )
+            val stateAfter = before.copy(
+                planProgress = before.planProgress + (planId to tempProgressAfter),
+                completedDatesIso = before.completedDatesIso + todayIso,
+            )
+            val currentStage = baseStageFor(stateBefore, plan)
+            val nextStage = baseStageFor(stateAfter, plan)
             val delta = when (rpeLevel) {
                 0 -> 1
                 2 -> -1
                 else -> 0
             }
             val previous = if (currentStage.dayStart == nextStage.dayStart) {
-                feedbackOffsets(before, plan, currentStage)
+                feedbackOffsets(stateBefore, plan, currentStage)
             } else {
                 emptyMap()
             }
@@ -1058,10 +1299,8 @@ class PcTrainerRepository @Inject constructor(
                     if (offset != 0) put(exercise.name, offset)
                 }
             }
-            prefs[keyCompletedDates] = after.completedDatesIso
-            prefs.remove(keyRpeDelta)
-            prefs[keyTimingAdjustment] = backupJson.encodeToString(StageTimingAdjustment(planId, nextStage.dayStart, nextOffsets))
-            prefs[keyLastRpe] = when {
+            val nextAdjustment = StageTimingAdjustment(planId, nextStage.dayStart, nextOffsets)
+            val rpeSummary = when {
                 nextStage.exercises.none { it.acceptsTimingFeedback } -> "已记录体感，下次按课表节拍训练"
                 delta == 0 && nextStage.dayStart != currentStage.dayStart -> "已记录体感，下次按新阶段基础节拍训练"
                 delta == 0 -> "上次体感刚刚好，保持当前调整"
@@ -1070,6 +1309,39 @@ class PcTrainerRepository @Inject constructor(
                 delta > 0 -> "上次体感偏轻松，已按范围延长下次主练节拍"
                 else -> "上次体感偏吃力，已按范围缩短下次主练节拍"
             }
+            val rpeShortLabel = when (rpeLevel) {
+                0 -> "偏轻松"
+                2 -> "偏吃力"
+                else -> "刚刚好"
+            }
+
+            val updatedProgress = tempProgressAfter.copy(
+                completedRounds = newCompletedRounds,
+                lastCompletedRoundDateIso = if (justCompletedRound) todayIso else currentProgress.lastCompletedRoundDateIso,
+                timingAdjustment = nextAdjustment,
+                lastRpeLabel = rpeSummary,
+            )
+            val progressMap = readPlanProgressMap(prefs).toMutableMap()
+            progressMap[planId] = updatedProgress
+            savePlanProgressMap(prefs, progressMap)
+
+            val history = readTrainingHistory(prefs).toMutableList()
+            history.removeAll { it.planId == planId && it.roundNumber == roundNumber && it.dateIso == todayIso }
+            history.add(
+                TrainingHistoryRecord(
+                    planId = planId,
+                    planName = plan.tabLabel,
+                    roundNumber = roundNumber,
+                    dayNumber = dayNumber,
+                    dateIso = todayIso,
+                    rpeLabel = rpeShortLabel,
+                    completedRound = justCompletedRound,
+                )
+            )
+            saveTrainingHistory(prefs, history)
+
+            prefs[keyCompletedDates] = stateAfter.completedDatesIso
+            syncLegacyFieldsFromProgress(prefs, updatedProgress)
         }
     }
 

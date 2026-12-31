@@ -711,13 +711,14 @@ fun PcTrainerHomeScreen(
 
     // Secondary confirmation dialog for resetting active training plan progress
     if (showResetProgressConfirmDialog && plan != null) {
+        val completedRounds = state.pcState.progressFor(plan).completedRounds
         AlertDialog(
             onDismissRequest = { showResetProgressConfirmDialog = false },
-            title = { Text("确认重置训练进度？") },
+            title = { Text("确认重置本轮进度？") },
             text = {
                 Text(
-                    "将清空当前计划「${plan.name}」已累计的 $trainedDays/${plan.totalDays} 天进度、" +
-                        "本周期打卡记录及 RPE 自适应调整，并从第 1 天重新开始。此操作不可撤销。"
+                    "仅清空「${plan.name}」本轮已累计的 $trainedDays/${plan.totalDays} 天进度及体感微调，" +
+                        "历史训练记录与已完成的 $completedRounds 轮不会删除。"
                 )
             },
             confirmButton = {
@@ -726,7 +727,7 @@ fun PcTrainerHomeScreen(
                         showResetProgressConfirmDialog = false
                         scope.launch {
                             viewModel.resetActivePlanProgress()
-                            snackbarHostState.showSnackbar("已重置「${plan.name}」的训练进度")
+                            snackbarHostState.showSnackbar("已重置本轮进度（历史记录与完成轮次已保留）")
                         }
                     },
                 ) {
