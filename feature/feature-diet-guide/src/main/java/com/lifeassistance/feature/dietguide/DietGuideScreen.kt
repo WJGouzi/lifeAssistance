@@ -395,6 +395,8 @@ private fun DietBoxTab(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth(),
                     pageSpacing = 12.dp,
+                    verticalAlignment = Alignment.Top,
+                    key = { page -> dishIds[page] },
                 ) { page ->
                     val recipe = state.findRecipe(dishIds[page])
                     if (recipe != null) {
