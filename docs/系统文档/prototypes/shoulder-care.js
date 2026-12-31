@@ -540,7 +540,11 @@ const shoulderCare = (() => {
   function readShoulderReminders() {
     const saved=restore('shoulder-reminder-list',null);
     if (Array.isArray(saved)) return saved;
-    const defaults=defaultReminders.map(item=>({...item}));
+    const defaults=[
+      {id:'default_morning',title:'上午肩颈活动',time:'10:30',enabled:false},
+      {id:'default_afternoon',title:'下午肩颈放松',time:'15:30',enabled:false},
+      {id:'default_evening',title:'晚间舒展放松',time:'20:30',enabled:false}
+    ];
     const time=restore('shoulder-reminder-time',null);
     const enabled=restore('shoulder-reminder',false);
     if (time||enabled) {
@@ -557,8 +561,8 @@ const shoulderCare = (() => {
     if (!reminderTimes.some(item=>item.enabled)) byId('sim-shoulder-notification').hidden=true;
   }
 
-  function reminderList(returnTo) {
-    show('reminders','训练定时提醒',returnTo);
+  function reminderList(returnTo=()=>settings()) {
+    show('reminders','活动提醒',returnTo);
     const list=node('div','','reminder-list');
     for (const reminder of [...reminderTimes].sort((a,b)=>a.time.localeCompare(b.time))) {
       list.append(createReminderCell(reminder,{
@@ -576,11 +580,12 @@ const shoulderCare = (() => {
     hint.id='shoulder-reminder-hint';
     hint.hidden=reminderPermission;
     content().append(list,hint);
-    action('添加提醒时间',()=>editReminder(null,returnTo));
+    footer().hidden=false;
+    footer().append(button('＋ 添加提醒时间',()=>editReminder(null,returnTo),'cta-btn'));
   }
 
   function editReminder(reminder,returnTo) {
-    openReminderPicker(reminder,{onTime:(time,title)=>{
+    openReminderPicker(reminder,{defaultTitle:'肩颈活动提醒',onTime:(time,title)=>{
       if (reminderTimes.some(item=>item.id!==reminder?.id&&item.time===time)) return '该时刻已有提醒，请选择其他时间。';
       if (reminder) Object.assign(reminder,{time,title});
       else reminderTimes.push({id:'custom-'+Date.now(),title,time,enabled:true});
@@ -835,7 +840,7 @@ const shoulderCare = (() => {
     const token=++pcGeneration;
     shoulderPlayer.sequence(keys[session.phase],()=>pcGeneration===token&&pcSession===session,'pc').catch(()=>{});
   }
-  return {page,init,open,home,back,exit,settings,renderRoleSettings,openRoleSettings,returnFromRoleSettings,openRoleModal,closeRoleModal,closeRefsModal,refreshVoice,trainingVoiceId,active,pause,toggleLock,simulateReminder,toggleReminderPermission,setFailure,
+  return {page,init,open,home,back,exit,settings,reminderList,renderRoleSettings,openRoleSettings,returnFromRoleSettings,openRoleModal,closeRoleModal,closeRefsModal,refreshVoice,trainingVoiceId,active,pause,toggleLock,simulateReminder,toggleReminderPermission,setFailure,
     observePc};
 })();
 function openRoleSettings(parent='page-sys-settings') { shoulderCare.openRoleSettings(parent); }

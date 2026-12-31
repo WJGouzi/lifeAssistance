@@ -19,7 +19,24 @@ val secrets = Properties().apply {
 fun buildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-val kbToken = secrets.getProperty("KB_MOBILE_TOKEN", "").trim()
+// Worktrees share the device credential unless a local value explicitly overrides it.
+val kbToken = secrets.getProperty("KB_MOBILE_TOKEN")?.trim() ?: run {
+    val shared = File(System.getProperty("user.home"), ".android/lifetools/knowledgebase.properties")
+    val properties = Properties()
+    if (shared.isFile) shared.inputStream().use { properties.load(it) }
+    properties.getProperty("KB_MOBILE_TOKEN", "").trim()
+}
+
+if (!kbToken.matches(Regex("[A-Za-z0-9._~+/=-]{20,256}"))) {
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            throw GradleException(
+                "知序缺少有效的 KB_MOBILE_TOKEN，请配置 secrets.properties 或 ~/.android/lifetools/knowledgebase.properties 后重新构建。",
+            )
+        }
+    }
+}
+
 val kbDebugBaseUrl = secrets.getProperty("KB_DEBUG_BASE_URL", "https://kb.wjlhm.top").trim()
     .ifEmpty { "https://kb.wjlhm.top" }
 val kbLanUrl = secrets.getProperty("KB_LAN_URL", "").trim()

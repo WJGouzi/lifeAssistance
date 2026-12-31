@@ -1842,3 +1842,63 @@ const builtInVoices = [
     "title": "邻家学姐 · 亲切自然"
   }
 ];
+const flirtBuiltInVoices = [
+  {
+    "id": "xu_ning_flirt_v6",
+    "emoji": "🖤",
+    "name": "许宁 · 撩人版",
+    "title": "许宁 · 反差低语",
+    "styleMode": "flirt",
+    "avatarRole": "xu",
+    "desc": "PC 肌专用 · 只读复用许宁音色参考"
+  },
+  {
+    "id": "yujie_flirt_v6",
+    "emoji": "💋",
+    "name": "御姐风 · 撩人版",
+    "title": "御姐风 · 强支配掌控",
+    "styleMode": "flirt"
+  },
+  {
+    "id": "chunyu_flirt_v6",
+    "emoji": "🌸",
+    "name": "纯欲风 · 撩人版",
+    "title": "纯欲风 · 贴耳粘人",
+    "styleMode": "flirt"
+  },
+  {
+    "id": "sichuan_sweet_flirt_v6",
+    "emoji": "🌶️",
+    "name": "甜美川妹子 · 撩人版",
+    "title": "甜美川妹子 · 泼辣撩骚",
+    "styleMode": "flirt"
+  },
+  {
+    "id": "energetic_f_flirt_v6",
+    "emoji": "🔥",
+    "name": "活力女私教 · 撩人版",
+    "title": "活力女私教 · 狂野激将",
+    "styleMode": "flirt"
+  },
+  {
+    "id": "midnight_flirt_v6",
+    "emoji": "🌙",
+    "name": "深夜助眠风 · 撩人版",
+    "title": "深夜助眠风 · 暗夜耳语",
+    "styleMode": "flirt"
+  },
+  {
+    "id": "taiwan_soft_flirt_v6",
+    "emoji": "🧋",
+    "name": "软糯台腔 · 撩人版",
+    "title": "软糯台腔 · 嗲甜诱惑",
+    "styleMode": "flirt"
+  },
+  {
+    "id": "shaanxi_warm_flirt_v6",
+    "emoji": "🎀",
+    "name": "邻家学姐 · 撩人版",
+    "title": "邻家学姐 · 反差闷骚",
+    "styleMode": "flirt"
+  }
+];

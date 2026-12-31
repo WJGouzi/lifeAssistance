@@ -1,6 +1,6 @@
 package com.lifeassistance.feature.dailybriefing
 
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import com.lifeassistance.core.toolapi.ToolDailySummary
@@ -24,7 +24,7 @@ class DailyBriefingToolPlugin @Inject constructor(
     private val readingPreferences: BriefingReadingPreferences,
     private val visibility: ToolVisibility,
 ) : ToolPlugin {
-    override val id = "daily_briefing"
+    override val id = briefingTool
     override val title = "每日简报"
     override val subtitle = "天气 · 油价 · 新闻 · 科技"
     override val icon = ToolIconType.NEWS
@@ -32,19 +32,33 @@ class DailyBriefingToolPlugin @Inject constructor(
     override val defaultLocked = false
     override val homeCardStyle = ToolHomeCardStyle.Status(footerText = "按计划更新")
 
-    override fun observeDailySummary(): Flow<ToolDailySummary> = readingPreferences.readToday.map { read ->
+    override fun observeDailySummary(): Flow<ToolDailySummary> = readingPreferences.badge.map { badge ->
+        // 已读或尚无简报时角标留空，首页不显示。
         ToolDailySummary(
             toolId = id,
-            badgeText = if (read) "今日已阅" else "今日待阅",
+            badgeText = badge.orEmpty(),
             maskedBadgeText = "就绪",
         )
     }
 
     override fun registerNavGraph(navGraphBuilder: NavGraphBuilder, navController: NavHostController) {
         navGraphBuilder.toolDestination(startRoute, id, visibility, navController) {
-            LaunchedEffect(Unit) { visibility.tryStartTask(id)?.use { readingPreferences.recordOpened() } }
-            DailyBriefingScreen(onExit = { navController.popBackStack() })
+            DailyBriefingScreen(onExit = { navController.popBackStack() }, onViewed = ::markRead)
         }
+        navGraphBuilder.toolDestination("${BriefingLink.route}/{source}/{file}", id, visibility, navController) {
+            val url = remember {
+                val args = navController.currentBackStackEntry?.arguments
+                val source = args?.getString("source").orEmpty()
+                val file = args?.getString("file").orEmpty()
+                val prefix = if (testDirectory.matches(source)) "$source/" else ""
+                if (archiveName.matches(file)) "${latestBriefingUrl}${prefix}archive/$file" else latestBriefingUrl
+            }
+            DailyBriefingScreen(onExit = { navController.popBackStack() }, onViewed = ::markRead, initialUrl = url)
+        }
+    }
+
+    private suspend fun markRead(issue: BriefingIssue) {
+        visibility.tryStartTask(id)?.use { readingPreferences.update(issue, viewed = true) }
     }
 }
 

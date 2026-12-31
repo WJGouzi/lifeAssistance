@@ -24,8 +24,8 @@ android {
         applicationId = "com.wj.personalAssistance"
         minSdk = 28
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.2.3"
+        versionCode = 10
+        versionName = "1.2.3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -105,4 +105,21 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// 直接调用 assembleRelease 也必须经过与打包脚本相同的归集校验。
+val checkReleaseScope by tasks.registering(Exec::class) {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "scripts/交付检查.py", "构建前检查")
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(checkReleaseScope)
+}
+
+val checkDebugBaseline by tasks.registering(Exec::class) {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "scripts/交付检查.py", "基线")
+}
+tasks.matching { it.name == "preDebugBuild" }.configureEach {
+    dependsOn(checkDebugBaseline)
 }

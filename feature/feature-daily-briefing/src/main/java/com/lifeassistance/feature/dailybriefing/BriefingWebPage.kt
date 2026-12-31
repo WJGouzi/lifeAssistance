@@ -6,6 +6,7 @@ import android.net.http.SslError
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JsPromptResult
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -41,16 +42,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import dagger.hilt.android.EntryPointAccessors
+import java.time.LocalTime
 
 internal class BriefingPageState(initialUrl: String? = null) {
     var url by mutableStateOf(initialUrl)
+    var issue by mutableStateOf<BriefingIssue?>(null)
     var title by mutableStateOf<String?>(null)
     var progress by mutableIntStateOf(0)
     var failed by mutableStateOf(false)
     var showWebContent by mutableStateOf(false)
     var webView: WebView? = null
 
+    var timeRequest by mutableStateOf<BriefingTimeRequest?>(null)
+        private set
+    private var timeResult: JsPromptResult? = null
+
+    fun showTimePicker(request: BriefingTimeRequest, result: JsPromptResult) {
+        finishTimePicker()
+        timeRequest = request
+        timeResult = result
+    }
+
+    fun finishTimePicker(time: LocalTime? = null) {
+        val result = timeResult ?: return
+        timeRequest = null
+        timeResult = null
+        if (time == null) result.cancel() else result.confirm(time.toString())
+    }
+
     fun start(url: String) {
+        finishTimePicker()
+        issue = null
         this.url = url
         title = null
         progress = 0
@@ -59,6 +82,8 @@ internal class BriefingPageState(initialUrl: String? = null) {
 
     fun fail(url: String) {
         if (isCurrentPage(url)) {
+            finishTimePicker()
+            issue = null
             failed = true
             progress = 100
             showWebContent = false
@@ -122,7 +147,7 @@ internal fun BriefingWebPage(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                    view.configureForBriefing(state, allowNavigation, openPopup, closePopup)
+                    view.configureForBriefing(state, isMain, allowNavigation, openPopup, closePopup)
                     state.webView = view
                     val transport = popup?.obj as? WebView.WebViewTransport
                     if (transport != null) {
@@ -138,6 +163,7 @@ internal fun BriefingWebPage(
                     view.visibility = if (visible && state.showWebContent) View.VISIBLE else View.INVISIBLE
                 },
                 onRelease = { view ->
+                    state.finishTimePicker()
                     state.webView = null
                     view.stopLoading()
                     view.webChromeClient = null
@@ -197,6 +223,7 @@ internal fun BriefingWebPage(
 @SuppressLint("SetJavaScriptEnabled")
 private fun WebView.configureForBriefing(
     state: BriefingPageState,
+    isMain: Boolean,
     allowNavigation: (String) -> Boolean,
     openPopup: ((Message) -> Boolean)?,
     closePopup: (() -> Unit)?,
@@ -210,6 +237,27 @@ private fun WebView.configureForBriefing(
         useWideViewPort = true
         loadWithOverviewMode = true
         setSupportMultipleWindows(openPopup != null)
+    }
+
+    val scheduleScript by lazy {
+        resources.openRawResource(R.raw.briefing_schedule).bufferedReader().use { it.readText() }
+    }
+    val issueScript by lazy {
+        resources.openRawResource(R.raw.briefing_issue).bufferedReader().use { it.readText() }
+    }
+
+    fun onBriefingVisible(view: WebView, url: String) {
+        if (!isMain || !isBriefingOrigin(url) || !state.isCurrentPage(url) || state.failed) return
+        view.evaluateJavascript(scheduleScript, null)
+        // 正文能读时即可确认版次，无须等下方图片全部下载完成。
+        if (state.issue != null) return
+        view.evaluateJavascript(issueScript) { key ->
+            if (state.webView === view && state.isCurrentPage(url) && !state.failed &&
+                state.isCurrentPage(view.url.orEmpty())
+            ) {
+                BriefingIssue.parse(key?.removeSurrounding("\""))?.let { state.issue = it }
+            }
+        }
     }
 
     webViewClient = object : WebViewClient() {
@@ -245,10 +293,12 @@ private fun WebView.configureForBriefing(
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
+            onBriefingVisible(view, url)
             if (state.isCurrentPage(url) && !state.failed) state.showWebContent = true
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            onBriefingVisible(view, url)
             if (state.isCurrentPage(url) && !state.failed) {
                 state.title = view.title?.takeIf { it.isNotBlank() }
                 state.progress = 100
@@ -258,6 +308,28 @@ private fun WebView.configureForBriefing(
     }
 
     webChromeClient = object : WebChromeClient() {
+        // 通过 WebView 自带的同步输入回调返回时分，不向网页暴露通用原生接口。
+        override fun onJsPrompt(
+            view: WebView,
+            url: String,
+            message: String,
+            defaultValue: String?,
+            result: JsPromptResult,
+        ): Boolean {
+            if (!isMain || !isBriefingOrigin(url) || !isBriefingOrigin(view.url.orEmpty()) ||
+                state.failed || !view.isShown
+            ) return false
+            if (message == "briefing:settingsSaved") {
+                EntryPointAccessors.fromApplication(view.context.applicationContext, BriefingWorkEntry::class.java)
+                    .coordinator().refresh()
+                result.confirm("")
+                return true
+            }
+            val request = briefingTimeRequest(message, defaultValue) ?: return false
+            state.showTimePicker(request, result)
+            return true
+        }
+
         override fun onProgressChanged(view: WebView, newProgress: Int) {
             if (!state.failed) state.progress = newProgress
         }

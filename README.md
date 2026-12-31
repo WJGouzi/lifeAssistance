@@ -2,8 +2,8 @@
 
 内置 PC 肌、每日简报、肩颈保健与知序，支持角色与工具管理、主题、隐私、提醒和备份。
 
-- 稳定版本 · V1.2.3（Git 标签 `v1.2.3`）
-- 开发版本 · V1.2.3.1（`develop`）
+- 稳定版本 · V1.2.3.1（Git 标签 `v1.2.3.1`）
+- 开发版本 · V1.2.3.1（`develop`，封版前校验）
 - 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
 - Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
 - 应用包名 · 正式版 `com.wj.personalAssistance`，测试版 `com.wj.personalAssistance.debug`
@@ -33,22 +33,24 @@ V1.2.2.2 新增「知序」工具模块（`feature-knowledge-base`）并配套 M
 
 V1.2.3 优化每日简报与知序使用体验并固化 Git Flow 封版规范：移除每日简报主页面原生顶栏与工具名称，保留系统安全区使 WebView 全屏铺开（站外文章二级页顶栏与系统返回键逻辑不变）；知序历史抽屉按当前模式隔离展示；并固化 `main`/`develop` 分支基线与封版路径图同步规范。 [每日简报 PRD](./docs/工具文档/每日简报/PRD.md) · [版本记录](./docs/系统文档/Git工作流与版本记录.md#v123-迭代记录)
 
+V1.2.3.1 开发中。PC 肌训练、肩颈保健和 App 内简报共用五行时分滚轮。简报页头显示对应早晚报已保存的计划时刻。简报站的[十二张指标卡](./docs/工具文档/每日简报/PRD.md#正式站四组指标验收)可整组连续滑动，支持查看成都机票、新车和 AI 周榜。首页按当天最新一期判断已阅，新晚报未读时回到「今日待阅」。Mac 核验当期线上归档后，手机联网检查并发出[简报完成通知](./docs/工具文档/每日简报/PRD.md#组装完成通知)。 [全局时间选择器](./docs/系统文档/PRD_V1.0.0.md#全局时间选择器) · [实测截图与原型对照](./docs/系统文档/prototypes/时间选择对照.html)
+
 ## 模块结构
 
 | 模块 | 职责 |
 | --- | --- |
 | `app` | 应用壳、首页、系统设置、角色设置、工具布局、关于页、语音包管理、导航和跨页面训练浮窗 |
-| `core-ui` / `core-tool-api` | 全局主题、角色和性别偏好、公共界面组件、工具注册、可见状态与任务协调、备份协议 |
+| `core-ui` / `core-tool-api` | 全局主题、角色和性别偏好、时分滚轮等公共界面组件、工具注册、可见状态与任务协调、备份协议 |
 | `core-audio` / `core-security` | 耳机状态、节拍提示音与语音包，生物识别和隐私偏好 |
 | `core-notify` / `core-backup` | Android 本地定时通知，本地 JSON 导出和手动 NAS WebDAV 备份 |
 | `feature-pc-trainer` | 训练计划和打卡、3D 教学、训练会话与播放服务、工具提醒 |
-| `feature-daily-briefing` | 每日简报阅读、归档浏览与站外文章二级阅读页（V1.1.0） |
+| `feature-daily-briefing` | 每日简报分版阅读状态、归档浏览、站外文章二级阅读页、早晚报选时、页头同步、发布检查与本地通知 |
 | `feature-shoulder-care` | 肩颈保健三维解剖跟练、九项教案、保养手册与定时提醒（V1.2.1） |
 | `feature-knowledge-base` | 知序问答快搜、抽屉历史与 NAS 备份、两级目录、剪贴板/系统分享入库、Wiki 阅读编辑与内网优先选线（V1.2.2.2） |
 
 ## 本地构建
 
-macOS 上使用 JDK 17 和 Android SDK 35。
+macOS 上使用 JDK 17、Python 3 和 Android SDK 35。开发前运行 `python3 scripts/交付检查.py 基线`。正式打包先运行 `python3 scripts/交付检查.py 盘点`，再按[交付流程](./.agents/skills/tool-delivery-workflow/SKILL.md#跨工作区归集与打包)在干净的 `develop` 构建和验收。
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)

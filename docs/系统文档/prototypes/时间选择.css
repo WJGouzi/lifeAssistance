@@ -1,0 +1,191 @@
+/* 简报主站与设置框沿用正式版网页的移动端样式，限制在简报页内。 */
+#page-daily-briefing :is(.briefing-web, #briefing-schedule, .topbar) {
+  --paper:#f7f3eb;--paper-2:#fffdf9;--ink:#191714;--ink-2:#3a342c;--paper-muted:#847b6d;
+  --line:#e2dacb;--red:#b83b2b;--green:#245c4b;--green-soft:rgba(36,92,75,.1);
+  --amber:#b8791f;--amber-soft:rgba(184,121,31,.12);--wx-dark:#1d3931;
+  --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,serif;
+  --sans:"PingFang SC","Hiragino Sans GB",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --card: var(--paper-2); --card-2: var(--paper); --text: var(--ink); --text-dim: var(--paper-muted);
+  --border:var(--line); --accent:var(--green); --muted:var(--paper-muted);
+  font: 15px/1.6 var(--sans); color:var(--ink);
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+
+#page-daily-briefing .topbar{
+  position:sticky;top:0;z-index:4;
+  background:rgba(247,243,235,.94);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+#page-daily-briefing .topbar-inner{
+  max-width:1120px;margin:0 auto;height:56px;padding:0 14px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+#page-daily-briefing .tb-left{display:flex;align-items:center;gap:8px}
+#page-daily-briefing .tb-title{font-family:var(--serif);font-size:18px;font-weight:700;letter-spacing:.04em}
+#page-daily-briefing .tb-single-badge{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--amber-soft);color:var(--amber)}
+#page-daily-briefing .tb-right{display:flex;align-items:center;gap:8px}
+#page-daily-briefing .tb-icon-btn{
+  width:36px;height:36px;border-radius:11px;border:1px solid var(--line);background:var(--paper-2);color:var(--ink-2);
+  display:inline-grid;place-items:center;text-decoration:none;transition:all .16s ease;
+  box-shadow:0 2px 6px rgba(25,23,20,.05);
+}
+#page-daily-briefing .tb-icon-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#page-daily-briefing .masthead{display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:12px;margin-bottom:12px;border-bottom:1.5px solid var(--ink)}
+#page-daily-briefing .ed-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:6px;margin-bottom:6px}
+#page-daily-briefing .ed-tag.morning{background:var(--amber-soft);color:var(--amber)}
+#page-daily-briefing .masthead h1{margin:0;font-family:var(--serif);font-size:22px;line-height:1.2;letter-spacing:-.02em}
+#page-daily-briefing .masthead-meta{text-align:right;font-size:11.5px;color:var(--paper-muted);line-height:1.5}
+#page-daily-briefing .masthead-meta strong{display:block;color:var(--red);font-family:var(--serif);font-size:14px}
+
+#page-daily-briefing .quote-strip{
+  display:flex;align-items:flex-start;gap:9px;padding:10px 14px;margin-bottom:18px;border-radius:12px;
+  background:linear-gradient(90deg,rgba(184,59,43,.06),rgba(255,253,249,.8));
+  border-left:2.5px solid var(--red);font-family:var(--serif);font-size:14px;line-height:1.65;color:var(--ink-2);
+}
+#page-daily-briefing .quote-mark{color:var(--red);font-size:18px;line-height:1;font-weight:700;margin-top:1px}
+
+#page-daily-briefing .hero-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:stretch}
+#page-daily-briefing .hero-oil{display:flex;flex-direction:column}
+#page-daily-briefing .hero-oil-head{margin-top:0!important;margin-bottom:10px!important}
+#page-daily-briefing .hero-oil .oil-card{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+
+#page-daily-briefing .dash-card{
+  background:var(--wx-dark);color:#f4eee2;border-radius:18px;padding:18px;position:relative;overflow:hidden;
+  box-shadow:0 16px 32px -18px rgba(25,35,30,.6);display:flex;flex-direction:column;justify-content:space-between;
+}
+#page-daily-briefing .dash-card::before{content:"";position:absolute;left:0;right:0;top:0;height:2.5px;background:linear-gradient(90deg,#e0a744,#7cb89e 65%,transparent)}
+#page-daily-briefing .dash-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#page-daily-briefing .wx-left{display:flex;align-items:center;gap:12px}
+#page-daily-briefing .wx-temp{font-family:var(--serif);font-size:34px;font-weight:700;line-height:1}
+#page-daily-briefing .wx-info{font-size:12px;color:#bfd0c7;line-height:1.5}
+#page-daily-briefing .wx-info b{color:#fff;font-size:14px;display:block}
+#page-daily-briefing .limit-box{text-align:center;padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);flex:0 0 auto}
+#page-daily-briefing .limit-box span{display:block;font-size:10px;color:#b7c8bf}
+#page-daily-briefing .limit-box b{font-size:15px;color:#f6c453;font-family:var(--mono);letter-spacing:.04em}
+#page-daily-briefing .wx-advice{margin:12px 0 0;padding-left:10px;border-left:1.5px solid rgba(232,176,75,.5);font-size:12px;line-height:1.7;color:#d1ddd6}
+#page-daily-briefing .tickers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.11)}
+#page-daily-briefing .tick{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 9px}
+#page-daily-briefing .tick span{display:block;font-size:10px;color:#aebeb6}
+#page-daily-briefing .tick strong{display:block;font-size:13px;font-family:var(--mono);margin:2px 0 1px;color:#fff}
+#page-daily-briefing .tick em{font-style:normal;font-size:10.5px;font-weight:600}
+#page-daily-briefing .tick .up{color:#f07b6b}
+#page-daily-briefing .tick .down{color:#67d1a3}
+
+#page-daily-briefing .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 12px}
+#page-daily-briefing .sec-title{display:flex;align-items:center;gap:8px;font-family:var(--serif);font-size:19px;font-weight:700;color:var(--ink)}
+#page-daily-briefing .sec-num{font-family:var(--mono);font-size:12px;color:var(--red);font-weight:700}
+#page-daily-briefing .sec-meta{font-size:11.5px;color:var(--paper-muted)}
+
+#page-daily-briefing .oil-card{background:var(--paper-2);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 10px 24px -18px rgba(25,23,20,.2)}
+#page-daily-briefing .oil-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+#page-daily-briefing .oil-sub{font-size:11px;color:var(--paper-muted)}
+#page-daily-briefing .oil-head h3{margin:3px 0 0;font-family:var(--serif);font-size:17px;line-height:1.35}
+#page-daily-briefing .oil-stamp{flex:0 0 auto;font-size:11px;font-weight:700;padding:4px 9px;border-radius:8px;background:var(--green-soft);color:var(--green);border:1px solid rgba(36,92,75,.25)}
+#page-daily-briefing .modal-box{width:100%;max-width:440px;max-height:86vh;overflow-y:auto;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 28px 64px rgba(0,0,0,.35)}
+#page-daily-briefing .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#page-daily-briefing .modal-head h2{margin:0;font-family:var(--serif);font-size:18px}
+#page-daily-briefing .modal-close{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font-size:12px;color:var(--ink-2)}
+#page-daily-briefing .set-group{background:var(--paper-2);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+#page-daily-briefing .set-label{display:block;font-size:12px;font-weight:700;margin-bottom:9px}
+#page-daily-briefing .set-opts{display:flex;flex-direction:column;gap:7px}
+#page-daily-briefing .set-radio{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-size:12.5px;text-align:left}
+#page-daily-briefing .set-radio[aria-pressed=true]{border-color:var(--green);background:var(--green-soft);color:var(--green);font-weight:600}
+#page-daily-briefing .day-checks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#page-daily-briefing .day-chk{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 9px;font-size:12px;color:var(--ink-2)}
+#page-daily-briefing .day-chk[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+#page-daily-briefing .time-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#page-daily-briefing .time-input{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-family:var(--mono);font-size:13px}
+#page-daily-briefing .save-btn{width:100%;padding:11px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-size:13.5px;font-weight:600}
+#page-daily-briefing [hidden] { display: none !important; }
+#page-daily-briefing .briefing-web {
+  padding: 14px; background: radial-gradient(900px 420px at 10% 0%,#fffaf0 0%,transparent 70%), var(--paper);
+}
+#page-daily-briefing .hero-grid { margin-bottom: 22px; }
+#page-daily-briefing > .briefing-progress { position: absolute; z-index: 5; }
+#briefing-schedule {
+  justify-content: center; align-items: center; padding: 18px;
+  background: rgba(20,18,15,.55); backdrop-filter: blur(4px);
+}
+#briefing-schedule button { line-height: 1.6; color: inherit; font-family: inherit; cursor: pointer; }
+#briefing-schedule .time-row { flex-direction: column; align-items: flex-start; }
+#briefing-schedule .time-input { width: 130px; text-align: left; line-height: 18px; }
+#briefing-schedule .time-input::after { content: "⌄"; float: right; color: var(--paper-muted); }
+#briefing-schedule .modal-box { scrollbar-width: none; }
+#briefing-schedule .set-radio { gap: 4px; }
+#briefing-schedule .set-radio span:first-child { flex-shrink: 0; }
+
+/* 和正式版的 PC 肌、肩颈保健列表分别对齐，只有编辑面板共用。 */
+body:not(.theme-light) :is(#page-pc-notify,#page-shoulder-care[data-view=reminders],#modal-reminder-picker) {
+  --phone-bg: #0d1117; --card: #161d26; --card-2: #1f2937; --border: #2b3544;
+}
+#page-pc-notify .top-bar, [data-view=reminders] .top-bar { min-height: 48px; }
+#page-pc-notify .top-title, [data-view=reminders] .top-title { font-size: 19px; }
+#pc-repeat-pill, #shoulder-repeat-pill {
+  color:var(--accent); background:var(--accent-soft); border-color:var(--accent); border-radius:20px; padding:8px;
+}
+#reminder-plan-hint { color:var(--text); font-size:12px; background:#f59e0b21; border:1px solid #f59e0b80; padding:10px 12px; }
+#reminder-plan-hint[hidden] { display:none; }
+.pc-reminders { padding:15px; font-size:15px; gap:10px; }
+.pc-reminders .reminder-front { padding:0 10px; min-height:52px; background: var(--card-2); }
+.pc-reminders .reminder-edit { flex-direction:row-reverse; justify-content:space-between; gap:6px; }
+.pc-reminders .reminder-edit > strong { font-size:11px; color:var(--accent); background:var(--card); border:1px solid var(--border); padding:3px 7px; border-radius:8px; }
+.pc-reminders .reminder-edit > strong::after { content:' ✎'; color:var(--muted); }
+.pc-reminders .reminder-edit > span { font-weight:600; }
+.pc-reminders .reminder-edit small { display:block; margin-top:2px; font-size:11px; color:var(--muted); font-weight:400; }
+#page-pc-notify .sec-btn, [data-view=reminders] #shoulder-footer .cta-btn { border-radius:14px; height:48px; font-size:15px; box-shadow:none; }
+[data-view=reminders] #shoulder-footer .cta-btn { background:var(--accent); }
+[data-view=reminders] .reminder-edit { align-items:flex-start; flex-direction:column; gap:6px; font-size:12px; color:var(--muted); }
+[data-view=reminders] .reminder-front { min-height:80px; padding:12px 14px; }
+[data-view=reminders] .reminder-edit > strong { font-size:24px; }
+[data-view=reminders] .reminder-front:has(.switch:not(.off)) strong { color:var(--accent); }
+.reminder-front .switch { width:52px; height:32px; border-radius:20px; border:1px solid var(--border); }
+.reminder-front .switch::after { top:3px; left:23px; width:24px; height:24px; }
+.reminder-front .switch.off::after { top:7px; left:7px; width:16px; height:16px; transform:none; background:var(--border); }
+body:not(.theme-light) .reminder-front .switch.off { background:#34343c; }
+
+/* PC 肌同款五行滚轮。标题固定时不提供提醒名称输入框。 */
+#modal-reminder-picker { backdrop-filter:none; background:rgba(0,0,0,.32); outline:none; }
+#modal-reminder-picker .sheet-body { max-height:100%; border:0; border-radius:28px 28px 0 0; padding:24px 20px 16px; gap:16px; }
+.picker-heading { position:relative; }
+#picker-field { font-size:16px; }
+#reminder-title { height:56px; padding-left:52px; font-size:15px; font-weight:700; background:transparent; border-radius:4px; }
+#reminder-title:focus { border-color:var(--accent); }
+#reminder-title-label { position:absolute; top:-8px; left:12px; padding:0 4px; font-size:12px; color:var(--muted); background:var(--card); }
+.picker-heading svg { position:absolute; top:16px; left:12px; width:24px; color:var(--muted); pointer-events:none; }
+.picker-heading label[hidden] + svg, #reminder-error:empty { display:none; }
+#reminder-save { min-height:48px; border-radius:14px; position:sticky; bottom:0; background:var(--accent); box-shadow:none; }
+.reminder-wheel-fields { display:grid; grid-template-columns:84px auto 84px auto; justify-content:center; align-items:center; gap:6px; position:relative; }
+.reminder-wheel-fields::after { position:absolute; inset:40% 0; border-block:1px solid var(--border); content:""; pointer-events:none; }
+.reminder-wheel-fields .muted { font-size:15px; }
+.reminder-wheel { display:grid; grid-template-rows:repeat(5,46px); cursor:ns-resize; touch-action:none; user-select:none; }
+.reminder-wheel > span { display:grid; place-items:center; font:500 28px/1 Arial,sans-serif; font-variant-numeric:tabular-nums; opacity:.36; }
+.reminder-wheel > span.selected { font-size:36px; font-weight:700; opacity:1; }
+.reminder-wheel > span:first-child, .reminder-wheel > span:last-child { font-size:21px; opacity:.14; }
+
+/* 对照页与正式版使用相同的屏幕长宽比，预留状态栏和手势区域。 */
+body.picker-review .layout, body.picker-review .phone-stage, body.picker-review .phone { width:100%; }
+body.picker-review .phone { height:100dvh; border:0; border-radius:0; padding-bottom:24px; }
+body.picker-review .phone::after { content:""; width:104px; height:4px; border-radius:4px; position:absolute; bottom:10px; left:calc(50% - 52px); background:var(--text); }
+body.picker-review .status-bar { height:39px; padding:0 20px; }
+body.picker-review .punch-hole { visibility:hidden; }
+.pc-reminders { display:grid; }
+#briefing-schedule .set-radio { font-size:12px; }
+
+#briefing-festival { color: var(--amber); font-weight: 600; }
+#page-daily-briefing .tick em { white-space: nowrap; }
+#page-daily-briefing .tick em:not(.down):not(.up) { color: #d1ddd6; }
+#page-daily-briefing .dash-card.evening { background: #1d2333; }
+#page-daily-briefing .ed-tag.evening { color: #2b3550; background: rgba(29,35,51,.1); }
+
+#page-daily-briefing .tickers { display:block; min-width:0; overflow:hidden; touch-action:pan-y pinch-zoom; cursor:grab; user-select:none; -webkit-user-select:none; }
+#page-daily-briefing .tickers:active { cursor:grabbing; }
+#page-daily-briefing .metric-track { display:flex; transform:translateX(-100%); }
+#page-daily-briefing .metric-page { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; flex:0 0 100%; min-width:0; }
+#page-daily-briefing .metric-page[hidden] { display:none; }
+#page-daily-briefing .tick { min-width:0; padding:9px 7px; }
+#page-daily-briefing .tick em { font-size:10px; white-space:nowrap; }
+#page-daily-briefing .tick em:not(.down):not(.up) { color:#d1ddd6; }
+#page-daily-briefing .tick > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+#page-daily-briefing a.tick { text-decoration:none; color:inherit; -webkit-user-drag:none; }
+#page-daily-briefing a.tick strong { color:#ffda8a; }
+#page-daily-briefing a.tick:focus-visible { outline:2px solid #ffda8a; outline-offset:-2px; }

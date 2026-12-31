@@ -48,11 +48,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != LocalAlarmScheduler.ACTION_FIRE_REMINDER) return
 
-        val requestCode = intent.getIntExtra(LocalAlarmScheduler.EXTRA_REQUEST_CODE, 1001)
+        val requestCode = intent.getIntExtra(LocalAlarmScheduler.EXTRA_REQUEST_CODE, -1)
         val hour = intent.getIntExtra(LocalAlarmScheduler.EXTRA_HOUR, 8)
         val minute = intent.getIntExtra(LocalAlarmScheduler.EXTRA_MINUTE, 0)
         val label = intent.getStringExtra(LocalAlarmScheduler.EXTRA_LABEL).orEmpty()
-        val daysMask = intent.getIntExtra(LocalAlarmScheduler.EXTRA_DAYS_MASK, ReminderRepeatSchedule.ALL_DAYS_MASK)
         val scheduledAt = intent.getLongExtra(LocalAlarmScheduler.EXTRA_TRIGGER_AT, 0L).takeIf { it > 0L }
         val receivedAt = System.currentTimeMillis()
 
@@ -72,17 +71,20 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             var outcome = ReminderDeliveryOutcome.FAILED
             try {
                 attempt = diagnostics.received(requestCode, scheduledAt, receivedAt)
-                delivery = deliveryGuard.beginDelivery(requestCode, scheduledAt)
-                if (delivery == null) {
+                val handler = deliveryGuard.handlerFor(requestCode)
+                delivery = handler?.beginDelivery(requestCode, scheduledAt)
+                if (handler == null || delivery == null) {
                     outcome = ReminderDeliveryOutcome.DISABLED
                     return@launch
                 }
-                if (!deliveryGuard.isReminderEnabled(requestCode)) {
+                if (!handler.isReminderEnabled(requestCode)) {
                     alarmScheduler.cancelDailyReminder(requestCode)
                     outcome = ReminderDeliveryOutcome.DISABLED
                     return@launch
                 }
 
+                // 修改周期后，已送达的旧 Intent 不能把下一次闹钟改回旧规则。
+                val daysMask = handler.currentDaysMask()
                 alarmScheduler.ensureNotificationChannel()
 
                 // Reschedule the next matching day's exact alarm immediately so scheduled pushes are never missed.
@@ -102,7 +104,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 }
 
                 // Resolve per-tool customized content (returns null if no active training plan)
-                val content = deliveryGuard.resolveNotificationContent(requestCode, label)
+                val content = handler.resolveNotificationContent(requestCode, label)
                 if (content == null) {
                     outcome = ReminderDeliveryOutcome.NO_CONTENT
                     return@launch

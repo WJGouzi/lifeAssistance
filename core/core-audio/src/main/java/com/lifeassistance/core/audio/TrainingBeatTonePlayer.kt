@@ -50,6 +50,16 @@ class TrainingBeatTonePlayer @Inject constructor() {
         }
     }
 
+    fun release() {
+        tracks.values.forEach { track ->
+            runCatching {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+                track.release()
+            }
+        }
+        tracks.clear()
+    }
+
     fun setVolume(volume: Float) {
         this.volume = volume
         tracks.values.forEach { track -> runCatching { track.setVolume(volume) } }

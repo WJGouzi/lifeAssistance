@@ -84,6 +84,7 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
     setToolEditing(false);
   }
   if (pageId === 'page-tool-management' && currentPageId !== pageId) toolManagementParent = toolParent;
+  if (byId('briefing-schedule').classList.contains('show')) closeBriefingSchedule();
   document.querySelectorAll('.overlay-mask.show, .sheet-mask.show').forEach(layer => layer.classList.remove('show'));
   document.querySelectorAll('.page').forEach(page => {
     page.classList.toggle('active', page === nextPage);
@@ -211,23 +212,109 @@ function passBioLock() {
 }
 
 /* --- 每日简报原型交互 --- */
-let briefingReadToday = restore('briefing-read-today', false);
+let briefingLatest = restore('briefing-latest', 'morning');
+let briefingReadToday = restore('briefing-opened', '') === briefingLatest;
+let briefingDay = 'sun';
+const briefingDays = {
+  sun: ['12月20日 星期日', '农历十一月十二', '', false],
+  term: ['12月22日 星期二', '农历十一月十四', '冬至', true],
+  holiday: ['1月1日 星期四', '农历十一月十三', '元旦 · 假期首日', true],
+  makeup: ['1月4日 星期日', '农历十一月十六', '元旦调休 · 补班', true],
+};
+const resetMetrics = setupBriefingMetrics(byId('briefing-view-latest').querySelector('.tickers'));
+function resetBriefingMetrics() {
+  byId('demo-shanghai').innerHTML = briefingDay === 'term'
+    ? '<span>上证指数·前收</span><strong>3,620.00</strong><em class="up">+0.10% ↑</em>'
+    : '<span>COMEX 白银</span><strong>45.23</strong><em class="down">−0.36% ↓</em>';
+  const [label, value, detail] = {
+    sun: ['距元旦', '12 天', '连休 3 天'],
+    term: ['距元旦', '10 天', '连休 3 天'],
+    holiday: ['元旦假期', '第 1 天', '共 3 天'],
+    makeup: ['距春节', '42 天', '连休 9 天'],
+  }[briefingDay];
+  byId('holiday-countdown').innerHTML = `<span>${label}</span><strong>${value}</strong><em>${detail}</em>`;
+  resetMetrics();
+}
+resetBriefingMetrics();
+function previewBriefingDay(day) {
+  briefingDay = day;
+  resetBriefingMetrics();
+  briefingViewMode = 'latest';
+  syncBriefingView();
+  goTo('page-daily-briefing', '日期与油价显示示例，天气和金价为示例值');
+  byId('briefing-web-scroll').scrollTo(0, 0);
+}
+function markLatestViewed() {
+  if (briefingOfflineSim || briefingViewMode !== 'latest') return;
+  briefingReadToday = true;
+  remember('briefing-opened', briefingLatest);
+  renderBriefingHomeCard();
+}
 let briefingOfflineSim = false;
 let briefingViewMode = 'latest'; // 'latest' | 'archive' | 'snapshot'
 let briefingCategory = 'finance';
 let briefingVotes = restore('briefing-votes', {});
 let currentBriefingArticle = null;
 
+let scheduleDraft;
+function readBriefingSchedule() {
+  return restore('briefing-schedule', {mode:'daily',days:[1,2,3,4,5],times:['08:17','21:30']});
+}
+function openBriefingSchedule() {
+  scheduleDraft = readBriefingSchedule();
+  scheduleDraft.times.forEach((time,i) => byId('briefing-time-'+i).textContent = time);
+  const days = byId('briefing-days');
+  days.replaceChildren(...Array.from('一二三四五六日', (label,index) => {
+    const day = (index + 1) % 7;
+    const option = button('周'+label, () => {
+      const selected = scheduleDraft.days;
+      if (selected.includes(day)) {
+        if (selected.length === 1) return;
+        selected.splice(selected.indexOf(day),1);
+      } else selected.push(day);
+      option.setAttribute('aria-pressed', selected.includes(day));
+    },'day-chk');
+    option.setAttribute('aria-pressed', scheduleDraft.days.includes(day));
+    return option;
+  }));
+  setBriefingPolicy(scheduleDraft.mode);
+  byId('briefing-site-header').inert = byId('briefing-web-scroll').inert = true;
+  byId('briefing-schedule').classList.add('show');
+  byId('briefing-schedule').querySelector('button').focus();
+}
+
+function setBriefingPolicy(mode) {
+  scheduleDraft.mode = mode;
+  byId('briefing-days').hidden = mode !== 'custom';
+  byId('briefing-schedule').querySelectorAll('[data-policy]').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.policy === mode));
+}
+
+function editBriefingTime(index) {
+  const field = index === 0 ? '早报更新时间' : '晚报更新时间';
+  openReminderPicker({time:scheduleDraft.times[index]}, {field, onTime: time => {
+    if (index === 0 && time >= '16:00') return '早报请选择 00:00–15:59';
+    if (index === 1 && time < '16:00') return '晚报请选择 16:00–23:59';
+    scheduleDraft.times[index] = time;
+    byId('briefing-time-'+index).textContent = time;
+  }});
+}
+
+function closeBriefingSchedule() {
+  byId('briefing-site-header').inert = byId('briefing-web-scroll').inert = false;
+  byId('briefing-schedule').classList.remove('show');
+  byId('briefing-push').focus();
+}
+
+function saveBriefingSchedule() {
+  remember('briefing-schedule', scheduleDraft);
+  byId('briefing-edition-time').textContent = scheduleDraft.times[briefingLatest === 'evening' ? 1 : 0];
+  closeBriefingSchedule();
+  showBriefingToast('推送设置已保存');
+}
+
 const briefingSampleItems = {
   finance: [
-    {
-      id: 'fin1',
-      title: '国内成品油新一轮调价窗口临近，92 号汽油预计下调约 0.30 元/升',
-      summary: '国际原油近期持续回落，布伦特累计跌幅超 10%，按 10 个工作日测算机制，12 月 10 日 24 时窗口下调概率较高。',
-      source: '新浪财经',
-      host: 'finance.sina.com.cn',
-      url: 'https://finance.sina.com.cn/oil-forecast-20261208',
-    },
     {
       id: 'fin2',
       title: '年末消费电子换新补贴扩容，多地数码品类纳入线上直补',
@@ -272,8 +359,9 @@ const briefingSampleItems = {
 function renderBriefingHomeCard() {
   const badge = byId('briefing-status-badge');
   if (!badge) return;
-  badge.textContent = briefingReadToday ? '今日已阅' : '今日待阅';
-  badge.classList.toggle('done', briefingReadToday);
+  badge.hidden = briefingReadToday;
+  badge.textContent = briefingReadToday ? '' : '今天 08:30';
+  badge.classList.remove('done');
 }
 
 function renderBriefingNews() {
@@ -324,6 +412,27 @@ function pulseBriefingProgress() {
 }
 
 function syncBriefingView() {
+  const evening = briefingLatest === 'evening' && briefingDay === 'sun' && briefingViewMode !== 'snapshot';
+  byId('temp-delta').innerHTML = evening ? '<span>明日最高温</span><strong>升 1℃</strong><em>最高 9℃</em>' : '<span>今日最高温</span><strong>降 3℃</strong><em>最高 8℃</em>';
+  const [date, lunar, festival, oil] = briefingDays[briefingDay];
+  const page = byId('briefing-view-latest');
+  page.querySelector('.masthead-meta strong').textContent = date;
+  page.querySelector('.masthead-meta span').textContent = lunar;
+  byId('briefing-festival').hidden = !festival;
+  byId('briefing-festival').textContent = festival;
+  page.querySelector('.hero-oil').hidden = !oil;
+  byId('briefing-next-heading').textContent = (oil ? '02' : '01') + (evening ? '  晚间复盘' : '  头版深读');
+  page.querySelector('.masthead h1').textContent = evening ? '今夜慢看' : '早安，成都';
+  page.querySelector('.ed-tag').className = 'ed-tag ' + (evening ? 'evening' : 'morning');
+  page.querySelector('.ed-tag').firstChild.textContent = evening ? '🌙 晚报 · ' : '☀️ 早报 · ';
+  page.querySelector('.dash-card').classList.toggle('evening', evening);
+  page.querySelector('.limit-box span').textContent = evening ? '明日限行' : '今日限行';
+  page.querySelector('.limit-box b').textContent = evening ? '1 / 6' : briefingDay === 'term' ? '2 / 7' : '不限行';
+  page.querySelector('.wx-temp').textContent = evening ? '6°' : '−1°';
+  page.querySelector('.wx-advice').textContent = evening ? '明早出门偏冷，午后稍暖。明天降雨概率较低，通勤可穿保暖外套。' : '早晚偏冷，午后稍有回暖。出门带一件挡风的厚外套，方便随气温增减。';
+  page.querySelector('.wx-info b').textContent = evening ? '成都 · 明日晴转阴 0°~9°' : '成都 · 晴 -1°~8°';
+  byId('briefing-site-header').querySelector('.tb-single-badge').textContent = evening ? '晚报' : '早报';
+  byId('briefing-edition-time').textContent = readBriefingSchedule().times[evening ? 1 : 0];
   const latest = byId('briefing-view-latest');
   const archive = byId('briefing-view-archive');
   const error = byId('briefing-view-error');
@@ -334,6 +443,9 @@ function syncBriefingView() {
   archive.style.display = (!briefingOfflineSim && briefingViewMode === 'archive') ? 'flex' : 'none';
   error.style.display = briefingOfflineSim ? 'flex' : 'none';
   latestBtn.style.display = (!briefingOfflineSim && briefingViewMode !== 'latest') ? 'inline-flex' : 'none';
+  byId('briefing-site-header').hidden = briefingOfflineSim;
+  byId('briefing-push').hidden = briefingViewMode !== 'latest';
+  byId('briefing-site-header').querySelector('.tb-single-badge').hidden = briefingViewMode !== 'latest';
   if (briefingOfflineSim) title.textContent = '每日简报';
   else if (briefingViewMode === 'archive') title.textContent = '历史归档';
   else if (briefingViewMode === 'snapshot') title.textContent = '往期快照';
@@ -343,16 +455,34 @@ function syncBriefingView() {
 function openDailyBriefing() {
   if (!canOpenPrototypeTool('daily-briefing')) return;
   if (requestToolManagementExit(openDailyBriefing)) return;
-  briefingReadToday = true;
-  remember('briefing-read-today', true);
-  renderBriefingHomeCard();
+  briefingDay = 'sun';
+  resetBriefingMetrics();
   closeBriefingArticle();
   briefingViewMode = 'latest';
   syncBriefingView();
   renderBriefingNews();
-  goTo('page-daily-briefing', '打开「每日简报」（已标记今日已阅，无隐私锁拦截）');
+  goTo('page-daily-briefing', '打开每日简报');
+  markLatestViewed();
   pulseBriefingProgress();
   return true;
+}
+
+function simulateBriefingReady() {
+  if (!canOpenPrototypeTool('daily-briefing') || briefingOfflineSim) return;
+  if (briefingLatest === 'evening') return;
+  briefingLatest = 'evening';
+  remember('briefing-latest', briefingLatest);
+  briefingReadToday = false;
+  renderBriefingHomeCard();
+  byId('briefing-ready-notice').hidden = false;
+  logAction('本期线上归档可读，生活助手收到一条简报通知');
+}
+
+function readBriefingNotice() {
+  if (openDailyBriefing()) {
+    byId('briefing-ready-notice').hidden = true;
+    byId('briefing-nav-title').textContent = '每日简报';
+  }
 }
 
 function openBriefingArchive() {
@@ -373,7 +503,9 @@ function openBriefingSnapshot(label) {
 }
 
 function showBriefingLatest() {
+  briefingDay = 'sun';
   briefingViewMode = 'latest';
+  markLatestViewed();
   syncBriefingView();
   byId('briefing-web-scroll').scrollTo(0, 0);
   pulseBriefingProgress();
@@ -428,6 +560,8 @@ function openBriefingArticleExternal() {
 }
 
 function toggleBriefingOfflineSim() {
+  if (currentPageId === 'page-daily-briefing' && picker) closeReminderPicker();
+  if (byId('briefing-schedule').classList.contains('show')) closeBriefingSchedule();
   briefingOfflineSim = !briefingOfflineSim;
   byId('sim-briefing-offline-btn').textContent = '🌐 简报源站：' + (briefingOfflineSim ? '断网/不可达' : '在线');
   syncBriefingView();
@@ -441,6 +575,7 @@ function retryBriefingFromError() {
   }
   syncBriefingView();
   pulseBriefingProgress();
+  markLatestViewed();
   logAction('每日简报：重新加载成功');
 }
 
@@ -522,12 +657,31 @@ function exportBackupDemo() {
   logAction('已导出演示数据');
 }
 
-let voices = [...builtInVoices, ...shoulderPacks];
-let selectedVoice = restore('voice', 'yujie_v5');
-if (!voices.some(pack => pack.id === selectedVoice)) selectedVoice = 'yujie_v5';
+let voices = [...builtInVoices, ...flirtBuiltInVoices, ...shoulderPacks];
+let voiceStyleMode = restore('voiceStyleMode', 'standard') === 'flirt' ? 'flirt' : 'standard';
+let selectedVoiceStandard = restore('voice', 'yujie_v5');
+let selectedVoiceFlirt = restore('voiceFlirt', 'xu_ning_flirt_v6');
+if (!builtInVoices.some(pack => pack.id === selectedVoiceStandard) && !shoulderPacks.some(pack => pack.id === selectedVoiceStandard)) {
+  selectedVoiceStandard = 'yujie_v5';
+}
+if (!flirtBuiltInVoices.some(pack => pack.id === selectedVoiceFlirt)) {
+  selectedVoiceFlirt = 'xu_ning_flirt_v6';
+}
+let selectedVoice = voiceStyleMode === 'flirt' ? selectedVoiceFlirt : selectedVoiceStandard;
 let previewAudio = null;
 let previewControl = null;
 let voicePickerTrigger = null;
+
+function setVoiceStyleMode(mode) {
+  const next = mode === 'flirt' ? 'flirt' : 'standard';
+  if (next === voiceStyleMode) return;
+  stopPreview();
+  voiceStyleMode = next;
+  remember('voiceStyleMode', voiceStyleMode);
+  selectedVoice = voiceStyleMode === 'flirt' ? selectedVoiceFlirt : selectedVoiceStandard;
+  renderVoiceLists();
+  logAction('已切换互动风格：' + (voiceStyleMode === 'flirt' ? '挑逗互动（建议佩戴耳机）' : '专业私教'));
+}
 
 function stopPreview() {
   if (previewAudio) previewAudio.pause();
@@ -567,7 +721,13 @@ function auditionVoice(pack, control) {
 function selectVoicePack(pack, fromSheet) {
   stopPreview();
   selectedVoice = pack.id;
-  if (!pack.local) remember('voice', selectedVoice);
+  if (pack.styleMode === 'flirt') {
+    selectedVoiceFlirt = pack.id;
+    if (!pack.local) remember('voiceFlirt', selectedVoiceFlirt);
+  } else {
+    selectedVoiceStandard = pack.id;
+    if (!pack.local) remember('voice', selectedVoiceStandard);
+  }
   renderVoiceLists();
   if (fromSheet) closeVoicePickerModal();
   logAction('已选用 ' + pack.name);
@@ -577,19 +737,45 @@ function renderVoiceLists() {
   const selection = voices.find(pack => pack.id === selectedVoice) ?? voices[0];
   byId('pc-home-voice-chip').textContent = '🎙 ' + selection.name + ' ▾';
   byId('sys-voice-name').textContent = selection.name;
+  document.querySelectorAll('[data-voice-style]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.voiceStyle === voiceStyleMode));
+  });
+  const flirtActive = voiceStyleMode === 'flirt';
+  const hubHint = byId('voice-flirt-hint');
+  if (hubHint) hubHint.hidden = !flirtActive;
+  const statusBar = byId('manifest-status-bar');
+  if (statusBar) {
+    statusBar.textContent = flirtActive
+      ? '挑逗互动 · 女声清单 v6 · 共 ' + flirtBuiltInVoices.length + ' 款（含许宁 PC 肌专用）'
+      : '下拉刷新 · 女声语音清单 v5 · 共 ' + builtInVoices.length + ' 款';
+  }
   shoulderCare.refreshVoice();
   for (const listId of ['voice-hub-list', 'voice-picker-list']) {
     const list = byId(listId);
     const shoulderSheet = listId==='voice-picker-list' && byId('modal-voice-picker').dataset.tool==='shoulder';
-    const shown = shoulderSheet?voices.filter(pack=>pack.coach):voices;
+    if (listId==='voice-picker-list') {
+      const pickerToggle = byId('voice-picker-style-toggle');
+      const pickerHint = byId('voice-picker-flirt-hint');
+      if (pickerToggle) pickerToggle.hidden = shoulderSheet;
+      if (pickerHint) pickerHint.hidden = shoulderSheet || !flirtActive;
+    }
+    const shown = shoulderSheet
+      ? voices.filter(pack=>pack.coach)
+      : flirtActive
+        ? voices.filter(pack=>pack.styleMode==='flirt' || pack.local)
+        : voices.filter(pack=>pack.styleMode!=='flirt');
     const current=shoulderSheet?shoulderCare.trainingVoiceId():selectedVoice;
     list.replaceChildren();
     for (const pack of shown) {
       const row = node('div', '', 'voice-row card');
       const label = node('div');
+      const subtitle = shoulderSheet ? '肩颈训练语音'
+        : pack.local ? '本地导入演示'
+        : pack.desc ? pack.desc
+        : pack.styleMode==='flirt' ? '挑逗互动 · 离线包（生成后可试听）'
+        : pack.coach ? '肩颈保健与 PC 肌共用' : '内置离线';
       label.append(node('strong', pack.emoji + ' ' + pack.title),
-        node('p',shoulderSheet?'肩颈训练语音'
-          :pack.local?'本地导入演示':pack.coach?'肩颈保健与 PC 肌共用':'内置离线','muted'));
+        node('p', subtitle, 'muted'));
       const controls = node('div', '', 'controls');
       if (!pack.local) {
         const listen = event=>auditionVoice(pack,event.currentTarget);
@@ -1010,7 +1196,10 @@ function createReminderCell(reminder, handlers, shoulder=false) {
     remove.focus();
   });
 
-  edit.append(node('strong',reminder.time),node('span',reminder.title));
+  const nameLabel = node('span',reminder.title);
+  const detail = {morning:'仰卧激活', noon:'坐姿训练', night:'深度耐力'}[reminder.id];
+  if (!shoulder && detail) nameLabel.append(node('small', detail));
+  edit.append(node('strong',reminder.time),nameLabel);
   const toggle=button('',()=>{
     enabled=!enabled;
     toggle.classList.toggle('off',!enabled);
@@ -1032,8 +1221,9 @@ function initializeWheel(id, part, limit) {
   wheel.setAttribute('aria-valuemax', String(limit - 1));
   const slide = amount => {
     if (!picker || !amount) return;
-    picker[part] = (picker[part] + amount + limit) % limit;
+    picker[part] = (picker[part] + (amount % limit) + limit) % limit;
     paintWheel(wheel, part, limit);
+    updatePickerAction();
     byId('reminder-error').textContent = '';
   };
   wheel.addEventListener('wheel', event => {
@@ -1076,41 +1266,39 @@ function paintWheel(wheel, part, limit) {
   }));
 }
 
-function openReminderPicker(reminder = null, {onTime}={}) {
+function updatePickerAction() {
+  const time = pad(picker.hour) + ':' + pad(picker.minute);
+  byId('reminder-save').textContent = picker.field ? '确定 '+time :
+    (picker.reminder ? '保存 ' : '添加 ') + time + ' 提醒';
+}
+
+function openReminderPicker(reminder = null, {onTime, field, defaultTitle='自定义提醒'}={}) {
   const now = new Date();
   const [hour, minute] = reminder ? reminder.time.split(':').map(Number) : [now.getHours(), now.getMinutes()];
-  picker = {reminder, hour, minute, onTime, trigger:document.activeElement};
-  const modal=byId('modal-reminder-picker');
-  const save=byId('reminder-save');
-  byId('shoulder-reminder-header').hidden=!onTime;
-  if (onTime) byId('shoulder-reminder-picker-title').textContent=reminder?'编辑提醒时间':'添加提醒时间';
-  byId('reminder-title').value = reminder?.title ?? '自定义提醒';
+  const parent = byId(currentPageId);
+  picker = {reminder, hour, minute, onTime, field, defaultTitle, parent, trigger:document.activeElement};
+  const modal = byId('modal-reminder-picker');
+  byId('picker-field').hidden = !field;
+  byId('picker-field').textContent = field || '';
+  byId('reminder-title-label').hidden = byId('reminder-title').hidden = Boolean(field);
+  byId('reminder-title').value = reminder?.title ?? defaultTitle;
   byId('reminder-error').textContent = '';
-  if (onTime) {
-    save.className='sc-icon-button sc-reminder-save';
-    shoulderLabelControl(save,'保存提醒时间');
-    save.replaceChildren(shoulderGlyph('check'));
-    byId('shoulder-reminder-close').replaceChildren(shoulderGlyph('cross'));
-    byId(shoulderCare.page).inert=true;
-  } else {
-    save.className='cta-btn';
-    save.removeAttribute('aria-label');
-    save.removeAttribute('title');
-    save.textContent=reminder?'保存':'添加';
-  }
   paintWheel(byId('reminder-hour'), 'hour', 24);
   paintWheel(byId('reminder-minute'), 'minute', 60);
+  updatePickerAction();
+  parent.inert = true;
   modal.classList.add('show');
-  if (onTime) modal.focus();
+  modal.focus();
 }
 
 function closeReminderPicker({restoreFocus=true}={}) {
-  const previous=picker;
+  if (!picker) return;
+  const previous = picker;
   byId('reminder-title').blur();
   byId('modal-reminder-picker').classList.remove('show');
   picker = null;
-  if (previous?.onTime && currentPageId===shoulderCare.page) byId(shoulderCare.page).inert=false;
-  if (previous?.onTime && restoreFocus && previous.trigger?.isConnected) previous.trigger.focus();
+  previous.parent.inert = false;
+  if (restoreFocus && previous.trigger?.isConnected) previous.trigger.focus();
 }
 
 function saveReminder(event) {
@@ -1119,10 +1307,10 @@ function saveReminder(event) {
   const {reminder, hour, minute, onTime} = picker;
   const time = pad(hour) + ':' + pad(minute);
   if (onTime) {
-    const title=byId('reminder-title').value.trim()||defaultReminders.find(item=>item.id===reminder?.id)?.title||'自定义提醒';
+    const title = byId('reminder-title').value.trim() || picker.defaultTitle;
     const error=onTime(time,title);
     if (error) byId('reminder-error').textContent=error;
-    else closeReminderPicker({restoreFocus:false});
+    else closeReminderPicker();
     return;
   }
   const preset = defaultReminders.find(item => item.id === reminder?.id);
@@ -1751,7 +1939,16 @@ function setupPrototype() {
     if (event.key !== 'Escape') return;
     if (currentPageId === 'page-train' || byId('modal-reminder-picker').classList.contains('show')) {
       event.preventDefault();
-      if (picker?.onTime) closeReminderPicker();
+      if (picker) closeReminderPicker();
+    } else if (byId('briefing-schedule').classList.contains('show')) {
+      event.preventDefault();
+      closeBriefingSchedule();
+    } else if (currentPageId === 'page-daily-briefing') {
+      event.preventDefault();
+      if (byId('briefing-article-overlay').classList.contains('show')) closeBriefingArticle();
+      else if (briefingViewMode === 'snapshot') openBriefingArchive();
+      else if (briefingViewMode === 'archive') showBriefingLatest();
+      else goTo('page-home');
     } else if (byId('modal-custom-accent').classList.contains('show')) closeCustomAccent();
     else if (currentPageId === shoulderCare.page) {
       event.preventDefault();
@@ -1782,12 +1979,22 @@ function setupPrototype() {
   const shot = params.get('shot');
   if (shot) {
     document.body.classList.add('shot-mode');
+    if (params.has('review')) document.body.classList.add('picker-review');
     if (shot === 'home') {
       briefingReadToday = false;
       renderBriefingHomeCard();
       goTo('page-home');
-    } else if (shot === 'briefing') {
+    } else if (['briefing','briefing-settings','briefing-picker'].includes(shot)) {
       openDailyBriefing();
+      if (shot !== 'briefing') openBriefingSchedule();
+      if (shot === 'briefing-picker') editBriefingTime(0);
+    } else if (shot === 'pc-picker') {
+      goTo('page-pc-notify');
+      byId('reminder-list').querySelector('.reminder-edit')?.click();
+    } else if (shot === 'shoulder-picker') {
+      goTo(shoulderCare.page);
+      shoulderCare.reminderList();
+      byId('shoulder-content').querySelector('.reminder-edit')?.click();
     } else if (shot === 'article') {
       openBriefingArticleDemo();
     } else if (shot.startsWith('kb-')) {
