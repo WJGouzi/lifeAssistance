@@ -67,6 +67,52 @@ class DietGuideViewModel @Inject constructor(
         initialValue = DietGuideUiState(),
     )
 
+    init {
+        // 进入界面立即秒建今日三餐推荐（取消慢速开盲盒等待），并后台异步拉取在线实拍菜谱
+        ensureTodayPlanInstant()
+        refreshOnlineInBackground()
+    }
+
+    private fun ensureTodayPlanInstant() {
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            prefs.updatePayload { payload ->
+                val existing = payload.savedDays.firstOrNull { it.dateKey == today.toString() }
+                if (existing != null && existing.opened && existing.allIds().isNotEmpty()) {
+                    return@updatePayload payload
+                }
+                val recipes = (payload.cachedRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
+                val newPlan = DietRuleEngine.buildDayPlan(
+                    today = today,
+                    recipes = recipes,
+                    profile = payload.profile,
+                    recentDishDates = payload.recentDishDates,
+                )
+                val updatedRecent = payload.recentDishDates.toMutableMap().apply {
+                    newPlan.allIds().forEach { put(it, today.toString()) }
+                }
+                val otherDays = payload.savedDays.filterNot { it.dateKey == today.toString() }
+                payload.copy(
+                    savedDays = listOf(newPlan) + otherDays.take(29),
+                    recentDishDates = updatedRecent,
+                )
+            }
+        }
+    }
+
+    private fun refreshOnlineInBackground() {
+        viewModelScope.launch {
+            val currentProfile = prefs.getPayload().profile
+            val online = runCatching { onlineRepository.fetchOnlineRecipes(currentProfile.region) }
+                .getOrDefault(emptyList())
+            if (online.isEmpty()) return@launch
+            prefs.updatePayload { payload ->
+                val mergedCache = (online + payload.cachedRecipes).distinctBy { it.id }.take(120)
+                payload.copy(cachedRecipes = mergedCache)
+            }
+        }
+    }
+
     fun setTab(tab: DietGuideTab) {
         localState.value = localState.value.copy(
             activeTab = tab,
@@ -116,44 +162,16 @@ class DietGuideViewModel @Inject constructor(
     }
 
     fun openTodayBlindBox() {
-        viewModelScope.launch {
-            val today = LocalDate.now()
-            val currentProfile = prefs.getPayload().profile
-            val online = runCatching { onlineRepository.fetchOnlineRecipes(currentProfile.region) }
-                .getOrDefault(emptyList())
-            prefs.updatePayload { payload ->
-                val mergedCache = (online + payload.cachedRecipes).distinctBy { it.id }.take(120)
-                val recipes = (mergedCache + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
-                val newPlan = DietRuleEngine.buildDayPlan(
-                    today = today,
-                    recipes = recipes,
-                    profile = payload.profile,
-                    recentDishDates = payload.recentDishDates,
-                )
-                val updatedRecent = payload.recentDishDates.toMutableMap().apply {
-                    newPlan.allIds().forEach { put(it, today.toString()) }
-                }
-                val otherDays = payload.savedDays.filterNot { it.dateKey == today.toString() }
-                payload.copy(
-                    cachedRecipes = mergedCache,
-                    savedDays = listOf(newPlan) + otherDays.take(29),
-                    recentDishDates = updatedRecent,
-                )
-            }
-            emitToast(if (online.isNotEmpty()) "已联网拉取 ${online.size} 道实拍菜谱并拆开盲盒" else "已拆开今日三餐盲盒")
-        }
+        ensureTodayPlanInstant()
+        refreshOnlineInBackground()
     }
 
     fun rerollToday() {
         viewModelScope.launch {
             val today = LocalDate.now()
-            val currentProfile = prefs.getPayload().profile
-            val online = runCatching { onlineRepository.fetchOnlineRecipes(currentProfile.region) }
-                .getOrDefault(emptyList())
             prefs.updatePayload { payload ->
-                val mergedCache = (online + payload.cachedRecipes).distinctBy { it.id }.take(120)
                 val prevIds = payload.savedDays.firstOrNull { it.dateKey == today.toString() }?.allIds().orEmpty()
-                val recipes = (mergedCache + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
+                val recipes = (payload.cachedRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
                 val newPlan = DietRuleEngine.buildDayPlan(
                     today = today,
                     recipes = recipes,
@@ -166,13 +184,13 @@ class DietGuideViewModel @Inject constructor(
                 }
                 val otherDays = payload.savedDays.filterNot { it.dateKey == today.toString() }
                 payload.copy(
-                    cachedRecipes = mergedCache,
                     savedDays = listOf(newPlan) + otherDays.take(29),
                     recentDishDates = updatedRecent,
                 )
             }
-            emitToast("已重抽今日三餐组合")
+            emitToast("已切换今日三餐组合")
         }
+        refreshOnlineInBackground()
     }
 
     fun swapDish(meal: DietMealType, index: Int) {

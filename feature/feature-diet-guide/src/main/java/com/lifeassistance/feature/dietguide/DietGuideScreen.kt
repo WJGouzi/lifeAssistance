@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,29 +114,35 @@ fun DietGuideScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    IconButton(onClick = handleBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                    Text(
-                        text = when {
-                            state.showProfile -> "膳食档案"
-                            state.detailRecipeId != null -> "详尽做法"
-                            else -> "膳食指南"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // 顶栏不放置搜索按钮，仅保留纯图标膳食档案入口
-                    if (!state.showProfile && state.detailRecipeId == null) {
-                        IconButton(onClick = { viewModel.openProfile(true) }) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "膳食档案")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = handleBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        }
+                        Text(
+                            text = when {
+                                state.showProfile -> "膳食档案"
+                                state.detailRecipeId != null -> "详尽做法"
+                                else -> "膳食指南"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 顶栏不放置搜索按钮，仅保留纯图标膳食档案入口
+                        if (!state.showProfile && state.detailRecipeId == null) {
+                            IconButton(onClick = { viewModel.openProfile(true) }) {
+                                Icon(Icons.Rounded.Settings, contentDescription = "膳食档案")
+                            }
                         }
                     }
                 }
@@ -282,45 +291,14 @@ private fun DietBoxTab(
     onCitationClick: (Int) -> Unit,
     onRequestReroll: () -> Unit,
 ) {
-    val todayPlan = state.todayPlan
-    if (todayPlan == null || !todayPlan.opened) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenBox),
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-            ) {
-                Column(
-                    modifier = Modifier.padding(26.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CardGiftcard,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(56.dp),
-                    )
-                    Text("拆开今日三餐盲盒", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "午/晚餐灵活多菜搭配 · 近 ${DietGuideCatalog.COOLDOWN_DAYS} 天防重复\n基于《中国居民膳食指南》与权威食养规则",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(onClick = onOpenBox, shape = RoundedCornerShape(999.dp)) {
-                        Text("轻点拆开")
-                    }
-                }
-            }
-        }
-        return
+    // 直接进入推荐界面，取消慢速「开盲盒」拦截页
+    val todayPlan = state.todayPlan ?: remember(state.todayKey, state.allRecipes, state.payload.profile) {
+        DietRuleEngine.buildDayPlan(
+            today = java.time.LocalDate.now(),
+            recipes = state.allRecipes,
+            profile = state.payload.profile,
+            recentDishDates = state.payload.recentDishDates,
+        )
     }
 
     val dishIds = todayPlan.idsFor(state.activeMeal)
@@ -579,9 +557,15 @@ private fun DietRecipePhoto(
     recipe: DietRecipe,
     imageLoader: DietImageLoader,
 ) {
+    val bundledRes = when (recipe.id) {
+        "b-sc-1" -> R.drawable.dish_breakfast_pumpkin_porridge
+        "m-sc-1" -> R.drawable.dish_lunch_garlic_sprout_pork
+        "v-sc-1" -> R.drawable.dish_lunch_blanched_lettuce
+        else -> null
+    }
     var retryTick by remember(recipe.imageUrl) { mutableStateOf(0) }
     val bitmap by produceState<Bitmap?>(initialValue = null, recipe.imageUrl, retryTick) {
-        value = if (recipe.imageUrl.isNotBlank()) imageLoader.loadBitmap(recipe.imageUrl) else null
+        value = if (bundledRes == null && recipe.imageUrl.isNotBlank()) imageLoader.loadBitmap(recipe.imageUrl) else null
     }
 
     Box(
@@ -591,24 +575,35 @@ private fun DietRecipePhoto(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap!!.asImageBitmap(),
-                contentDescription = recipe.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
-                Text(
-                    if (recipe.imageUrl.isBlank()) "待接入该菜品实拍图" else "配图加载失败",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        when {
+            bundledRes != null -> {
+                Image(
+                    painter = painterResource(id = bundledRes),
+                    contentDescription = recipe.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                if (recipe.imageUrl.isNotBlank()) {
-                    IconButton(onClick = { retryTick++ }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "重试加载图片")
+            }
+            bitmap != null -> {
+                Image(
+                    bitmap = bitmap!!.asImageBitmap(),
+                    contentDescription = recipe.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
+                    Text(
+                        if (recipe.imageUrl.isBlank()) "待接入该菜品实拍图" else "配图加载失败",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (recipe.imageUrl.isNotBlank()) {
+                        IconButton(onClick = { retryTick++ }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "重试加载图片")
+                        }
                     }
                 }
             }
@@ -722,7 +717,13 @@ private fun DietKnowledgeDrawer(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("常识类别", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss) {

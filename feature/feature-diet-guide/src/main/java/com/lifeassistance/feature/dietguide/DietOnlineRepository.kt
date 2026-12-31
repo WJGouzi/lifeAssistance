@@ -1,6 +1,9 @@
 package com.lifeassistance.feature.dietguide
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -83,10 +86,14 @@ class TheMealDbChineseSource(
                 .orEmpty()
         }.getOrDefault(emptyList())
 
-        ids.mapNotNull { id ->
-            val detailBody = httpGet("https://www.themealdb.com/api/json/v1/1/lookup.php?i=$id")
-                ?: return@mapNotNull null
-            parseMealDetail(detailBody, json, label)
+        coroutineScope {
+            ids.map { id ->
+                async {
+                    val detailBody = httpGet("https://www.themealdb.com/api/json/v1/1/lookup.php?i=$id")
+                        ?: return@async null
+                    parseMealDetail(detailBody, json, label)
+                }
+            }.awaitAll().filterNotNull()
         }
     }
 
@@ -158,8 +165,8 @@ class TheMealDbChineseSource(
 class DietOnlineRepository @Inject constructor() {
     private val json = Json { ignoreUnknownKeys = true }
     private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
         .build()
 
     private val defaultSources: List<RecipeDataSource> = listOf(
