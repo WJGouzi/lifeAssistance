@@ -181,9 +181,11 @@ body.picker-review .punch-hole { visibility:hidden; }
 #page-daily-briefing .tickers:active { cursor:grabbing; }
 #page-daily-briefing .metric-track { display:flex; transform:translateX(-100%); }
 #page-daily-briefing .metric-page { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; flex:0 0 100%; min-width:0; }
+#page-daily-briefing .metric-page[hidden] { display:none; }
 #page-daily-briefing .tick { min-width:0; padding:9px 7px; }
 #page-daily-briefing .tick em { font-size:10px; white-space:nowrap; }
 #page-daily-briefing .tick em:not(.down):not(.up) { color:#d1ddd6; }
-#page-daily-briefing .ticker-position { display:flex; gap:5px; justify-content:center; margin-top:12px; }
-#page-daily-briefing .ticker-position i { width:5px; height:5px; border-radius:4px; background:#ffffff55; }
-#page-daily-briefing .ticker-position i.here { width:14px; background:#f6c453; }
+#page-daily-briefing .tick > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+#page-daily-briefing a.tick { text-decoration:none; color:inherit; -webkit-user-drag:none; }
+#page-daily-briefing a.tick strong { color:#ffda8a; }
+#page-daily-briefing a.tick:focus-visible { outline:2px solid #ffda8a; outline-offset:-2px; }
