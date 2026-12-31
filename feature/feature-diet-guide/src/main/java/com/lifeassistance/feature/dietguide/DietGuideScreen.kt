@@ -92,6 +92,11 @@ fun DietGuideScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showRerollConfirm by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        // 每次进入工具时按当前时间重新对齐默认餐次（如 14:00 后切到晚餐）
+        viewModel.syncDefaultMealByClock()
+    }
+
     LaunchedEffect(state.toastMessage) {
         state.toastMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -372,6 +377,13 @@ private fun DietBoxTab(
                     balance.missingHint?.let { hint ->
                         Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    DietGuideCatalog.goalFocusSummary(state.payload.profile.goals)?.let { focus ->
+                        Text(
+                            "诉求重点：$focus",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }
@@ -449,7 +461,7 @@ private fun DietBoxTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "近 ${DietGuideCatalog.COOLDOWN_DAYS} 天防重复 · 左右滑动换看",
+                    "每日 0 点刷新 · 近 ${DietGuideCatalog.COOLDOWN_DAYS} 天防重复 · 左右滑切菜",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

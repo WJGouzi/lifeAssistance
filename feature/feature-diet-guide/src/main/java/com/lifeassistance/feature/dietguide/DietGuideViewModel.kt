@@ -125,6 +125,10 @@ class DietGuideViewModel @Inject constructor(
         localState.value = localState.value.copy(activeMeal = meal)
     }
 
+    fun syncDefaultMealByClock() {
+        localState.value = localState.value.copy(activeMeal = defaultMealByClock())
+    }
+
     fun openProfile(open: Boolean) {
         localState.value = localState.value.copy(showProfile = open, detailRecipeId = null)
     }
@@ -371,9 +375,9 @@ class DietGuideViewModel @Inject constructor(
         fun defaultMealByClock(): DietMealType {
             val hour = LocalTime.now().hour
             return when {
-                hour in 5..10 -> DietMealType.BREAKFAST
-                hour in 11..15 -> DietMealType.LUNCH
-                else -> DietMealType.DINNER
+                hour in 5..9 -> DietMealType.BREAKFAST
+                hour in 10..13 -> DietMealType.LUNCH
+                else -> DietMealType.DINNER // 14:00 起自动切到晚餐，方便提前准备晚餐
             }
         }
     }

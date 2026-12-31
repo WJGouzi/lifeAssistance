@@ -533,6 +533,29 @@ object DietGuideCatalog {
         ),
     )
 
+    val BUNDLED_PHOTO_IDS: Set<String> = setOf("b-sc-1", "m-sc-1", "v-sc-1")
+
+    fun hasRealPhoto(recipe: DietRecipe): Boolean =
+        recipe.id in BUNDLED_PHOTO_IDS || recipe.imageUrl.isNotBlank()
+
+    fun goalFocusSummary(goals: List<String>): String? {
+        if (goals.isEmpty()) return null
+        val notes = goals.mapNotNull { goal ->
+            when {
+                goal.contains("嘌呤") || goal.contains("尿酸") -> "控嘌呤（避内脏浓汤/肉先焯水）"
+                goal.contains("脂肪肝") || goal.contains("护肝") -> "脂肪肝（禁酒控糖控脂）"
+                goal.contains("减脂") -> "减脂（低油控卡/高饱腹）"
+                goal.contains("控糖") -> "控糖（粗细搭配/低GI）"
+                goal.contains("控盐") || goal.contains("高血压") -> "控盐（≤5g/富钾蔬果）"
+                goal.contains("增肌") || goal.contains("高蛋白") -> "增肌（足量优质蛋白）"
+                goal.contains("养胃") -> "养胃（温润软烂少刺激）"
+                goal.contains("均衡") -> "均衡（谷薯/蔬果/蛋白多样）"
+                else -> goal
+            }
+        }
+        return notes.joinToString(" · ").takeIf { it.isNotBlank() }
+    }
+
     fun optionsFor(group: DietProfileGroup, profile: DietProfile): List<String> {
         val base = BASE_OPTIONS[group].orEmpty()
         val custom = profile.customOptions[group.key].orEmpty()
@@ -684,7 +707,9 @@ object DietRuleEngine {
     ): List<String> {
         val scoped = recipes.filter { it.mealScope == scope }
         if (scoped.isEmpty()) return emptyList()
-        val allowed = scoped.filter { isAllowed(it, profile) }.ifEmpty { scoped }
+        // 严格优先只推荐带真实成品菜图片的菜品（避免空图占位）
+        val withPhotos = scoped.filter { DietGuideCatalog.hasRealPhoto(it) }.ifEmpty { scoped }
+        val allowed = withPhotos.filter { isAllowed(it, profile) }.ifEmpty { withPhotos }
         val result = mutableListOf<String>()
         val coveredCategories = mutableSetOf<FoodCategory>()
         repeat(count) {
@@ -695,13 +720,16 @@ object DietRuleEngine {
                 notUsed.isNotEmpty() -> notUsed
                 else -> allowed
             }
-            // 整餐均衡隐式加分：优先补齐尚未覆盖的食材大类（蔬菜 / 优质蛋白 / 谷薯）
-            val chosen = pool.maxByOrNull { recipe ->
+            // 整餐均衡隐式加分 + 头部高分候选池内随机抽取，避免每次打开/重抽结果一模一样
+            val scored = pool.map { recipe ->
                 val baseScore = scoreRecipe(recipe, profile)
                 val cats = FoodNutrientTable.evaluateRecipe(recipe, profile).categories
                 val diversityBonus = cats.count { it !in coveredCategories } * 4
-                baseScore + diversityBonus
-            } ?: return@repeat
+                recipe to (baseScore + diversityBonus)
+            }.sortedByDescending { it.second }
+            val bestScore = scored.firstOrNull()?.second ?: return@repeat
+            val topCandidates = scored.filter { it.second >= bestScore - 3 }.map { it.first }
+            val chosen = topCandidates.random()
             coveredCategories.addAll(FoodNutrientTable.evaluateRecipe(chosen, profile).categories)
             used.add(chosen.id)
             result.add(chosen.id)

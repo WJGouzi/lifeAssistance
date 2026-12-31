@@ -39,8 +39,8 @@ class DietGuidePreferences @Inject constructor(
         val todayPlan = payload.savedDays.firstOrNull { it.dateKey == todayKey }
         val hour = LocalTime.now().hour
         val mealLabel = when {
-            hour in 5..10 -> "早餐"
-            hour in 11..15 -> "午餐"
+            hour in 5..9 -> "早餐"
+            hour in 10..13 -> "午餐"
             else -> "晚餐"
         }
         DietSummaryCache(
