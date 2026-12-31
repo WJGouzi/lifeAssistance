@@ -16,6 +16,7 @@ import javax.inject.Inject
 
 data class DietGuideUiState(
     val payload: DietBackupPayload = DietBackupPayload(),
+    val bundledOfficialRecipes: List<DietRecipe> = emptyList(),
     val activeTab: DietGuideTab = DietGuideTab.BOX,
     val activeMeal: DietMealType = DietGuideViewModel.defaultMealByClock(),
     val showProfile: Boolean = false,
@@ -29,7 +30,7 @@ data class DietGuideUiState(
     val todayKey: String get() = LocalDate.now().toString()
     val todayPlan: DietDayPlan? get() = payload.savedDays.firstOrNull { it.dateKey == todayKey }
     val allRecipes: List<DietRecipe>
-        get() = (payload.cachedRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
+        get() = (payload.cachedRecipes + bundledOfficialRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
     val allKnowledge: List<DietKnowledgeItem>
         get() = DietGuideCatalog.DEFAULT_KNOWLEDGE + payload.customKnowledge
 
@@ -43,6 +44,7 @@ class DietGuideViewModel @Inject constructor(
     val imageLoader: DietImageLoader,
 ) : ViewModel() {
 
+    private val bundledOfficial: List<DietRecipe> = prefs.loadBundledOfficialRecipes()
     private val localState = MutableStateFlow(LocalControlState())
 
     val uiState: StateFlow<DietGuideUiState> = combine(
@@ -51,6 +53,7 @@ class DietGuideViewModel @Inject constructor(
     ) { payload, ctrl ->
         DietGuideUiState(
             payload = payload,
+            bundledOfficialRecipes = bundledOfficial,
             activeTab = ctrl.activeTab,
             activeMeal = ctrl.activeMeal,
             showProfile = ctrl.showProfile,
@@ -81,7 +84,7 @@ class DietGuideViewModel @Inject constructor(
                 if (existing != null && existing.opened && existing.allIds().isNotEmpty()) {
                     return@updatePayload payload
                 }
-                val recipes = (payload.cachedRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
+                val recipes = (payload.cachedRecipes + bundledOfficial + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
                 val newPlan = DietRuleEngine.buildDayPlan(
                     today = today,
                     recipes = recipes,
@@ -175,7 +178,7 @@ class DietGuideViewModel @Inject constructor(
             val today = LocalDate.now()
             prefs.updatePayload { payload ->
                 val prevIds = payload.savedDays.firstOrNull { it.dateKey == today.toString() }?.allIds().orEmpty()
-                val recipes = (payload.cachedRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
+                val recipes = (payload.cachedRecipes + bundledOfficial + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
                 val newPlan = DietRuleEngine.buildDayPlan(
                     today = today,
                     recipes = recipes,
@@ -203,7 +206,7 @@ class DietGuideViewModel @Inject constructor(
             var swappedTitle: String? = null
             prefs.updatePayload { payload ->
                 val todayPlan = payload.savedDays.firstOrNull { it.dateKey == today.toString() } ?: return@updatePayload payload
-                val recipes = (payload.cachedRecipes + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
+                val recipes = (payload.cachedRecipes + bundledOfficial + DietGuideCatalog.FALLBACK_RECIPES).distinctBy { it.id }
                 val scope = if (meal == DietMealType.BREAKFAST) "breakfast" else "main"
                 val nextId = DietRuleEngine.pickReplacement(
                     scope = scope,

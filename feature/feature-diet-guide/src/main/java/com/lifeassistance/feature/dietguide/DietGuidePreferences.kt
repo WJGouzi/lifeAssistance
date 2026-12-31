@@ -53,6 +53,15 @@ class DietGuidePreferences @Inject constructor(
 
     suspend fun getPayload(): DietBackupPayload = payloadFlow.first()
 
+    /**
+     * 读取随包内置的官方部委食养指南 JSON 菜谱资产（可由 scripts/导入官方食养菜谱.py 持续扩容）。
+     */
+    fun loadBundledOfficialRecipes(): List<DietRecipe> = runCatching {
+        context.assets.open("official_ministry_recipes.json").bufferedReader().use { reader ->
+            RemoteJsonRecipeSource.parseRemoteJson(reader.readText(), json, "卫健委食养指南示例")
+        }
+    }.getOrDefault(emptyList())
+
     suspend fun updatePayload(transform: (DietBackupPayload) -> DietBackupPayload) {
         context.dietGuideDataStore.edit { prefs ->
             val current = prefs[payloadKey]?.let { raw ->
