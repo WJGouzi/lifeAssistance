@@ -118,4 +118,12 @@ class DietGuideRuleEngineTest {
         assertTrue(FoodCategory.VEGETABLE in balance.coveredCategories)
         assertTrue(balance.allScreened)
     }
+
+    @Test
+    fun ageGroupOptionsAndNhcRecipesArePresent() {
+        val ages = DietGuideCatalog.optionsFor(DietProfileGroup.AGE_GROUP, DietProfile())
+        assertTrue("老年 65 岁+" in ages)
+        assertTrue(DietGuideCatalog.AGE_GROUP_GUIDANCE.containsKey("老年 65 岁+"))
+        assertTrue(DietGuideCatalog.FALLBACK_RECIPES.any { it.sourceLabel == "卫健委食养指南示例" })
+    }
 }

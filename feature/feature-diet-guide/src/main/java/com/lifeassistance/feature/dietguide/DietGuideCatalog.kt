@@ -67,6 +67,10 @@ object DietGuideCatalog {
             "北方家常", "湘赣风味", "闽台清鲜", "云贵酸辣",
             "西北面食", "鲁菜醇厚", "东北家常", "全国均衡",
         ),
+        DietProfileGroup.AGE_GROUP to listOf(
+            "儿童 6–10 岁", "青少年 11–17 岁", "青年 18–39 岁",
+            "中年 40–64 岁", "老年 65 岁+", "备孕/孕期",
+        ),
         DietProfileGroup.GOALS to listOf(
             "减脂减肥", "控嘌呤/高尿酸", "脂肪肝防护", "控糖",
             "控盐/高血压", "增肌高蛋白", "养胃易消化", "均衡养生",
@@ -77,6 +81,15 @@ object DietGuideCatalog {
         ),
         DietProfileGroup.SERVINGS to listOf("1 人食", "2–4 人家庭", "4–6 人聚餐"),
         DietProfileGroup.DIFFICULTIES to listOf("快手≤20分", "家常30–40分", "不限时长"),
+    )
+
+    val AGE_GROUP_GUIDANCE: Map<String, String> = mapOf(
+        "儿童 6–10 岁" to "保证每天奶类 300ml 以上与充足蔬果，清淡少盐少含糖饮料，每天户外活动。",
+        "青少年 11–17 岁" to "正值生长期，注重谷薯能量、优质蛋白（鱼禽蛋奶豆）与钙质，规律吃早餐。",
+        "青年 18–39 岁" to "坚持谷类为主、每天 ≥12 种食物；少油少盐控糖限酒，主动饮水 1500–1700ml。",
+        "中年 40–64 岁" to "重点关注体重、腰围与三高预防，控制总能量与精制糖，保证每周 ≥150 分钟中等强度运动。",
+        "老年 65 岁+" to "食物宜软烂多样、少量多餐，保证足量优质蛋白（预防肌肉衰减），关注维 D 与防跌倒。",
+        "备孕/孕期" to "注意均衡营养并按医嘱补充叶酸、铁与钙；严格禁酒，避免生冷未熟透动物性食物。",
     )
 
     val DEFAULT_TIPS: List<Triple<List<String>, String, Int>> = listOf(
@@ -92,6 +105,8 @@ object DietGuideCatalog {
         DietKnowledgeItem("膳食指南", "普通家庭一日三餐怎么搭最省心？", "每天食物多样、合理搭配：早餐有谷物+蛋/奶+果蔬，午晚餐灵活搭配蔬果、优质蛋白与主食，每周平均摄入 25 种以上常见食材。", listOf(1)),
         DietKnowledgeItem("膳食指南", "每日饮水量与餐次时间节奏", "温和气候下成年人低身体活动水平建议每天饮水 1500–1700ml，少量多次主动饮水（白开水或淡茶）；三餐规律、尽量减少睡前加餐。", listOf(1)),
         DietKnowledgeItem("膳食指南", "烹调油与添加糖的控制底线", "成年人每天烹调油 25–30g、添加糖不超过 50g（最好控制在 25g 以下），家常做菜优先蒸、煮、白灼、快炒，少用油炸与重芡。", listOf(1)),
+        DietKnowledgeItem("膳食指南", "2022 平衡膳食八准则速览", "①食物多样合理搭配 ②吃动平衡健康体重 ③多吃蔬果奶类全谷大豆 ④适量吃鱼禽蛋瘦肉 ⑤少盐少油控糖限酒 ⑥规律进餐足量饮水 ⑦会烹会选会看标签 ⑧公筷分餐杜绝浪费。", listOf(1)),
+        DietKnowledgeItem("膳食指南", "分年龄层膳食核心要点", "儿童青少年保障奶类、钙与户外活动；中青年控油盐糖并保持规律运动；65 岁以上老年人宜软烂多样、足量优质蛋白防肌少；孕期注重叶酸/铁/钙并严格禁酒。", listOf(1)),
         // 控嘌呤/高尿酸
         DietKnowledgeItem("控嘌呤/高尿酸", "高尿酸人群买菜与做饭的 3 个铁律", "避开动物内脏、浓肉汤及高嘌呤贝类；日常可优先选鸡蛋、低脂奶、嫩豆腐与常见蔬菜；肉类切薄片先焯水再炒，并保证充足饮水。", listOf(3, 2)),
         DietKnowledgeItem("控嘌呤/高尿酸", "常见蔬菜和豆制品其实不用过度忌口", "新鲜蔬菜与适量豆制品（如嫩豆腐、豆浆）不会显著升高血尿酸，反而有助均衡营养；真正需要严格控制的是浓汤、内脏、酒精和果糖饮料。", listOf(3, 2)),
@@ -309,6 +324,95 @@ object DietGuideCatalog {
                 "丝瓜去皮切滚刀块；鸡蛋打散。",
                 "锅中少油略炒丝瓜至微微发软，加 650ml 沸水煮 3 分钟。",
                 "关小火沿圈淋入蛋液，待蛋花浮起加 1.5g 盐与 2g 香油即可。",
+            ),
+        ),
+        // === 国家卫健委食养指南 · 西南地区官方参考食谱示例 ===
+        DietRecipe(
+            id = "nhc-sw-b1", mealScope = "breakfast", region = "四川地区", title = "煮玉米脱脂奶配煮蛋",
+            minutes = 15, difficulty = "快手≤20分", sourceLabel = "卫健委食养指南示例",
+            tags = listOf("西南示例", "低脂", "低嘌呤"),
+            goals = listOf("减脂减肥", "控嘌呤/高尿酸", "脂肪肝防护"),
+            avoidTags = listOf("乳糖不耐"),
+            cites = listOf(3, 4, 1),
+            reason = "参考国家卫健委食养指南西南地区早餐示例：全谷物玉米+脱脂奶+水煮蛋，控能且利尿酸排泄。",
+            ingredients = listOf(
+                DietIngredient("煮玉米（带棒）", "150g"), DietIngredient("脱脂牛奶", "250ml"),
+                DietIngredient("鸡蛋", "1 个"),
+            ),
+            steps = listOf(
+                "玉米洗净冷水下锅煮 12 分钟；鸡蛋同锅或另锅水开煮 8 分钟。",
+                "脱脂牛奶温热或直接饮用，搭配玉米与剥壳鸡蛋即可。",
+            ),
+        ),
+        DietRecipe(
+            id = "nhc-sw-m1", mealScope = "main", region = "四川地区", title = "三鲜米粉（西南食养示例）",
+            minutes = 18, difficulty = "快手≤20分", sourceLabel = "卫健委食养指南示例",
+            tags = listOf("西南示例", "清淡", "低脂"),
+            goals = listOf("减脂减肥", "脂肪肝防护", "控盐/高血压"),
+            avoidTags = listOf("不吃海鲜"),
+            cites = listOf(4, 1, 2),
+            reason = "参考国家卫健委食养指南西南地区中餐示例：米粉搭配草鱼、小白菜、木耳与海带，少油清爽。",
+            ingredients = listOf(
+                DietIngredient("干米粉", "35g"), DietIngredient("草鱼", "65g"),
+                DietIngredient("小白菜", "200g"), DietIngredient("水发木耳", "25g", "辅料"),
+                DietIngredient("湿海带", "25g", "辅料"), DietIngredient("食盐", "1.5g", "调味"),
+            ),
+            steps = listOf(
+                "米粉提前泡软；草鱼切片加姜丝略腌去腥。",
+                "锅中烧开清水，先下海带、木耳和米粉煮软。",
+                "放入草鱼片煮至变白熟透，最后下小白菜烫 30 秒，加 1.5g 盐调味出锅。",
+            ),
+        ),
+        DietRecipe(
+            id = "nhc-sw-m2", mealScope = "main", region = "四川地区", title = "芹菜炒牛柳（西南改良）",
+            minutes = 20, difficulty = "家常30–40分", sourceLabel = "卫健委食养指南示例",
+            tags = listOf("西南改良", "少油", "高纤维"),
+            goals = listOf("减脂减肥", "脂肪肝防护", "增肌高蛋白"),
+            avoidTags = listOf("不吃牛羊肉"),
+            cites = listOf(4, 3, 1),
+            reason = "保留川渝喜欢的芹菜与姜蒜香气，选用瘦牛柳少油快炒，控油盐且补足膳食纤维。",
+            ingredients = listOf(
+                DietIngredient("瘦牛柳", "120g"), DietIngredient("芹菜", "200g"),
+                DietIngredient("姜蒜末", "适量", "调味"), DietIngredient("植物油", "6g", "调味"),
+                DietIngredient("薄盐生抽", "1 勺", "调味"),
+            ),
+            steps = listOf(
+                "牛柳切条，可先快速焯水或少许淀粉抓匀；芹菜去老筋切段。",
+                "热 6g 油爆香姜蒜，大火快炒牛柳变色后下芹菜翻炒 1.5 分钟，淋薄盐生抽即出锅。",
+            ),
+        ),
+        DietRecipe(
+            id = "nhc-sw-v1", mealScope = "main", region = "四川地区", title = "青椒炒香菇（西南改良）",
+            minutes = 12, difficulty = "快手≤20分", sourceLabel = "卫健委食养指南示例",
+            tags = listOf("西南改良", "自然鲜香", "少油"),
+            goals = listOf("脂肪肝防护", "减脂减肥", "控盐/高血压"),
+            cites = listOf(4, 1, 2),
+            reason = "鲜香菇自带天然鲜味减少盐分依赖，搭配青椒补足维生素 C 与膳食纤维。",
+            ingredients = listOf(
+                DietIngredient("鲜香菇", "180g"), DietIngredient("青椒", "150g"),
+                DietIngredient("蒜末", "2 瓣", "调味"), DietIngredient("植物油", "5g", "调味"),
+                DietIngredient("食盐", "1.5g", "调味"),
+            ),
+            steps = listOf(
+                "香菇洗净切片焯水 1 分钟；青椒去籽切块。",
+                "热 5g 油爆香蒜末，先炒香菇出鲜，再下青椒大火快炒 1 分钟，加 1.5g 盐出锅。",
+            ),
+        ),
+        DietRecipe(
+            id = "nhc-sw-s1", mealScope = "main", region = "四川地区", title = "薏苡仁藕香汤",
+            minutes = 35, difficulty = "家常30–40分", sourceLabel = "卫健委食养指南示例",
+            tags = listOf("西南示例", "药食同源", "低嘌呤"),
+            goals = listOf("控嘌呤/高尿酸", "脂肪肝防护", "控盐/高血压"),
+            cites = listOf(3, 4, 1),
+            reason = "融入西南食养指南推荐的薏苡仁与莲藕，清润健脾、低嘌呤低钠。",
+            ingredients = listOf(
+                DietIngredient("莲藕", "220g"), DietIngredient("薏苡仁", "30g"),
+                DietIngredient("姜片", "2 片", "调味"), DietIngredient("食盐", "1g", "调味"),
+            ),
+            steps = listOf(
+                "薏苡仁提前浸泡 30 分钟；莲藕去皮切滚刀块。",
+                "锅中加 800ml 清水、姜片与薏苡仁大火烧开转小火炖 20 分钟。",
+                "加入莲藕块再煮 15 分钟至粉糯，加 1g 盐即可出锅。",
             ),
         ),
     )

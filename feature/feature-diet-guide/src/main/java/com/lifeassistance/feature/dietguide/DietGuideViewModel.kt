@@ -252,6 +252,7 @@ class DietGuideViewModel @Inject constructor(
                 val p = payload.profile
                 val updated = when (group) {
                     DietProfileGroup.REGION -> p.copy(region = value)
+                    DietProfileGroup.AGE_GROUP -> p.copy(ageGroup = value)
                     DietProfileGroup.GOALS -> p.copy(goals = if (value in p.goals) p.goals - value else p.goals + value)
                     DietProfileGroup.RESTRICTIONS -> p.copy(restrictions = if (value in p.restrictions) p.restrictions - value else p.restrictions + value)
                     DietProfileGroup.SERVINGS -> p.copy(servings = value)
@@ -275,6 +276,7 @@ class DietGuideViewModel @Inject constructor(
                 val baseUpdated = p.copy(customOptions = updatedCustomMap, removedOptions = updatedRemovedMap)
                 val selectedUpdated = when (group) {
                     DietProfileGroup.REGION -> baseUpdated.copy(region = clean)
+                    DietProfileGroup.AGE_GROUP -> baseUpdated.copy(ageGroup = clean)
                     DietProfileGroup.GOALS -> baseUpdated.copy(goals = (baseUpdated.goals + clean).distinct())
                     DietProfileGroup.RESTRICTIONS -> baseUpdated.copy(restrictions = (baseUpdated.restrictions + clean).distinct())
                     DietProfileGroup.SERVINGS -> baseUpdated.copy(servings = clean)
@@ -299,6 +301,7 @@ class DietGuideViewModel @Inject constructor(
                 val remaining = DietGuideCatalog.optionsFor(group, baseUpdated)
                 val cleaned = when (group) {
                     DietProfileGroup.REGION -> if (baseUpdated.region == value) baseUpdated.copy(region = remaining.firstOrNull().orEmpty()) else baseUpdated
+                    DietProfileGroup.AGE_GROUP -> if (baseUpdated.ageGroup == value) baseUpdated.copy(ageGroup = remaining.firstOrNull().orEmpty()) else baseUpdated
                     DietProfileGroup.GOALS -> baseUpdated.copy(goals = baseUpdated.goals - value)
                     DietProfileGroup.RESTRICTIONS -> baseUpdated.copy(restrictions = baseUpdated.restrictions - value)
                     DietProfileGroup.SERVINGS -> if (baseUpdated.servings == value) baseUpdated.copy(servings = remaining.firstOrNull().orEmpty()) else baseUpdated

@@ -57,6 +57,7 @@ data class DietKnowledgeItem(
 @Serializable
 data class DietProfile(
     val region: String = "四川地区",
+    val ageGroup: String = "青年 18–39 岁",
     val goals: List<String> = listOf("控嘌呤/高尿酸", "脂肪肝防护"),
     val restrictions: List<String> = listOf("不吃内脏"),
     val servings: String = "2–4 人家庭",
@@ -102,6 +103,7 @@ data class DietSummaryCache(
 
 enum class DietProfileGroup(val key: String, val title: String, val allowAdd: Boolean, val multiSelect: Boolean) {
     REGION("region", "地区 / 口味偏好", true, false),
+    AGE_GROUP("age_group", "年龄层", false, false),
     GOALS("goals", "健康诉求", true, true),
     RESTRICTIONS("restrictions", "忌口与过敏源", true, true),
     SERVINGS("servings", "用餐人数", true, false),

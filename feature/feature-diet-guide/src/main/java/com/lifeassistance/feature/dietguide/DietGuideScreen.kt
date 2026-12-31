@@ -372,6 +372,13 @@ private fun DietBoxTab(
                     balance.missingHint?.let { hint ->
                         Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    DietGuideCatalog.AGE_GROUP_GUIDANCE[state.payload.profile.ageGroup]?.let { ageHint ->
+                        Text(
+                            "${state.payload.profile.ageGroup}：$ageHint",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }
@@ -966,6 +973,7 @@ private fun DietProfileView(
                         options.forEach { option ->
                             val selected = when (group) {
                                 DietProfileGroup.REGION -> profile.region == option
+                                DietProfileGroup.AGE_GROUP -> profile.ageGroup == option
                                 DietProfileGroup.GOALS -> option in profile.goals
                                 DietProfileGroup.RESTRICTIONS -> option in profile.restrictions
                                 DietProfileGroup.SERVINGS -> profile.servings == option
