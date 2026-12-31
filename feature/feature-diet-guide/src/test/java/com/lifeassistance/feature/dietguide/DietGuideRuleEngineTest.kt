@@ -231,5 +231,12 @@ class DietGuideRuleEngineTest {
         assertEquals("高脂血症防护", DietGuideCatalog.resolveKnowledgeTopic("胆固醇", topics))
         assertEquals("养胃护肠", DietGuideCatalog.resolveKnowledgeTopic("胃炎", topics))
         assertEquals(null, DietGuideCatalog.resolveKnowledgeTopic("备孕叶酸", topics))
+
+        val legacyCustom = listOf(
+            DietKnowledgeItem("痛风", "旧痛风卡片", "内容", localSaved = true),
+            DietKnowledgeItem("备孕叶酸", "新主题卡片", "内容", localSaved = true),
+        )
+        val cleaned = DietGuideCatalog.removeDuplicateCustomKnowledge(legacyCustom)
+        assertEquals(listOf("备孕叶酸"), cleaned.map { it.topic })
     }
 }

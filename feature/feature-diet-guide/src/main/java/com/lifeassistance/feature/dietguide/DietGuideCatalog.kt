@@ -175,6 +175,12 @@ object DietGuideCatalog {
         return existingTopics.firstOrNull { it.lowercase().contains(q) || q.contains(it.lowercase()) }
     }
 
+    /** 清理历史上已保存的、与内置标准类别同义重复的自定义常识条目（保留真正的新主题）。 */
+    fun removeDuplicateCustomKnowledge(custom: List<DietKnowledgeItem>): List<DietKnowledgeItem> {
+        val defaultTopics = DEFAULT_KNOWLEDGE.map { it.topic }.toSet()
+        return custom.filter { resolveKnowledgeTopic(it.topic, defaultTopics) == null }
+    }
+
     val DEFAULT_KNOWLEDGE: List<DietKnowledgeItem> = listOf(
         // 膳食指南
         DietKnowledgeItem("膳食指南", "普通家庭一日三餐怎么搭最省心？", "每天食物多样、合理搭配：早餐有谷物+蛋/奶+果蔬，午晚餐灵活搭配蔬果、优质蛋白与主食，每周平均摄入 25 种以上常见食材。", listOf(1)),

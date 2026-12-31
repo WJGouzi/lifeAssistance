@@ -71,9 +71,19 @@ class DietGuideViewModel @Inject constructor(
     )
 
     init {
-        // 进入界面立即秒建今日三餐推荐（取消慢速开盲盒等待），并后台异步拉取在线实拍菜谱
+        // 清理历史重复的自定义常识类别（如“痛风”），并立即秒建今日三餐推荐
+        cleanupDuplicateCustomKnowledge()
         ensureTodayPlanInstant()
         refreshOnlineInBackground()
+    }
+
+    private fun cleanupDuplicateCustomKnowledge() {
+        viewModelScope.launch {
+            prefs.updatePayload { payload ->
+                val cleaned = DietGuideCatalog.removeDuplicateCustomKnowledge(payload.customKnowledge)
+                if (cleaned.size == payload.customKnowledge.size) payload else payload.copy(customKnowledge = cleaned)
+            }
+        }
     }
 
     private fun ensureTodayPlanInstant() {
