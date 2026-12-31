@@ -75,7 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -497,7 +496,7 @@ private fun DietRecipeFullContent(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(recipe.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "$servingsLabel · ${recipe.minutes} 分钟 · ${recipe.region}",
+                                "$servingsLabel · ${recipe.minutes} 分钟 · ${recipe.region} · ${recipe.sourceLabel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -625,57 +624,25 @@ private fun DietRecipePhoto(
     recipe: DietRecipe,
     imageLoader: DietImageLoader,
 ) {
-    val bundledRes = when (recipe.id) {
-        "b-sc-1" -> R.drawable.dish_breakfast_pumpkin_porridge
-        "m-sc-1" -> R.drawable.dish_lunch_garlic_sprout_pork
-        "v-sc-1" -> R.drawable.dish_lunch_blanched_lettuce
-        else -> null
+    // 仅从网上加载真实成品菜图；无配图或加载失败时直接不显示图片区，不留空占位
+    if (recipe.imageUrl.isBlank()) return
+    val bitmap by produceState<Bitmap?>(initialValue = null, recipe.imageUrl) {
+        value = imageLoader.loadBitmap(recipe.imageUrl)
     }
-    var retryTick by remember(recipe.imageUrl) { mutableStateOf(0) }
-    val bitmap by produceState<Bitmap?>(initialValue = null, recipe.imageUrl, retryTick) {
-        value = if (bundledRes == null && recipe.imageUrl.isNotBlank()) imageLoader.loadBitmap(recipe.imageUrl) else null
-    }
+    val loaded = bitmap ?: return
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(176.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
     ) {
-        when {
-            bundledRes != null -> {
-                Image(
-                    painter = painterResource(id = bundledRes),
-                    contentDescription = recipe.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            bitmap != null -> {
-                Image(
-                    bitmap = bitmap!!.asImageBitmap(),
-                    contentDescription = recipe.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            else -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
-                    Text(
-                        if (recipe.imageUrl.isBlank()) "待接入该菜品实拍图" else "配图加载失败",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (recipe.imageUrl.isNotBlank()) {
-                        IconButton(onClick = { retryTick++ }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "重试加载图片")
-                        }
-                    }
-                }
-            }
-        }
+        Image(
+            bitmap = loaded.asImageBitmap(),
+            contentDescription = recipe.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)

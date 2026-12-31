@@ -533,11 +533,6 @@ object DietGuideCatalog {
         ),
     )
 
-    val BUNDLED_PHOTO_IDS: Set<String> = setOf("b-sc-1", "m-sc-1", "v-sc-1")
-
-    fun hasRealPhoto(recipe: DietRecipe): Boolean =
-        recipe.id in BUNDLED_PHOTO_IDS || recipe.imageUrl.isNotBlank()
-
     fun goalFocusSummary(goals: List<String>): String? {
         if (goals.isEmpty()) return null
         val notes = goals.mapNotNull { goal ->
@@ -707,9 +702,7 @@ object DietRuleEngine {
     ): List<String> {
         val scoped = recipes.filter { it.mealScope == scope }
         if (scoped.isEmpty()) return emptyList()
-        // 严格优先只推荐带真实成品菜图片的菜品（避免空图占位）
-        val withPhotos = scoped.filter { DietGuideCatalog.hasRealPhoto(it) }.ifEmpty { scoped }
-        val allowed = withPhotos.filter { isAllowed(it, profile) }.ifEmpty { withPhotos }
+        val allowed = scoped.filter { isAllowed(it, profile) }.ifEmpty { scoped }
         val result = mutableListOf<String>()
         val coveredCategories = mutableSetOf<FoodCategory>()
         repeat(count) {
