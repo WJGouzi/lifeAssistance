@@ -212,6 +212,10 @@ class VoicePreviewPlayer @Inject constructor(
             return Result.success(Unit)
         }
 
+        if (pack.styleMode == VoiceStyleMode.FLIRT.id) {
+            return Result.failure(IllegalStateException("该角色暂未内置音频，可从底部导入本地 ZIP"))
+        }
+
         val url = pack.sampleUrl ?: return Result.failure(IllegalStateException("无在线样音地址"))
         return withContext(Dispatchers.IO) {
             runCatching {

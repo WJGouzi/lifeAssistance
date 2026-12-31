@@ -16,6 +16,35 @@ val externalSigningFile = providers.environmentVariable("LIFETOOLS_SIGNING_PROPE
     }
 val releaseSigningFile = externalSigningFile.orElse(rootProject.file("signing.properties")).get()
 
+// 仅在本机私有 ~/.android/lifetools/flirt.properties 明确 enabled=true 时，才将已生成的 *_flirt_v6 音频打入 APK assets；
+// 外发 APK（未开启时）目录保持为空，确保零挑逗音频泄漏。
+val flirtPropsFile = File(System.getProperty("user.home"), ".android/lifetools/flirt.properties")
+val flirtPrivateEnabled = flirtPropsFile.isFile && Properties().apply {
+    flirtPropsFile.inputStream().use { load(it) }
+}.getProperty("enabled")?.trim().equals("true", ignoreCase = true)
+val privateFlirtAssetsDir = layout.buildDirectory.dir("generated/privateFlirtAssets").get().asFile
+val syncPrivateFlirtAssets = tasks.register("syncPrivateFlirtAssets") {
+    doLast {
+        val targetVoiceDir = File(privateFlirtAssetsDir, "voice_packs")
+        if (targetVoiceDir.exists()) targetVoiceDir.deleteRecursively()
+        if (flirtPrivateEnabled) {
+            val sourcePacksDir = rootProject.file("assets-src/voice-packs/packs")
+            sourcePacksDir.listFiles()
+                ?.filter { it.isDirectory && it.name.endsWith("_flirt_v6") && File(it, "preview.mp3").isFile }
+                ?.forEach { packDir ->
+                    val dest = File(targetVoiceDir, packDir.name)
+                    dest.mkdirs()
+                    packDir.listFiles()?.filter { it.extension == "mp3" }?.forEach { mp3 ->
+                        mp3.copyTo(File(dest, mp3.name), overwrite = true)
+                    }
+                }
+        }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(syncPrivateFlirtAssets)
+}
+
 android {
     namespace = "com.lifeassistance.app"
     compileSdk = 35
@@ -72,6 +101,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    sourceSets {
+        getByName("main").assets.srcDir(privateFlirtAssetsDir)
     }
 }
 
