@@ -124,4 +124,13 @@ class DietGuideRuleEngineTest {
         assertTrue(DietGuideCatalog.FALLBACK_RECIPES.any { it.sourceLabel == "卫健委食养指南示例" })
         assertTrue(DietGuideCatalog.FALLBACK_RECIPES.size >= 55)
     }
+
+    @Test
+    fun allThirteenOfficialSourcesAreIncludedAndReferenced() {
+        assertEquals(13, DietGuideCatalog.SOURCES.size)
+        val referenced = DietGuideCatalog.DEFAULT_KNOWLEDGE.flatMap { it.cites }.toSet()
+        for (id in 1..13) {
+            assertTrue("Source [$id] should be referenced in knowledge", id in referenced)
+        }
+    }
 }
