@@ -442,7 +442,12 @@ private fun ToolPluginCard(
                 ToolCardIcon(plugin.icon, customIcon)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (isLocked) ToolLockBadge()
-                    if (statusCard != null) {
+                    val statusBadge = if (masked) {
+                        summary?.maskedBadgeText ?: "就绪"
+                    } else {
+                        summary?.badgeText ?: "读取中…"
+                    }
+                    if (statusCard != null && statusBadge.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(9.dp),
                             color = if (masked) {
@@ -452,11 +457,7 @@ private fun ToolPluginCard(
                             },
                         ) {
                             Text(
-                                text = if (masked) {
-                                    summary?.maskedBadgeText ?: "就绪"
-                                } else {
-                                    summary?.badgeText ?: "读取中…"
-                                },
+                                text = statusBadge,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (masked) {
