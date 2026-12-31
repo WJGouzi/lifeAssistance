@@ -57,4 +57,30 @@ class DietGuideRuleEngineTest {
 
         assertTrue(DietRuleEngine.scoreRecipe(withImage, profile) > DietRuleEngine.scoreRecipe(withoutImage, profile))
     }
+
+    @Test
+    fun mealDbJsonParsesPhotoIngredientsAndSteps() {
+        val sampleJson = """
+            {"meals":[{
+              "idMeal":"52956",
+              "strMeal":"Chicken Congee",
+              "strMealThumb":"https://www.themealdb.com/images/media/meals/1529446352.jpg",
+              "strInstructions":"Rinse rice well.\nSimmer with chicken until soft.",
+              "strIngredient1":"Chicken",
+              "strMeasure1":"200g",
+              "strIngredient2":"Rice",
+              "strMeasure2":"100g"
+            }]}
+        """.trimIndent()
+        val parsed = TheMealDbChineseSource.parseMealDetail(
+            raw = sampleJson,
+            json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            sourceLabel = "公开菜谱 API",
+        )
+        assertEquals("mealdb-52956", parsed?.id)
+        assertEquals("breakfast", parsed?.mealScope)
+        assertEquals("https://www.themealdb.com/images/media/meals/1529446352.jpg", parsed?.imageUrl)
+        assertEquals(2, parsed?.ingredients?.size)
+        assertEquals(2, parsed?.steps?.size)
+    }
 }
