@@ -14,6 +14,13 @@ enum class PurineLevel(val label: String) {
     HIGH("高嘌呤"),
 }
 
+enum class RiskLevel(val label: String, val weight: Int) {
+    LOW("低风险", 100),
+    MEDIUM("中风险", 35),
+    HIGH("高风险", 0),
+    BLOCKED("极高风险", 0),
+}
+
 enum class RiskTag(val label: String) {
     HIGH_SODIUM("高钠风险"),
     HIGH_SUGAR("添加糖风险"),
@@ -35,6 +42,8 @@ data class FoodRuleEntry(
 
 data class RecipeAuditResult(
     val blockedReason: String? = null,
+    val riskLevel: RiskLevel = RiskLevel.LOW,
+    val riskByGoal: Map<String, RiskLevel> = emptyMap(),
     val categories: Set<FoodCategory> = emptySet(),
     val maxPurine: PurineLevel = PurineLevel.LOW,
     val warnings: List<String> = emptyList(),
@@ -184,8 +193,12 @@ object FoodNutrientTable {
             append(recipe.title).append(' ')
             append(recipe.ingredients.joinToString(" ") { it.name })
         }.lowercase()
+        val hayNoSprout = hay.replace("黄豆芽", "")
 
-        val matched = ENTRIES.filter { hay.contains(it.keyword.lowercase()) }
+        val matched = ENTRIES.filter { entry ->
+            val targetHay = if (entry.keyword == "黄豆") hayNoSprout else hay
+            targetHay.contains(entry.keyword.lowercase())
+        }
         val categories = matched.map { it.category }.filterNot { it == FoodCategory.CONDIMENT }.toSet()
         val maxPurine = when {
             matched.any { it.purine == PurineLevel.HIGH } -> PurineLevel.HIGH
@@ -193,6 +206,52 @@ object FoodNutrientTable {
             else -> PurineLevel.LOW
         }
         val risks = matched.flatMap { it.risks }.toSet()
+
+        val riskByGoal = buildMap {
+            put("控嘌呤/高尿酸", when {
+                maxPurine == PurineLevel.HIGH -> RiskLevel.BLOCKED
+                RiskTag.HIGH_PURINE_SOY in risks -> RiskLevel.HIGH
+                maxPurine == PurineLevel.MEDIUM || RiskTag.SOY_PRODUCT in risks -> RiskLevel.MEDIUM
+                else -> RiskLevel.LOW
+            })
+            put("脂肪肝防护", when {
+                RiskTag.ALCOHOL in risks || RiskTag.HIGH_FAT in risks -> RiskLevel.BLOCKED
+                RiskTag.HIGH_SUGAR in risks -> RiskLevel.HIGH
+                RiskTag.REFINED_CARB in risks -> RiskLevel.MEDIUM
+                else -> RiskLevel.LOW
+            })
+            put("减脂减肥", when {
+                RiskTag.HIGH_SUGAR in risks -> RiskLevel.BLOCKED
+                RiskTag.HIGH_FAT in risks -> RiskLevel.HIGH
+                RiskTag.REFINED_CARB in risks -> RiskLevel.MEDIUM
+                else -> RiskLevel.LOW
+            })
+            put("控糖", when {
+                RiskTag.HIGH_SUGAR in risks -> RiskLevel.BLOCKED
+                RiskTag.REFINED_CARB in risks -> RiskLevel.MEDIUM
+                else -> RiskLevel.LOW
+            })
+            put("控盐/高血压", when {
+                RiskTag.ALCOHOL in risks -> RiskLevel.BLOCKED
+                RiskTag.HIGH_SODIUM in risks -> RiskLevel.HIGH
+                else -> RiskLevel.LOW
+            })
+            put("增肌高蛋白", when {
+                FoodCategory.PROTEIN in categories || FoodCategory.DAIRY in categories -> RiskLevel.LOW
+                else -> RiskLevel.HIGH
+            })
+            put("养胃易消化", when {
+                RiskTag.SPICY_IRRITANT in risks -> RiskLevel.BLOCKED
+                RiskTag.HIGH_FAT in risks || RiskTag.ALCOHOL in risks -> RiskLevel.HIGH
+                RiskTag.RAW_COLD_HARD in risks -> RiskLevel.MEDIUM
+                else -> RiskLevel.LOW
+            })
+            put("均衡养生", when {
+                RiskTag.HIGH_SUGAR in risks || RiskTag.HIGH_SODIUM in risks -> RiskLevel.HIGH
+                RiskTag.HIGH_FAT in risks -> RiskLevel.MEDIUM
+                else -> RiskLevel.LOW
+            })
+        }
 
         val wantsLowPurine = profile.goals.any { it.contains("嘌呤") || it.contains("尿酸") }
         val wantsLiverCare = profile.goals.any { it.contains("脂肪肝") || it.contains("护肝") }
@@ -204,6 +263,13 @@ object FoodNutrientTable {
         val avoidsSoy = profile.restrictions.any { it.contains("豆制品") || it.contains("忌豆") || it.contains("不吃豆腐") }
         val hasSoy = RiskTag.SOY_PRODUCT in risks || RiskTag.HIGH_PURINE_SOY in risks
 
+        val selectedRisks = profile.goals.mapNotNull { riskByGoal[it] }
+        val worstRisk = if (avoidsSoy && hasSoy) {
+            RiskLevel.BLOCKED
+        } else {
+            selectedRisks.maxByOrNull { it.ordinal } ?: RiskLevel.LOW
+        }
+
         val blocked = when {
             avoidsSoy && hasSoy -> "含豆制品，已按你的忌口规则拦截"
             wantsLowPurine && maxPurine == PurineLevel.HIGH -> "含高嘌呤食材，已为高尿酸偏好拦截"
@@ -211,6 +277,7 @@ object FoodNutrientTable {
             wantsLiverCare && RiskTag.HIGH_FAT in risks -> "偏高脂/油炸，已为脂肪肝防护拦截"
             (wantsLowSugar || wantsFatLoss) && RiskTag.HIGH_SUGAR in risks -> "含添加糖，已为减脂控糖拦截"
             wantsStomachCare && RiskTag.SPICY_IRRITANT in risks -> "含辛辣刺激调味，已为养胃易消化拦截"
+            wantsLowSalt && RiskTag.ALCOHOL in risks -> "含酒精，已为控盐/高血压拦截"
             else -> null
         }
 
@@ -276,6 +343,8 @@ object FoodNutrientTable {
 
         return RecipeAuditResult(
             blockedReason = blocked,
+            riskLevel = worstRisk,
+            riskByGoal = riskByGoal,
             categories = categories,
             maxPurine = maxPurine,
             warnings = warnings.distinct(),

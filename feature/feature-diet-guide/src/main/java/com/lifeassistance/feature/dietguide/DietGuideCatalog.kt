@@ -660,17 +660,44 @@ object DietRuleEngine {
         }
     }
 
+    // 用户地区 ↔ 卫健委食养大区映射（用于 ~70% 地域偏好推荐）
+    private val REGION_GROUPS: Map<String, Pair<Set<String>, Set<String>>> = mapOf(
+        "四川地区" to (setOf("四川地区", "西南地区") to setOf("内陆地区")),
+        "重庆风味" to (setOf("重庆风味", "西南地区") to setOf("内陆地区")),
+        "云贵酸辣" to (setOf("云贵酸辣", "西南地区") to setOf("内陆地区")),
+        "广粤风味" to (setOf("广粤风味", "华南地区") to setOf("沿海地区")),
+        "江南清润" to (setOf("江南清润", "华东地区") to setOf("沿海地区")),
+        "闽台清鲜" to (setOf("闽台清鲜", "华东地区", "华南地区") to setOf("沿海地区")),
+        "北方家常" to (setOf("北方家常", "华北地区") to emptySet()),
+        "鲁菜醇厚" to (setOf("鲁菜醇厚", "华北地区") to emptySet()),
+        "湘赣风味" to (setOf("湘赣风味", "华中地区") to setOf("内陆地区")),
+        "西北面食" to (setOf("西北面食", "西北地区") to setOf("高原地区")),
+        "东北家常" to (setOf("东北家常", "东北地区") to emptySet()),
+    )
+
+    /** 地域匹配层级：3=同名精确，2=主大区，1=关联大区，0=跨地区 */
+    fun regionMatchTier(recipe: DietRecipe, userRegion: String): Int {
+        if (userRegion.isBlank() || userRegion == "全国均衡") return 0
+        if (recipe.region == userRegion) return 3
+        val (primary, secondary) = REGION_GROUPS[userRegion] ?: return 0
+        return when {
+            recipe.region in primary -> 2
+            recipe.region in secondary -> 1
+            else -> 0
+        }
+    }
+
     fun scoreRecipe(recipe: DietRecipe, profile: DietProfile): Int {
         val hay = searchableText(recipe)
         var score = 0
-        // 优先挑选带真实成品菜图片的菜品（无实拍图的候选菜大幅降权）
-        if (recipe.imageUrl.isNotBlank()) score += 5
-        if (recipe.region == profile.region) {
-            score += 3
-        } else {
-            val rCore = profile.region.replace(Regex("(地区|风味|家常|清润|清鲜|酸辣|醇厚|面食)$"), "").trim().lowercase()
-            if (rCore.isNotEmpty() && hay.contains(rCore)) score += 2
+        // 优先地域匹配（权重高于配图），但仍服从风险分级
+        score += when (regionMatchTier(recipe, profile.region)) {
+            3 -> 10
+            2 -> 8
+            1 -> 5
+            else -> 0
         }
+        if (recipe.imageUrl.isNotBlank()) score += 4
         for (goal in profile.goals) {
             if (goal in recipe.goals) {
                 score += 3
@@ -757,6 +784,19 @@ object DietRuleEngine {
         used = excludeIds.toMutableSet(),
     ).firstOrNull()
 
+    /** 地域推荐偏好比例：约 70% 优先本地/所属大区，约 30% 跨地区调剂 */
+    const val REGION_PREFERENCE_PERCENT = 70
+
+    private fun pickWeighted(candidates: List<Pair<DietRecipe, Int>>): DietRecipe {
+        val total = candidates.sumOf { it.second.coerceAtLeast(1) }
+        var roll = kotlin.random.Random.nextInt(total)
+        for ((recipe, weight) in candidates) {
+            roll -= weight.coerceAtLeast(1)
+            if (roll < 0) return recipe
+        }
+        return candidates.last().first
+    }
+
     private fun pickList(
         scope: String,
         count: Int,
@@ -774,21 +814,40 @@ object DietRuleEngine {
         repeat(count) {
             val notUsed = allowed.filterNot { it.id in used }
             val cooled = notUsed.filterNot { isInCooldown(it.id, recentDishDates, today) }
-            val pool = when {
+            val basePool = when {
                 cooled.isNotEmpty() -> cooled
                 notUsed.isNotEmpty() -> notUsed
                 else -> allowed
             }
-            // 整餐均衡隐式加分 + 头部高分候选池内随机抽取，避免每次打开/重抽结果一模一样
-            val scored = pool.map { recipe ->
-                val baseScore = scoreRecipe(recipe, profile)
-                val cats = FoodNutrientTable.evaluateRecipe(recipe, profile).categories
-                val diversityBonus = cats.count { it !in coveredCategories } * 4
-                recipe to (baseScore + diversityBonus)
-            }.sortedByDescending { it.second }
-            val bestScore = scored.firstOrNull()?.second ?: return@repeat
-            val topCandidates = scored.filter { it.second >= bestScore - 3 }.map { it.first }
-            val chosen = topCandidates.random()
+            // 按 4 级风险分池：BLOCKED 已在 isAllowed 拦截；HIGH 默认不推（仅在 LOW/MEDIUM 均为空时兜底）
+            val audited = basePool.map { it to FoodNutrientTable.evaluateRecipe(it, profile) }
+            val safePool = audited.filter { it.second.riskLevel == RiskLevel.LOW || it.second.riskLevel == RiskLevel.MEDIUM }
+            val effectivePool = safePool.ifEmpty { audited }
+
+            // ~70% 地域匹配池 / ~30% 跨地区调剂池（若选“全国均衡”或另一侧为空则自动全池）
+            val useRegionalPool = profile.region != "全国均衡" &&
+                kotlin.random.Random.nextInt(100) < REGION_PREFERENCE_PERCENT
+            val regional = effectivePool.filter { regionMatchTier(it.first, profile.region) >= 1 }
+            val crossRegional = effectivePool.filter { regionMatchTier(it.first, profile.region) == 0 }
+            val finalPool = when {
+                useRegionalPool && regional.isNotEmpty() -> regional
+                !useRegionalPool && crossRegional.isNotEmpty() -> crossRegional
+                else -> effectivePool
+            }
+
+            // 权重 = 风险权重（LOW=100, MEDIUM=35, HIGH兜底=10）+ 多样性与地域细分加权
+            val weighted = finalPool.map { (recipe, audit) ->
+                val riskW = when (audit.riskLevel) {
+                    RiskLevel.LOW -> 100
+                    RiskLevel.MEDIUM -> 35
+                    else -> 10
+                }
+                val diversityBonus = audit.categories.count { it !in coveredCategories } * 18
+                val regionBonus = regionMatchTier(recipe, profile.region) * 10
+                val score = riskW + diversityBonus + regionBonus
+                recipe to score
+            }
+            val chosen = pickWeighted(weighted)
             coveredCategories.addAll(FoodNutrientTable.evaluateRecipe(chosen, profile).categories)
             used.add(chosen.id)
             result.add(chosen.id)

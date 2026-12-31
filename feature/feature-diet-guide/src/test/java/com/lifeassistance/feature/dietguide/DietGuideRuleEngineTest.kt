@@ -185,4 +185,39 @@ class DietGuideRuleEngineTest {
         val muscleProfile = DietProfile(goals = listOf("增肌高蛋白"), restrictions = emptyList())
         assertTrue(FoodNutrientTable.evaluateRecipe(vegOnlyDish, muscleProfile).warnings.any { it.contains("优质蛋白偏少") })
     }
+
+    @Test
+    fun riskLevelsAndRegionTiersWorkAsDesigned() {
+        val base = DietGuideCatalog.FALLBACK_RECIPES.first()
+        val sproutDish = base.copy(
+            id = "t-sprout",
+            region = "西南地区",
+            title = "清炒黄豆芽",
+            ingredients = listOf(DietIngredient("黄豆芽", "200g")),
+        )
+        val driedSoyDish = base.copy(
+            id = "t-dried",
+            region = "内陆地区",
+            title = "拌腐竹",
+            ingredients = listOf(DietIngredient("腐竹", "100g")),
+        )
+        val neDish = base.copy(id = "t-ne", region = "东北地区", title = "炖白菜")
+
+        // 黄豆芽不得被误判为干黄豆高嘌呤拦截
+        val purineProfile = DietProfile(goals = listOf("控嘌呤/高尿酸"), restrictions = emptyList())
+        val sproutAudit = FoodNutrientTable.evaluateRecipe(sproutDish, purineProfile)
+        assertTrue(sproutAudit.blockedReason == null)
+        assertEquals(RiskLevel.LOW, sproutAudit.riskLevel)
+
+        // 干豆/腐竹为 HIGH（高风险），默认推荐池不抽取
+        val driedAudit = FoodNutrientTable.evaluateRecipe(driedSoyDish, purineProfile)
+        assertEquals(RiskLevel.HIGH, driedAudit.riskLevel)
+
+        // 地域层级映射
+        assertEquals(3, DietRuleEngine.regionMatchTier(base.copy(region = "四川地区"), "四川地区"))
+        assertEquals(2, DietRuleEngine.regionMatchTier(sproutDish, "四川地区"))
+        assertEquals(1, DietRuleEngine.regionMatchTier(driedSoyDish, "四川地区"))
+        assertEquals(0, DietRuleEngine.regionMatchTier(neDish, "四川地区"))
+        assertEquals(0, DietRuleEngine.regionMatchTier(base.copy(region = "四川地区"), "全国均衡"))
+    }
 }

@@ -514,7 +514,8 @@ private fun DietRecipeFullContent(
                             )
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 内部筛选 tag 不再展示于卡片上，仅保留极简风险/筛查状态提示
+                    if (audit.warnings.isNotEmpty() || recipe.sourceLabel.contains("API")) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -525,19 +526,6 @@ private fun DietRecipeFullContent(
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
-                        }
-                        recipe.tags.forEach { tag ->
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                            ) {
-                                Text(
-                                    tag,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
                         }
                     }
                     if (recipe.nutritionSummary.isNotBlank()) {
