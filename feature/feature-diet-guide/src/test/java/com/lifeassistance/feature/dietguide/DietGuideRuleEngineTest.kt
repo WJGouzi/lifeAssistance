@@ -133,4 +133,56 @@ class DietGuideRuleEngineTest {
             assertTrue("Source [$id] should be referenced in knowledge", id in referenced)
         }
     }
+
+    @Test
+    fun soyProductsWarnInPurineModeAndBlockWhenAvoidSoyIsEnabled() {
+        val tofuDish = DietGuideCatalog.FALLBACK_RECIPES.first { it.id == "ex-m-34" } // 丝瓜炒嫩豆腐
+        val driedSoyDish = tofuDish.copy(
+            id = "test-dried-soy",
+            title = "凉拌腐竹豆干",
+            ingredients = listOf(DietIngredient("腐竹", "80g"), DietIngredient("豆干", "100g")),
+        )
+
+        val purineProfile = DietProfile(goals = listOf("控嘌呤/高尿酸"), restrictions = emptyList())
+        val tofuAudit = FoodNutrientTable.evaluateRecipe(tofuDish, purineProfile)
+        assertTrue(tofuAudit.blockedReason == null)
+        assertTrue(tofuAudit.warnings.any { it.contains("急性发作期") })
+        assertTrue(tofuAudit.statusBadge.contains("留意提示"))
+
+        val driedAudit = FoodNutrientTable.evaluateRecipe(driedSoyDish, purineProfile)
+        assertTrue(driedAudit.warnings.any { it.contains("干豆/浓缩豆制品") })
+
+        val strictSoyProfile = DietProfile(goals = listOf("控嘌呤/高尿酸"), restrictions = listOf("不吃豆制品"))
+        assertFalse(DietRuleEngine.isAllowed(tofuDish, strictSoyProfile))
+        assertFalse(DietRuleEngine.isAllowed(driedSoyDish, strictSoyProfile))
+    }
+
+    @Test
+    fun allRemainingHealthGoalsEmitBlocksOrWarnings() {
+        val base = DietGuideCatalog.FALLBACK_RECIPES.first()
+
+        // 养胃易消化：硬拦截辛辣，提醒生冷/难消化
+        val spicyDish = base.copy(id = "t-spicy", title = "麻辣香锅", ingredients = listOf(DietIngredient("小米辣", "10g")))
+        val coldDish = base.copy(id = "t-cold", title = "凉拌黄瓜", ingredients = listOf(DietIngredient("黄瓜", "200g")))
+        val stomachProfile = DietProfile(goals = listOf("养胃易消化"), restrictions = emptyList())
+        assertFalse(DietRuleEngine.isAllowed(spicyDish, stomachProfile))
+        assertTrue(FoodNutrientTable.evaluateRecipe(coldDish, stomachProfile).warnings.any { it.contains("生冷") })
+
+        // 控糖 & 减脂：硬拦截添加糖，提醒精制主食
+        val sugarDish = base.copy(id = "t-sugar", title = "糖醋排骨", ingredients = listOf(DietIngredient("白糖", "30g")))
+        val congeeDish = base.copy(id = "t-congee", title = "白米粥", ingredients = listOf(DietIngredient("白米粥", "300g")))
+        val sugarProfile = DietProfile(goals = listOf("控糖", "减脂减肥"), restrictions = emptyList())
+        assertFalse(DietRuleEngine.isAllowed(sugarDish, sugarProfile))
+        assertTrue(FoodNutrientTable.evaluateRecipe(congeeDish, sugarProfile).warnings.any { it.contains("精制主食") })
+
+        // 控盐/高血压：提醒高钠调味
+        val saltyDish = base.copy(id = "t-salty", title = "榨菜炒肉", ingredients = listOf(DietIngredient("榨菜", "50g")))
+        val saltProfile = DietProfile(goals = listOf("控盐/高血压"), restrictions = emptyList())
+        assertTrue(FoodNutrientTable.evaluateRecipe(saltyDish, saltProfile).warnings.any { it.contains("高钠") })
+
+        // 增肌高蛋白：纯素无蛋白提醒补蛋白
+        val vegOnlyDish = base.copy(id = "t-veg", title = "清炒西兰花", ingredients = listOf(DietIngredient("西兰花", "200g")))
+        val muscleProfile = DietProfile(goals = listOf("增肌高蛋白"), restrictions = emptyList())
+        assertTrue(FoodNutrientTable.evaluateRecipe(vegOnlyDish, muscleProfile).warnings.any { it.contains("优质蛋白偏少") })
+    }
 }

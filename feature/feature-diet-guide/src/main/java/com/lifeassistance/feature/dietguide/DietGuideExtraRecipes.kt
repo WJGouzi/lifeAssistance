@@ -735,10 +735,11 @@ object DietGuideExtraRecipes {
             id = "ex-m-34", mealScope = "main", region = "四川地区", title = "丝瓜炒嫩豆腐（清润家常）",
             minutes = 12, difficulty = "快手≤20分", sourceLabel = "权威食养基线",
             nutritionSummary = "约 130 kcal · 蛋白 10g · 脂肪 6g · 碳水 8g",
-            tags = listOf("低嘌呤", "养胃", "软滑"),
+            tags = listOf("清淡", "养胃", "软滑"),
             goals = listOf("控嘌呤/高尿酸", "养胃易消化", "减脂减肥", "脂肪肝防护"),
+            avoidTags = listOf("不吃豆制品"),
             cites = listOf(1, 3, 5),
-            reason = "丝瓜嫩滑多汁，豆腐低嘌呤易消化，清淡润口适合全家。",
+            reason = "丝瓜嫩滑多汁，嫩豆腐易消化；痛风缓解期可适量，急性发作期或医嘱忌豆者建议改蒸蛋/去皮鸡肉。",
             ingredients = listOf(
                 DietIngredient("丝瓜", "1 根"), DietIngredient("嫩豆腐", "200g"),
                 DietIngredient("植物油", "5g", "调味"), DietIngredient("食盐", "1.5g", "调味"),
