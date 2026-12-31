@@ -58,7 +58,13 @@ enum class VoiceCue(val fileName: String, val fallbackFileName: String? = null) 
     REST_2("rest_2.mp3", "rest.mp3"),
     REST_CHAT_1("rest_chat_1.mp3", "rest.mp3"),
     REST_CHAT_2("rest_chat_2.mp3", "rest_2.mp3"),
+    REST_CHAT_3("rest_chat_3.mp3", "rest_chat_1.mp3"),
     REST_READY("rest_ready.mp3"),
+    CONTRACT_SOFT_1("contract_soft_1.mp3", "contract.mp3"),
+    RELAX_SOFT_1("relax_soft_1.mp3", "relax.mp3"),
+    HOLD_EXTRA_1("hold_extra_1.mp3", "hold_early_1.mp3"),
+    HOLD_EXTRA_2("hold_extra_2.mp3", "hold_late_1.mp3"),
+    RELAX_EXTRA_1("relax_extra_1.mp3", "anti_comp.mp3"),
     COMPLETE("complete.mp3"),
 }
 

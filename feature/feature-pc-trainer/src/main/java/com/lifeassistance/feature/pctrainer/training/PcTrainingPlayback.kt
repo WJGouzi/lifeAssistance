@@ -96,6 +96,19 @@ internal class PcTrainingPlayback(
             return if (next == 0) first else second
         }
 
+        fun cycle(category: String, options: List<VoiceCue>): VoiceCue {
+            val next = ((lastVariant[category] ?: -1) + 1) % options.size
+            lastVariant[category] = next
+            return options[next]
+        }
+
+        fun shouldSpeakEdgeCue(exercise: ExerciseBlock, isFast: Boolean): Boolean = when {
+            !isExtendedVoiceMode -> true
+            currentRep == 1 || currentRep == exercise.reps -> true
+            isFast -> currentRep == exercise.reps / 2
+            else -> currentRep % 3 == 0
+        }
+
         fun switchPhase(next: TrainingPhase, durationMs: Int) {
             phase = next
             phaseTotalMs = durationMs
@@ -182,6 +195,7 @@ internal class PcTrainingPlayback(
             currentRep == exercise.reps - 1 && currentSet == exercise.sets -> VoiceCue.LAST_REP
             currentRep == 3 && currentSet == 1 -> alternate("anti_comp", VoiceCue.ANTI_COMP, VoiceCue.ANTI_COMP_2)
             currentRep == exercise.reps / 2 && exercise.reps >= 8 && currentSet == (exercise.sets + 1) / 2 -> VoiceCue.HALFWAY
+            isExtendedVoiceMode && currentRep == 2 && currentSet >= 2 -> VoiceCue.RELAX_EXTRA_1
             else -> null
         }
 
@@ -230,12 +244,16 @@ internal class PcTrainingPlayback(
                             val guidance = VoiceCue.LONG_HOLD_START.takeIf {
                                 !isReverse && exercise.contractSec >= 15 && currentRep == 1
                             }
-                            val cue = when {
-                                isReverse -> VoiceCue.INHALE
-                                isFast -> VoiceCue.QUICK_CONTRACT
-                                else -> VoiceCue.CONTRACT
+                            val speakEdge = shouldSpeakEdgeCue(exercise, isFast)
+                            val isEdgeRep = currentRep == 1 || currentRep == exercise.reps
+                            when {
+                                !speakEdge && guidance == null -> Unit
+                                isReverse -> queueSpeech(deadline, VoiceCue.INHALE, guidance, isPhaseCue = true)
+                                isFast -> queueSpeech(deadline, VoiceCue.QUICK_CONTRACT, guidance, isPhaseCue = true)
+                                isExtendedVoiceMode && !isEdgeRep && guidance == null ->
+                                    queueSpeech(deadline, VoiceCue.CONTRACT_SOFT_1, isPhaseCue = true)
+                                else -> queueSpeech(deadline, VoiceCue.CONTRACT, guidance, isPhaseCue = true)
                             }
-                            queueSpeech(deadline, cue, guidance, isPhaseCue = true)
                         }) { deadline ->
                             val midTriggerRatio = if (isExtendedVoiceMode) 0.72f else 0.50f
                             if (!midHoldSpoken && !isFast && !isReverse && exercise.contractSec >= 6 && remainingMs <= phaseTotalMs * midTriggerRatio) {
@@ -244,8 +262,13 @@ internal class PcTrainingPlayback(
                                     repsSinceLastMidCue = 0
                                     val late = completedSessionReps.toFloat() / totalSessionReps >= 0.65f ||
                                         (exercise.contractSec >= 15 && (currentSet >= 2 || currentRep >= 2))
-                                    val cue = if (late) alternate("hold_late", VoiceCue.HOLD_LATE_1, VoiceCue.HOLD_LATE_2)
+                                    val cue = if (isExtendedVoiceMode) {
+                                        if (late) cycle("hold_late", listOf(VoiceCue.HOLD_LATE_1, VoiceCue.HOLD_LATE_2, VoiceCue.HOLD_EXTRA_2))
+                                        else cycle("hold_early", listOf(VoiceCue.HOLD_EARLY_1, VoiceCue.HOLD_EARLY_2, VoiceCue.HOLD_EXTRA_1))
+                                    } else {
+                                        if (late) alternate("hold_late", VoiceCue.HOLD_LATE_1, VoiceCue.HOLD_LATE_2)
                                         else alternate("hold_early", VoiceCue.HOLD_EARLY_1, VoiceCue.HOLD_EARLY_2)
+                                    }
                                     queueSpeech(deadline, cue)
                                 }
                             }
@@ -264,8 +287,19 @@ internal class PcTrainingPlayback(
 
                     TrainingPhase.RELAX -> {
                         val repeats = currentRep < exercise.reps
-                        runPhase(if (repeats) contractionTone(exercise) else BeatTone.REST_OR_COMPLETE, onEntry = {
-                            queueSpeech(it, releaseCue, relaxCompanion(exercise), isPhaseCue = true)
+                        runPhase(if (repeats) contractionTone(exercise) else BeatTone.REST_OR_COMPLETE, onEntry = { deadline ->
+                            val companion = relaxCompanion(exercise)
+                            val isEdgeRep = currentRep == 1 || currentRep == exercise.reps
+                            val speakEdge = shouldSpeakEdgeCue(exercise, isFast)
+                            when {
+                                // 挑逗模式中间次数有对话时，直接播对话，不再机械先喊一声“放”
+                                isExtendedVoiceMode && !isEdgeRep && companion != null ->
+                                    queueSpeech(deadline, companion, isPhaseCue = true)
+                                !speakEdge && companion == null -> Unit
+                                isExtendedVoiceMode && !isEdgeRep && !isFast ->
+                                    queueSpeech(deadline, VoiceCue.RELAX_SOFT_1, isPhaseCue = true)
+                                else -> queueSpeech(deadline, releaseCue, companion, isPhaseCue = true)
+                            }
                         })
                         when {
                             repeats -> {
@@ -306,7 +340,11 @@ internal class PcTrainingPlayback(
                             ) {
                                 restChatSpoken = true
                                 val cue = if (forceLocationSpoken) {
-                                    alternate("rest_chat", VoiceCue.REST_CHAT_1, VoiceCue.REST_CHAT_2)
+                                    if (isExtendedVoiceMode) {
+                                        cycle("rest_chat", listOf(VoiceCue.REST_CHAT_1, VoiceCue.REST_CHAT_2, VoiceCue.REST_CHAT_3))
+                                    } else {
+                                        alternate("rest_chat", VoiceCue.REST_CHAT_1, VoiceCue.REST_CHAT_2)
+                                    }
                                 } else {
                                     forceLocationSpoken = true
                                     VoiceCue.FORCE_LOCATION
