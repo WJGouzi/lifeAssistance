@@ -103,3 +103,13 @@
 <img src="./screenshots/home.png" width="270" alt="训练首页" /> <img src="./screenshots/manual-plan.png" width="270" alt="训练计划" /> <img src="./screenshots/start-confirm.png" width="270" alt="开始及取消" /> <img src="./screenshots/training-countdown.png" width="270" alt="执行页的准备倒数" /> <img src="./screenshots/follow-along.png" width="270" alt="跟练圆环和三维教练" /> <img src="./screenshots/set-rest.png" width="270" alt="组间休息" /> <img src="./screenshots/handbook-front.png" width="270" alt="前侧肌群保养手册" />
 
 [教练原图和三维画面对照](./screenshots/coach-reference-comparison.png) · [推墙的全身机位](./screenshots/handbook-wall.png) · [结束训练确认](./screenshots/stop-confirm.png) · [教练设置](./screenshots/coach-settings.png) · [活动提醒](./screenshots/reminders.png) · [时间滚轮](./screenshots/reminder-time.png)
+
+## 后续规划与待合并参考
+
+> [!NOTE] 以下为 2026-12-31 讨论沉淀的后续迭代候选，尚未进入当前开发版本，待排期确认后再更新原型与代码。
+
+1. **下背/腰椎维护纳入本工具**：将轻柔的下背舒缓与腰椎维护课程并入「肩颈保健」作为拓展计划（后续评估工具名称/副标题是否同步升级为覆盖颈肩腰背），复用现有的三维解剖示范、陪伴角色语音与定时提醒体系。
+2. **华为运动健康肩颈课程对比与合并参考**：
+   - 现有九项方案已覆盖「动态激活 → 肌力激活 → 胸前舒展」，与华为运动健康常见肩颈放松课程高度重合（如肩部环绕、颈部左右转动、开胸展体对应我方「肩部慢绕」「轻柔左右转头」「坐姿胸前舒展」）。
+   - 可评估补入/合并的差异化动作：**侧压颈部拉伸**（上斜方肌静态拉伸，注意避免用力扳头）、**靠墙天使**（替代或补充现有靠墙激活，强化上背菱形肌与深层颈屈肌），以及**练末呼吸放松**阶段（结合现有陪伴角色语音节奏，缓解交感神经紧绷）。
+   - 后续如决定合并，仍按专业康复边界复核动作幅度、禁忌说明与三维解剖蒙皮展示。

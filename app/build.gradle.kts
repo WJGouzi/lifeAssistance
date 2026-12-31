@@ -119,6 +119,7 @@ dependencies {
     implementation(project(":feature:feature-daily-briefing"))
     implementation(project(":feature:feature-shoulder-care"))
     implementation(project(":feature:feature-knowledge-base"))
+    implementation(project(":feature:feature-diet-guide"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
