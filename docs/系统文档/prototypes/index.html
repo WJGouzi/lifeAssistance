@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="tool-management.css">
 <link rel="stylesheet" href="shoulder-care.css">
 <link rel="stylesheet" href="knowledge-base.css">
+<link rel="stylesheet" href="diet-guide.css">
 <style>
   :root {
     --bg: #070a0e;
@@ -729,6 +730,14 @@
               <span class="muted">问答 · 检索 · 收藏归档</span>
               <span class="muted sc-tile-meta" id="kb-meta-home">内网直连 · kb.wjlhm.top</span>
             </button>
+
+            <button class="tool-card sc-home-tile" id="dashboard-diet-tool" type="button" onclick="goTo('page-diet-guide', '进入「膳食指南」')">
+              <span class="status-badge" id="dg-status-badge">待拆盲盒</span>
+              <span id="home-icon-diet_guide" style="font-size:24px; margin-bottom:2px;" aria-hidden="true">🥗</span>
+              <strong>膳食指南</strong>
+              <span class="muted" id="dg-home-sub">四川 · 控嘌呤</span>
+              <span class="muted sc-tile-meta">三餐盲盒 · 权威出处</span>
+            </button>
           </div>
           <div class="card tool-home-empty" id="home-tools-empty" hidden>
             <strong>首页没有显示工具</strong>
@@ -1169,6 +1178,33 @@
           </div>
           <div id="kb-content" style="display:flex; flex-direction:column; gap:10px; flex:1;"></div>
           <div id="kb-toast" class="kb-toast" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- PAGE 9: 膳食指南（纯非 AI · 多数据源规则引擎 · 每日三餐盲盒） -->
+        <div id="page-diet-guide" class="page">
+          <div class="dg-topbar">
+            <div class="dg-topbar-left">
+              <button class="nav-back" type="button" aria-label="返回" onclick="dietGuide.back()">←</button>
+              <span id="dg-topbar-title" class="dg-topbar-title">膳食指南</span>
+            </div>
+            <div id="dg-topbar-actions" class="dg-topbar-actions"></div>
+          </div>
+          <div id="dg-body" class="dg-body"></div>
+          <div id="dg-bottom-nav" class="dg-bottom-nav" role="tablist" aria-label="膳食指南导航">
+            <button type="button" class="dg-tab-btn active" data-tab="box" onclick="dietGuide.setTab('box')">
+              <span class="dg-tab-icon" aria-hidden="true">🎁</span>
+              <span>今日盲盒</span>
+            </button>
+            <button type="button" class="dg-tab-btn" data-tab="knowledge" onclick="dietGuide.setTab('knowledge')">
+              <span class="dg-tab-icon" aria-hidden="true">📘</span>
+              <span>健康常识</span>
+            </button>
+            <button type="button" class="dg-tab-btn" data-tab="history" onclick="dietGuide.setTab('history')">
+              <span class="dg-tab-icon" aria-hidden="true">🗂️</span>
+              <span>历史收藏</span>
+            </button>
+          </div>
+          <div id="dg-modal-mask" class="dg-modal-mask" hidden onclick="dietGuide.closeModal()"></div>
         </div>
 
         <!-- PAGE 5: 系统设置 (新增主题设置 + 推送保活自检 + 语音包 + NAS配置后生效) -->
@@ -1669,6 +1705,7 @@
       <a class="nav-pill" href="时间选择对照.html">正式版与时间滚轮对照</a>
       <button class="nav-pill" onclick="openBriefingArticleDemo()">简报二级页</button>
       <button class="nav-pill" onclick="goTo('page-knowledge-base')">知序</button>
+      <button class="nav-pill" onclick="goTo('page-diet-guide')">膳食指南</button>
       <button class="nav-pill" onclick="goTo('page-plans')">训练计划</button>
       <button class="nav-pill" onclick="goTo('page-pc-notify')">训练提醒</button>
       <button class="nav-pill" onclick="goTo('page-tutorial')">3D 教学</button>
@@ -1679,6 +1716,9 @@
       <button class="chip" id="sim-bio-btn" onclick="toggleBioSetting()">🔒 PC 肌隐私锁：开启</button>
       <button class="chip" id="sim-briefing-offline-btn" onclick="toggleBriefingOfflineSim()">🌐 简报源站：在线</button>
       <button class="chip" id="sim-kb-online-btn" onclick="knowledgeBase.toggleOnlineSim(this)">🌐 知序服务：在线</button>
+      <button class="chip" id="sim-dg-offline-btn" onclick="dietGuide.toggleOffline(this)">🌐 膳食网络：在线</button>
+      <button class="chip" id="sim-dg-img-btn" onclick="dietGuide.toggleImgFail(this)">🖼️ 膳食配图：正常</button>
+      <button class="chip" onclick="dietGuide.resetBlindBox()">🎁 重置今日盲盒</button>
       <button class="chip" id="sim-kb-network-btn" onclick="knowledgeBase.toggleNetworkSim(this)">📶 链路：内网直连</button>
       <button class="chip" onclick="knowledgeBase.simulateClipboardLink()">📋 模拟剪贴板有链接</button>
       <button class="chip" onclick="knowledgeBase.simulateSystemShare()">↗️ 模拟系统分享入库</button>
@@ -1707,7 +1747,7 @@
       <h2 class="muted" style="margin-bottom:6px">操作记录</h2>
       <div id="log-box" class="log-box" role="log" aria-live="polite"></div>
     </div>
-    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a> · <a href="../../工具文档/每日简报/PRD.md">每日简报 PRD</a> · <a href="../../工具文档/肩颈保健/PRD.md">肩颈保健 PRD</a> · <a href="../../工具文档/知序知识库/PRD.md">知序 PRD</a></p>
+    <p class="muted"><a href="../PRD_V1.0.0.md">系统 PRD</a> · <a href="../../工具文档/PC肌训练/PRD.md">PC 肌训练 PRD</a> · <a href="../../工具文档/每日简报/PRD.md">每日简报 PRD</a> · <a href="../../工具文档/肩颈保健/PRD.md">肩颈保健 PRD</a> · <a href="../../工具文档/知序知识库/PRD.md">知序 PRD</a> · <a href="../../工具文档/膳食指南/PRD.md">膳食指南 PRD</a></p>
   </aside>
 </div>
 
@@ -1756,6 +1796,7 @@
 <script src="shoulder-care-training.js"></script>
 <script src="shoulder-care.js"></script>
 <script src="knowledge-base.js"></script>
+<script src="diet-guide.js"></script>
 <script src="简报轮播.js"></script>
 <script src="prototype.js"></script>
 </body>

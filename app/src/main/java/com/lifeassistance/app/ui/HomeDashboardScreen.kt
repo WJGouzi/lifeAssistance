@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
@@ -531,6 +532,7 @@ internal fun ToolCardIcon(icon: ToolIconType, customIcon: HomeToolIcon? = null, 
         ToolIconType.UTILITY -> Icons.Rounded.Build
         ToolIconType.NEWS -> Icons.Rounded.Newspaper
         ToolIconType.KNOWLEDGE -> Icons.AutoMirrored.Rounded.MenuBook
+        ToolIconType.DIET -> Icons.Rounded.RestaurantMenu
     }
     Icon(
         imageVector = imageVector,

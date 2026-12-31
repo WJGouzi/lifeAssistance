@@ -342,10 +342,10 @@ class VoicePackRepository @Inject constructor(
             val hasFiles = dir.exists() && (dir.listFiles()?.isNotEmpty() == true)
             val hasAsset = hasBundledAsset(pack.id)
             val ready = pack.isBuiltIn || hasAsset || hasFiles || pack.id in downloaded
-            val desc = if (pack.styleMode == VoiceStyleMode.FLIRT.id && !ready) {
-                "${pack.styleTag} · 待导入本地 ZIP"
-            } else {
-                pack.description
+            val desc = when {
+                pack.styleMode == VoiceStyleMode.FLIRT.id && hasAsset -> "${pack.styleTag} · 内置离线可用"
+                pack.styleMode == VoiceStyleMode.FLIRT.id && !ready -> "${pack.styleTag} · 暂未内置音频"
+                else -> pack.description
             }
             pack.copy(isDownloaded = ready, isBuiltIn = pack.isBuiltIn || hasAsset, description = desc)
         }

@@ -1,0 +1,844 @@
+/* 膳食指南（diet-guide）原型样式，严格复用生活助手全局主题变量 */
+#page-diet-guide {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.dg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 6px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--phone-bg);
+  z-index: 6;
+}
+.dg-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.dg-topbar-title {
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dg-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+.dg-icon-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 17px;
+  transition: transform 0.12s, background 0.16s;
+}
+.dg-icon-btn:active {
+  transform: scale(0.9);
+  background: var(--card-2);
+}
+
+.dg-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dg-body > * {
+  flex-shrink: 0;
+}
+.dg-body::-webkit-scrollbar { display: none; }
+
+/* 底部三页签 */
+.dg-bottom-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--border);
+  background: var(--phone-bg);
+  padding: 6px 6px 10px;
+  flex-shrink: 0;
+  z-index: 6;
+}
+.dg-tab-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: color 0.15s;
+}
+.dg-tab-btn .dg-tab-icon { font-size: 18px; line-height: 1; }
+.dg-tab-btn.active { color: var(--accent); }
+
+/* 断网横幅 */
+.dg-offline-banner {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--amber);
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dg-offline-banner button {
+  border: 0;
+  background: rgba(245, 158, 11, 0.22);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 未拆封盲盒卡 */
+.dg-unopened-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 4px;
+}
+.dg-blindbox-card {
+  width: 100%;
+  border-radius: 24px;
+  padding: 26px 20px 24px;
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.18), var(--card) 58%, rgba(56, 189, 248, 0.12));
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  text-align: center;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(.34,1.56,.64,1), opacity 0.25s;
+}
+.dg-blindbox-card:active { transform: scale(0.97); }
+.dg-blindbox-card.opening {
+  animation: dgUnwrap 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes dgUnwrap {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.04) rotate(-1.5deg); opacity: 0.92; }
+  100% { transform: scale(0.92) translateY(-10px); opacity: 0; }
+}
+.dg-box-emblem {
+  font-size: 56px;
+  line-height: 1.1;
+  margin-bottom: 10px;
+  filter: drop-shadow(0 8px 16px rgba(16, 185, 129, 0.3));
+}
+.dg-box-date {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
+}
+.dg-box-title {
+  font-size: 20px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.dg-box-sub {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+.dg-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.dg-tag-row.left { justify-content: flex-start; }
+.dg-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--card-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.dg-pill.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(16, 185, 129, 0.32);
+}
+.dg-pill.cyan {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--cyan);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+.dg-box-cta {
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 三餐切换条 */
+.dg-meal-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px;
+}
+.dg-meal-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 10px;
+  padding: 7px 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: background 0.16s, color 0.16s;
+}
+.dg-meal-btn small { font-size: 9.5px; font-weight: 500; opacity: 0.85; }
+.dg-meal-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 今日健康小贴士 */
+.dg-tip-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dg-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.dg-tip-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* 可点击权威来源角标 */
+.dg-cite-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-left: 3px;
+  vertical-align: middle;
+}
+.dg-cite-btn:active { transform: scale(0.92); }
+
+/* 单餐主卡片 */
+.dg-recipe-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.dg-dish-media {
+  position: relative;
+  height: 168px;
+  flex-shrink: 0;
+  background: var(--card-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.dg-dish-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dg-dish-media svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* 极简圆点滑动指示器（替代固定主菜/素菜/汤品栏） */
+.dg-dots-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 0 0;
+}
+.dg-dot-ind {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: width 0.2s, background 0.2s;
+  cursor: pointer;
+}
+.dg-dot-ind.active {
+  width: 18px;
+  background: var(--accent);
+}
+.dg-swipe-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+.dg-swipe-stage:active { cursor: grabbing; }
+
+/* 仿「知序」左侧分类抽屉（健康常识） */
+.dg-knowledge-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dg-knowledge-cat-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.dg-drawer-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 8, 12, 0.56);
+  z-index: 35;
+  display: flex;
+  backdrop-filter: blur(2px);
+}
+.dg-drawer-mask[hidden] { display: none; }
+.dg-drawer-panel {
+  width: 72%;
+  max-width: 248px;
+  height: 100%;
+  background: var(--phone-bg);
+  border-right: 1px solid var(--border);
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.35);
+}
+.dg-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 800;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.dg-drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dg-drawer-scroll::-webkit-scrollbar { display: none; }
+.dg-drawer-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+}
+.dg-drawer-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dg-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 6px 4px 12px;
+}
+.dg-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+  height: 30px;
+}
+.dg-search-icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.dg-pure-icon-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.dg-action-icon-btn {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-2);
+  color: var(--text);
+  font-size: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s;
+}
+.dg-action-icon-btn:active { transform: scale(0.92); border-color: var(--accent); }
+.dg-section-add-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.dg-section-add-btn:active { background: var(--accent-soft); }
+.dg-media-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(7, 10, 14, 0.68);
+  color: #f8fafc;
+  backdrop-filter: blur(6px);
+}
+.dg-media-source {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  background: rgba(7, 10, 14, 0.65);
+  color: #e2e8f0;
+}
+.dg-media-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 16px;
+  text-align: center;
+}
+.dg-media-error button {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.dg-recipe-body {
+  padding: 13px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dg-recipe-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dg-recipe-title { font-size: 17px; font-weight: 800; line-height: 1.25; }
+.dg-slot-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.3px;
+  margin-bottom: 2px;
+}
+.dg-recipe-meta { font-size: 11.5px; color: var(--muted); }
+.dg-fav-toggle {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px;
+}
+.dg-reason {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--card-2);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.dg-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+.dg-btn-primary {
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s, opacity 0.15s;
+}
+.dg-btn-primary:active { transform: scale(0.98); opacity: 0.92; }
+.dg-btn-sec {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dg-btn-sec:active { transform: scale(0.98); }
+
+.dg-reroll-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 2px 2px 0;
+}
+.dg-text-link {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 菜谱详情页 */
+.dg-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.dg-ing-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.dg-ing-item {
+  background: var(--card-2);
+  border-radius: 10px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dg-ing-item span:last-child { color: var(--muted); font-weight: 600; flex-shrink: 0; }
+.dg-step-item {
+  display: flex;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--card-2);
+  cursor: pointer;
+  margin-bottom: 6px;
+  transition: opacity 0.16s;
+}
+.dg-step-item.done { opacity: 0.52; }
+.dg-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.dg-step-item.done .dg-step-num {
+  background: var(--accent);
+  color: #fff;
+}
+.dg-step-text { font-size: 12px; line-height: 1.5; }
+
+/* 健康常识 */
+.dg-filter-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  flex-shrink: 0;
+}
+.dg-filter-strip::-webkit-scrollbar { display: none; }
+.dg-filter-chip {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dg-filter-chip.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(16, 185, 129, 0.38);
+}
+.dg-knowledge-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dg-knowledge-title { font-size: 13.5px; font-weight: 700; line-height: 1.35; }
+.dg-knowledge-body { font-size: 12px; color: var(--muted); line-height: 1.55; }
+.dg-disclaimer {
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--card-2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  line-height: 1.45;
+}
+
+/* 档案选项网格 */
+.dg-option-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.dg-opt-chip {
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dg-opt-chip.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.dg-chip-del {
+  margin-left: 5px;
+  font-weight: 800;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.dg-chip-del:hover { opacity: 1; }
+.dg-add-row {
+  display: flex;
+  gap: 7px;
+  margin-top: 9px;
+}
+.dg-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--phone-bg);
+  color: var(--text);
+  padding: 0 10px;
+  font-size: 12px;
+  outline: none;
+}
+.dg-add-input:focus { border-color: var(--accent); }
+.dg-add-btn {
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 历史收藏 */
+.dg-list-row {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+.dg-list-row-info { min-width: 0; }
+.dg-list-row-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dg-list-row-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* 弹窗（来源详情 / 整套重抽确认） */
+.dg-modal-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 8, 12, 0.65);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 40;
+  padding: 14px;
+  backdrop-filter: blur(3px);
+}
+.dg-modal-mask.center { align-items: center; }
+.dg-modal-mask[hidden] { display: none; }
+.dg-modal-sheet {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 16px 15px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.dg-modal-title { font-size: 15px; font-weight: 800; }
+.dg-modal-body { font-size: 12px; line-height: 1.55; color: var(--muted); }
+.dg-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+.dg-modal-text-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.dg-modal-text-btn.primary { color: var(--accent); }

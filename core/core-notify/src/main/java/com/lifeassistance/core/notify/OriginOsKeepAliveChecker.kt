@@ -20,6 +20,7 @@ data class KeepAliveStatus(
     val ignoringBatteryOptimizations: Boolean,
     val originOsAutostartConfirmed: Boolean? = null,
     val originOsBackgroundPowerConfirmed: Boolean? = null,
+    val configuredOnce: Boolean = false,
 ) {
     val allReady: Boolean
         get() = notificationGranted && exactAlarmGranted && ignoringBatteryOptimizations
@@ -39,6 +40,7 @@ class OriginOsKeepAliveChecker @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val confirmations = context.getSharedPreferences("origin_os_confirmations", Context.MODE_PRIVATE)
+    private val keyConfiguredOnce = "keep_alive_configured_once"
 
     val isOriginOsDevice: Boolean
         get() = listOf(Build.MANUFACTURER, Build.BRAND).any {
@@ -50,6 +52,11 @@ class OriginOsKeepAliveChecker @Inject constructor(
 
     fun confirmOriginOsOption(option: OriginOsBackgroundOption, enabled: Boolean) {
         confirmations.edit().putBoolean(option.name, enabled).apply()
+        checkStatus()
+    }
+
+    fun markConfiguredOnce() {
+        confirmations.edit().putBoolean(keyConfiguredOnce, true).apply()
     }
 
     fun checkStatus(): KeepAliveStatus {
@@ -71,13 +78,22 @@ class OriginOsKeepAliveChecker @Inject constructor(
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val ignoringBattery = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+        val autostart = confirmed(OriginOsBackgroundOption.AUTOSTART)
+        val backgroundPower = confirmed(OriginOsBackgroundOption.BACKGROUND_POWER)
+        val originOsDone = !isOriginOsDevice || (autostart == true && backgroundPower == true)
+        val allDoneNow = notificationGranted && exactAlarmGranted && ignoringBattery && originOsDone
+        val configuredOnce = confirmations.getBoolean(keyConfiguredOnce, false) || allDoneNow
+        if (allDoneNow && !confirmations.getBoolean(keyConfiguredOnce, false)) {
+            confirmations.edit().putBoolean(keyConfiguredOnce, true).apply()
+        }
 
         return KeepAliveStatus(
             notificationGranted = notificationGranted,
             exactAlarmGranted = exactAlarmGranted,
             ignoringBatteryOptimizations = ignoringBattery,
-            originOsAutostartConfirmed = confirmed(OriginOsBackgroundOption.AUTOSTART),
-            originOsBackgroundPowerConfirmed = confirmed(OriginOsBackgroundOption.BACKGROUND_POWER),
+            originOsAutostartConfirmed = autostart,
+            originOsBackgroundPowerConfirmed = backgroundPower,
+            configuredOnce = configuredOnce,
         )
     }
 

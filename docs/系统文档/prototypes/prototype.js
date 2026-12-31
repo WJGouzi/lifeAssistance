@@ -59,6 +59,7 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
   if (pageId === 'page-daily-briefing' && !canOpenPrototypeTool('daily-briefing')) return;
   if (pageId === shoulderCare.page && !canOpenPrototypeTool('neck_shoulder_care')) return;
   if (pageId === knowledgeBase.pageId && !canOpenPrototypeTool('knowledge_base')) return;
+  if (pageId === dietGuide.pageId && !canOpenPrototypeTool('diet_guide')) return;
   if (currentPageId === shoulderCare.page && pageId !== currentPageId && shoulderCare.active()) {
     shoulderCare.back();
     return;
@@ -96,6 +97,8 @@ function goTo(pageId, message, {collapse = false, keepScroll = false, toolParent
   if (previousPageId === shoulderCare.page && pageId !== previousPageId) shoulderCare.exit();
   if (pageId === shoulderCare.page && previousPageId !== pageId) shoulderCare.home();
   if (pageId === knowledgeBase.pageId && previousPageId !== pageId) knowledgeBase.enter({ preserveSubView });
+  if (pageId === dietGuide.pageId) dietGuide.open();
+  if (pageId === 'page-home') dietGuide.syncHomeCard();
   if (location.hash !== '#' + pageId) history.replaceState({pageId}, '', '#' + pageId);
   if (!keepScroll) nextPage.scrollTo(0, 0);
   renderTrainingViewport();

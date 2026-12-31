@@ -15,6 +15,7 @@ enum class ToolIconType {
     UTILITY,
     NEWS,
     KNOWLEDGE,
+    DIET,
 }
 
 sealed interface ToolHomeCardStyle {

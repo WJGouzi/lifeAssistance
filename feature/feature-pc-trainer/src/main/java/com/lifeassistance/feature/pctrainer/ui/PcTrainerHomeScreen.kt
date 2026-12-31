@@ -17,13 +17,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.HeadsetOff
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -307,19 +310,35 @@ fun PcTrainerHomeScreen(
                                     color = primary.copy(alpha = 0.10f),
                                     border = BorderStroke(1.dp, primary.copy(alpha = 0.7f)),
                                     modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(end = 8.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { showCalendarSheet = true },
                                 ) {
-                                    Text(
-                                        text = if (plan != null) {
-                                            "🔥 ${plan.name} · $trainedDays/${plan.totalDays}天 ▾"
-                                        } else {
-                                            "📅 尚未选择计划 · 查看记录 ▾"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = primary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    ) {
+                                        Text(
+                                            text = if (plan != null) {
+                                                "${plan.tabLabel} · $trainedDays/${plan.totalDays}天"
+                                            } else {
+                                                "尚未选择计划"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
 
                                 Surface(
@@ -327,15 +346,36 @@ fun PcTrainerHomeScreen(
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                     modifier = Modifier
+                                        .widthIn(min = 84.dp, max = 148.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { showVoiceSheet = true },
                                 ) {
-                                    Text(
-                                        text = "🎙 ${state.activeVoice?.name ?: "御姐风"} ▾",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.GraphicEq,
+                                            contentDescription = null,
+                                            tint = primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = state.activeVoice?.name ?: "御姐风",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
                             }
 
@@ -711,13 +751,14 @@ fun PcTrainerHomeScreen(
 
     // Secondary confirmation dialog for resetting active training plan progress
     if (showResetProgressConfirmDialog && plan != null) {
+        val completedRounds = state.pcState.progressFor(plan).completedRounds
         AlertDialog(
             onDismissRequest = { showResetProgressConfirmDialog = false },
-            title = { Text("确认重置训练进度？") },
+            title = { Text("确认重置本轮进度？") },
             text = {
                 Text(
-                    "将清空当前计划「${plan.name}」已累计的 $trainedDays/${plan.totalDays} 天进度、" +
-                        "本周期打卡记录及 RPE 自适应调整，并从第 1 天重新开始。此操作不可撤销。"
+                    "仅清空「${plan.name}」本轮已累计的 $trainedDays/${plan.totalDays} 天进度及体感微调，" +
+                        "历史训练记录与已完成的 $completedRounds 轮不会删除。"
                 )
             },
             confirmButton = {
@@ -726,7 +767,7 @@ fun PcTrainerHomeScreen(
                         showResetProgressConfirmDialog = false
                         scope.launch {
                             viewModel.resetActivePlanProgress()
-                            snackbarHostState.showSnackbar("已重置「${plan.name}」的训练进度")
+                            snackbarHostState.showSnackbar("已重置本轮进度（历史记录与完成轮次已保留）")
                         }
                     },
                 ) {

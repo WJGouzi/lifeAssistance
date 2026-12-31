@@ -24,18 +24,23 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +59,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -66,9 +73,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lifeassistance.core.ui.BackNavigationHeader
 import com.lifeassistance.core.ui.ProfileGender
+import com.lifeassistance.feature.pctrainer.BuildConfig
 import com.lifeassistance.feature.pctrainer.data.CustomTrainingSettings
 import com.lifeassistance.feature.pctrainer.data.ExerciseKind
 import com.lifeassistance.feature.pctrainer.data.PcTrainerRepository
+import com.lifeassistance.feature.pctrainer.data.TrainingHistoryRecord
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import com.lifeassistance.feature.pctrainer.training.PcTrainingSession
@@ -92,11 +101,18 @@ class PcPlansViewModel @Inject constructor(
     suspend fun savePlan(planId: String, customSettings: CustomTrainingSettings?): Boolean =
         !training.isActive && repository.selectPlan(planId, customSettings)
 
+    suspend fun startNextRound(planId: String): Boolean =
+        !training.isActive && repository.startNextRound(planId)
+
+    suspend fun debugJumpToDay(planId: String, targetDays: Int): Boolean =
+        !training.isActive && repository.debugJumpToDay(planId, targetDays)
+
     suspend fun resetActivePlanProgress() {
         if (!training.isActive) repository.resetActivePlanProgress()
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PcPlansScreen(
     onBack: () -> Unit,
@@ -109,6 +125,8 @@ fun PcPlansScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var historyFilterPlanId by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
     val activePlan = state.activePlanId?.let { viewModel.repository.resolvePlan(state, it) }
@@ -133,12 +151,11 @@ fun PcPlansScreen(
     val canKeepLegacyProgress = canActivate && activePlan?.let {
         it.audience == null && it.familyId == previewPlan.familyId
     } == true
-    val showsCurrentProgress = isCurrentActivePlan || canKeepLegacyProgress
-    val trainedDays = if (showsCurrentProgress) {
-        state.completedDaysFor(previewPlan)
-    } else {
-        0
-    }
+    val planProgress = if (canActivate) state.progressFor(previewPlan) else null
+    val trainedDays = planProgress?.completedDaysFor(previewPlan.totalDays) ?: 0
+    val completedRounds = planProgress?.completedRounds ?: 0
+    val isCurrentRoundDone = planProgress?.isCurrentRoundCompleted(previewPlan.totalDays) == true
+    val showsCurrentProgress = canActivate && (isCurrentActivePlan || canKeepLegacyProgress || trainedDays > 0)
     val progressRatio = if (previewPlan.totalDays > 0) {
         trainedDays.toFloat() / previewPlan.totalDays.toFloat()
     } else {
@@ -148,9 +165,10 @@ fun PcPlansScreen(
     val statusLabel = when {
         !canActivate -> "仅预览"
         canKeepLegacyProgress -> "可沿用 · $trainedDays/${previewPlan.totalDays} 天"
+        isCurrentRoundDone -> "已完成本轮 · ${previewPlan.totalDays}/${previewPlan.totalDays} 天"
+        !isCurrentActivePlan && trainedDays > 0 -> "已暂停 · $trainedDays/${previewPlan.totalDays} 天"
         !isCurrentActivePlan -> "未开始"
         trainedDays == 0 -> "已选择 · 0/${previewPlan.totalDays} 天"
-        trainedDays >= previewPlan.totalDays -> "已完成 · ${previewPlan.totalDays}/${previewPlan.totalDays} 天"
         else -> "进行中 · $trainedDays/${previewPlan.totalDays} 天"
     }
 
@@ -172,7 +190,28 @@ fun PcPlansScreen(
                 onBack = onBack,
                 titleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
             ) {
-                PcGenderSwitch(selectedAudience) { selectedAudience = it }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(
+                        onClick = {
+                            historyFilterPlanId = null
+                            showHistorySheet = true
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .semantics { contentDescription = "训练历史记录" },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    PcGenderSwitch(selectedAudience) { selectedAudience = it }
+                }
             }
 
             Column(
@@ -286,29 +325,79 @@ fun PcPlansScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        val roundSuffix = if (completedRounds > 0) " · 当前第 ${completedRounds + 1} 轮" else ""
                         Text(
-                            text = if (previewPlan.isCustom) "基础节拍 · ${previewPlan.summaryLine}" else previewPlan.summaryLine,
+                            text = (if (previewPlan.isCustom) "基础节拍 · ${previewPlan.summaryLine}" else previewPlan.summaryLine) + roundSuffix,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        if (isCurrentActivePlan && !isEditingTiming && !state.lastRpeLabel.isNullOrBlank()) {
-                            Text(
-                                text = "⚡ RPE 联动：${state.lastRpeLabel}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                        if (completedRounds > 0) {
+                            val goldText = Color(0xFFD97706)
+                            val goldBg = Color(0xFFF59E0B).copy(alpha = 0.14f)
+                            val goldBorder = Color(0xFFF59E0B).copy(alpha = 0.35f)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = goldBg,
+                                border = BorderStroke(1.dp, goldBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "🏆 已完整完成 $completedRounds 轮",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = goldText,
+                                    )
+                                    planProgress?.lastCompletedRoundDateIso?.let { lastDate ->
+                                        Text(
+                                            text = "最近：$lastDate",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = goldText.copy(alpha = 0.9f),
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        if (isCurrentActivePlan && !hasTrainingSession) {
+                        val showDebugJump = BuildConfig.DEBUG &&
+                            canActivate &&
+                            !hasTrainingSession &&
+                            previewPlan.familyId == "month_challenge" &&
+                            trainedDays < 12
+                        val showReset = isCurrentActivePlan && !hasTrainingSession && trainedDays > 0
+                        if (showDebugJump || showReset) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
+                                horizontalArrangement = if (showDebugJump && showReset) Arrangement.SpaceBetween else Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LongPressResetProgressPill(
-                                    onLongPressComplete = { showResetConfirmDialog = true },
-                                )
+                                if (showDebugJump) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                if (viewModel.debugJumpToDay(previewPlan.id, 12)) {
+                                                    snackbarHostState.showSnackbar("调试：已将「${previewPlan.tabLabel}」跳至第 12 天")
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            text = "调试：跳至第 12 天",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                                if (showReset) {
+                                    LongPressResetProgressPill(
+                                        onLongPressComplete = { showResetConfirmDialog = true },
+                                    )
+                                }
                             }
                         }
 
@@ -362,7 +451,11 @@ fun PcPlansScreen(
                             fontWeight = FontWeight.Bold,
                         )
 
-                        val currentDay = if (showsCurrentProgress) (trainedDays + 1).coerceIn(1, previewPlan.totalDays) else -1
+                        val currentDay = if (showsCurrentProgress && !isCurrentRoundDone) {
+                            (trainedDays + 1).coerceIn(1, previewPlan.totalDays)
+                        } else {
+                            -1
+                        }
 
                         previewPlan.stages.forEach { defaultStage ->
                             val isCurrentStage = currentDay in defaultStage.dayStart..defaultStage.dayEnd
@@ -391,7 +484,9 @@ fun PcPlansScreen(
                                 ) {
                                     // Uncrowded 2-row stage header for vivo X200 Pro mini 347dp width
                                     Text(
-                                            text = (if (isCurrentStage && !isEditingTiming) "下次训练 · " else "") +
+                                            text = (if (isCurrentStage && !isEditingTiming) {
+                                                if (isCurrentActivePlan) "下次训练 · " else "保留阶段 · "
+                                            } else "") +
                                                 "${stage.rangeLabel} · ${stage.title}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
@@ -496,14 +591,19 @@ fun PcPlansScreen(
             }
 
             val canSaveCustomUpdate = isCurrentActivePlan && previewPlan.isCustom && draftCustom != savedCustom
+            val canStartNextRound = isCurrentActivePlan && isCurrentRoundDone && !canSaveCustomUpdate
 
             Button(
-                enabled = !hasTrainingSession && canActivate && !isSaving && (!isCurrentActivePlan || canSaveCustomUpdate),
+                enabled = !hasTrainingSession && canActivate && !isSaving && (!isCurrentActivePlan || canSaveCustomUpdate || canStartNextRound),
                 onClick = {
                     scope.launch {
                         isSaving = true
                         try {
-                            if (viewModel.savePlan(previewPlan.id, draftCustom.takeIf { previewPlan.isCustom })) {
+                            if (canStartNextRound) {
+                                if (viewModel.startNextRound(previewPlan.id)) {
+                                    snackbarHostState.showSnackbar("已开启「${previewPlan.tabLabel}」第 ${completedRounds + 1} 轮，历史记录已保留")
+                                }
+                            } else if (viewModel.savePlan(previewPlan.id, draftCustom.takeIf { previewPlan.isCustom })) {
                                 onBack()
                             } else {
                                 snackbarHostState.showSnackbar("只能启用与系统性别一致的计划")
@@ -530,9 +630,11 @@ fun PcPlansScreen(
                         hasTrainingSession -> "本次训练结算后可修改计划"
                         profileGender == null -> "请先在系统设置选择性别"
                         !canActivate -> "与系统性别不符 · 仅预览"
+                        canStartNextRound -> "开启第 ${completedRounds + 1} 轮（保留历史记录）"
                         canSaveCustomUpdate -> "✓ 保存自定义参数"
                         isCurrentActivePlan -> "已选择训练计划"
                         canKeepLegacyProgress -> "沿用进度并启用此版本"
+                        trainedDays > 0 -> "✓ 切换为当前计划（续练 $trainedDays/${previewPlan.totalDays} 天）"
                         else -> "✓ 设为当前训练计划"
                     },
                     style = MaterialTheme.typography.titleMedium,
@@ -542,14 +644,31 @@ fun PcPlansScreen(
         }
     }
 
+    if (showHistorySheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showHistorySheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            TrainingHistorySheetContent(
+                plans = plans,
+                history = state.trainingHistory,
+                selectedPlanId = historyFilterPlanId,
+                onSelectFilter = { historyFilterPlanId = it },
+                onClose = { showHistorySheet = false },
+            )
+        }
+    }
+
     if (showResetConfirmDialog && isCurrentActivePlan && !hasTrainingSession) {
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
-            title = { Text("确认重置训练进度？") },
+            title = { Text("确认重置本轮进度？") },
             text = {
                 Text(
-                    "将清空当前计划「${previewPlan.name}」已累计的 $trainedDays/${previewPlan.totalDays} 天进度、" +
-                        "本周期打卡记录及 RPE 自适应调整，并从第 1 天重新开始。此操作不可撤销。"
+                    "仅清空「${previewPlan.name}」本轮已累计的 $trainedDays/${previewPlan.totalDays} 天进度及体感微调，" +
+                        "历史训练记录与已完成的 $completedRounds 轮不会删除。"
                 )
             },
             confirmButton = {
@@ -558,7 +677,7 @@ fun PcPlansScreen(
                         showResetConfirmDialog = false
                         scope.launch {
                             viewModel.resetActivePlanProgress()
-                            snackbarHostState.showSnackbar("已重置「${previewPlan.name}」的训练进度")
+                            snackbarHostState.showSnackbar("已重置本轮进度（历史记录与完成轮次已保留）")
                         }
                     },
                 ) {
@@ -575,6 +694,156 @@ fun PcPlansScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun TrainingHistorySheetContent(
+    plans: List<com.lifeassistance.feature.pctrainer.data.TrainingPlan>,
+    history: List<TrainingHistoryRecord>,
+    selectedPlanId: String?,
+    onSelectFilter: (String?) -> Unit,
+    onClose: () -> Unit,
+) {
+    val filtered = remember(history, selectedPlanId) {
+        history
+            .filter { selectedPlanId == null || it.planId == selectedPlanId }
+            .sortedByDescending { it.dateIso }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "训练历史记录",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            TextButton(onClick = onClose) {
+                Text("关闭")
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val allSelected = selectedPlanId == null
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onSelectFilter(null) },
+            ) {
+                Text(
+                    text = "全部方案",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            plans.forEach { plan ->
+                val selected = selectedPlanId == plan.id
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onSelectFilter(plan.id) },
+                ) {
+                    Text(
+                        text = plan.tabLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "暂无训练历史记录",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                filtered.forEach { record ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "${record.planName} · 第 ${record.roundNumber} 轮 · 第 ${record.dayNumber} 天",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "${record.dateIso} · 体感：${record.rpeLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (record.completedRound) {
+                                    Color(0xFFF59E0B).copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                },
+                            ) {
+                                Text(
+                                    text = if (record.completedRound) "🏆 完结" else "✓ 打卡",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (record.completedRound) Color(0xFFD97706) else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -518,53 +518,55 @@ fun SystemSettingsScreen(
                 }
 
                 val isOriginOs = viewModel.keepAliveChecker.isOriginOsDevice
-                SettingsCard(emoji = "🛡️", title = if (isOriginOs) "vivo OriginOS 推送保活自检" else "推送保活自检") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        KeepAliveChip(
-                            label = "通知权限",
-                            ready = state.keepAliveStatus.notificationGranted,
-                            modifier = Modifier.weight(1f),
-                            onClick = { context.startActivity(viewModel.keepAliveChecker.notificationSettingsIntent()) },
-                        )
-                        KeepAliveChip(
-                            label = "精准闹钟",
-                            ready = state.keepAliveStatus.exactAlarmGranted,
-                            modifier = Modifier.weight(1f),
-                            onClick = { context.startActivity(viewModel.keepAliveChecker.exactAlarmSettingsIntent()) },
-                        )
-                        KeepAliveChip(
-                            label = "后台白名单",
-                            ready = state.keepAliveStatus.ignoringBatteryOptimizations,
-                            modifier = Modifier.weight(1f),
-                            onClick = { context.startActivity(viewModel.keepAliveChecker.batteryOptimizationSettingsIntent()) },
-                        )
-                    }
-                    if (isOriginOs) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!state.keepAliveStatus.configuredOnce) {
+                    SettingsCard(emoji = "🛡️", title = if (isOriginOs) "vivo OriginOS 推送保活自检" else "推送保活自检") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             KeepAliveChip(
-                                label = OriginOsBackgroundOption.AUTOSTART.label,
-                                ready = state.keepAliveStatus.originOsAutostartConfirmed,
+                                label = "通知权限",
+                                ready = state.keepAliveStatus.notificationGranted,
                                 modifier = Modifier.weight(1f),
-                                onClick = { originOsOption = OriginOsBackgroundOption.AUTOSTART },
+                                onClick = { context.startActivity(viewModel.keepAliveChecker.notificationSettingsIntent()) },
                             )
                             KeepAliveChip(
-                                label = OriginOsBackgroundOption.BACKGROUND_POWER.label,
-                                ready = state.keepAliveStatus.originOsBackgroundPowerConfirmed,
+                                label = "精准闹钟",
+                                ready = state.keepAliveStatus.exactAlarmGranted,
                                 modifier = Modifier.weight(1f),
-                                onClick = { originOsOption = OriginOsBackgroundOption.BACKGROUND_POWER },
+                                onClick = { context.startActivity(viewModel.keepAliveChecker.exactAlarmSettingsIntent()) },
+                            )
+                            KeepAliveChip(
+                                label = "后台白名单",
+                                ready = state.keepAliveStatus.ignoringBatteryOptimizations,
+                                modifier = Modifier.weight(1f),
+                                onClick = { context.startActivity(viewModel.keepAliveChecker.batteryOptimizationSettingsIntent()) },
                             )
                         }
-                        if (state.keepAliveStatus.originOsAutostartConfirmed == null ||
-                            state.keepAliveStatus.originOsBackgroundPowerConfirmed == null
-                        ) {
-                            Text(
-                                "灰点表示待确认。手机上已开启时，点对应卡片确认即可。",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                        if (isOriginOs) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                KeepAliveChip(
+                                    label = OriginOsBackgroundOption.AUTOSTART.label,
+                                    ready = state.keepAliveStatus.originOsAutostartConfirmed,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { originOsOption = OriginOsBackgroundOption.AUTOSTART },
+                                )
+                                KeepAliveChip(
+                                    label = OriginOsBackgroundOption.BACKGROUND_POWER.label,
+                                    ready = state.keepAliveStatus.originOsBackgroundPowerConfirmed,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { originOsOption = OriginOsBackgroundOption.BACKGROUND_POWER },
+                                )
+                            }
+                            if (state.keepAliveStatus.originOsAutostartConfirmed == null ||
+                                state.keepAliveStatus.originOsBackgroundPowerConfirmed == null
+                            ) {
+                                Text(
+                                    "灰点表示待确认。手机上已开启时，点对应卡片确认即可。",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
                     }
                 }
