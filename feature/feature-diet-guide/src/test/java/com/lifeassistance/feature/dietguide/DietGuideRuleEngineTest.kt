@@ -220,4 +220,16 @@ class DietGuideRuleEngineTest {
         assertEquals(0, DietRuleEngine.regionMatchTier(neDish, "四川地区"))
         assertEquals(0, DietRuleEngine.regionMatchTier(base.copy(region = "四川地区"), "全国均衡"))
     }
+
+    @Test
+    fun knowledgeSearchMergesSynonymsIntoExistingTopics() {
+        val topics = DietGuideCatalog.DEFAULT_KNOWLEDGE.map { it.topic }.toSet()
+        assertEquals("控嘌呤/高尿酸", DietGuideCatalog.resolveKnowledgeTopic("痛风", topics))
+        assertEquals("控嘌呤/高尿酸", DietGuideCatalog.resolveKnowledgeTopic("降尿酸", topics))
+        assertEquals("减脂控糖", DietGuideCatalog.resolveKnowledgeTopic("糖尿病", topics))
+        assertEquals("控盐护心", DietGuideCatalog.resolveKnowledgeTopic("高血压", topics))
+        assertEquals("高脂血症防护", DietGuideCatalog.resolveKnowledgeTopic("胆固醇", topics))
+        assertEquals("养胃护肠", DietGuideCatalog.resolveKnowledgeTopic("胃炎", topics))
+        assertEquals(null, DietGuideCatalog.resolveKnowledgeTopic("备孕叶酸", topics))
+    }
 }

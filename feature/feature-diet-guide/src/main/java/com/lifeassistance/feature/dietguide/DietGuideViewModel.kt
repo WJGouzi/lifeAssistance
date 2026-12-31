@@ -318,36 +318,45 @@ class DietGuideViewModel @Inject constructor(
         val topic = rawTopic.trim().take(10)
         if (topic.isEmpty()) return
         viewModelScope.launch {
-            val existing = uiState.value.allKnowledge.any { it.topic == topic }
-            if (!existing) {
-                val generated = listOf(
-                    DietKnowledgeItem(
-                        topic = topic,
-                        title = "「$topic」日常饮食核心原则",
-                        body = "以《中国居民膳食指南》为基础，优先保障日常食物多样与均衡配比，结合「$topic」相关权威食养规范合理安排三餐。",
-                        cites = listOf(1),
-                        localSaved = true,
-                    ),
-                    DietKnowledgeItem(
-                        topic = topic,
-                        title = "「$topic」家常食材选择与烹调建议",
-                        body = "尽量使用常见新鲜食材，减少油炸、重盐与添加糖，多采用蒸、煮、快炒方式，并在必要时核对官方最新指南原文。",
-                        cites = listOf(1, 2),
-                        localSaved = true,
-                    ),
-                    DietKnowledgeItem(
-                        topic = topic,
-                        title = "「$topic」常见误区与就医边界",
-                        body = "饮食调理属于日常辅助管理，不能替代专业临床诊断与药物治疗；若症状持续或加重，请及时前往正规医院评估。",
-                        cites = listOf(1),
-                        localSaved = true,
-                    ),
-                )
-                prefs.updatePayload { payload ->
-                    payload.copy(customKnowledge = payload.customKnowledge + generated)
+            val existingTopics = uiState.value.allKnowledge.map { it.topic }.toSet()
+            val matchedTopic = DietGuideCatalog.resolveKnowledgeTopic(topic, existingTopics)
+            if (matchedTopic != null) {
+                if (matchedTopic != topic) {
+                    emitToast("「$topic」已归类至「$matchedTopic」")
                 }
-                emitToast("已保存「$topic」到本地")
+                localState.value = localState.value.copy(
+                    knowledgeFilter = matchedTopic,
+                    drawerOpen = false,
+                )
+                return@launch
             }
+            val generated = listOf(
+                DietKnowledgeItem(
+                    topic = topic,
+                    title = "「$topic」日常饮食核心原则",
+                    body = "以《中国居民膳食指南》为基础，优先保障日常食物多样与均衡配比，结合「$topic」相关权威食养规范合理安排三餐。",
+                    cites = listOf(1),
+                    localSaved = true,
+                ),
+                DietKnowledgeItem(
+                    topic = topic,
+                    title = "「$topic」家常食材选择与烹调建议",
+                    body = "尽量使用常见新鲜食材，减少油炸、重盐与添加糖，多采用蒸、煮、快炒方式，并在必要时核对官方最新指南原文。",
+                    cites = listOf(1, 2),
+                    localSaved = true,
+                ),
+                DietKnowledgeItem(
+                    topic = topic,
+                    title = "「$topic」常见误区与就医边界",
+                    body = "饮食调理属于日常辅助管理，不能替代专业临床诊断与药物治疗；若症状持续或加重，请及时前往正规医院评估。",
+                    cites = listOf(1),
+                    localSaved = true,
+                ),
+            )
+            prefs.updatePayload { payload ->
+                payload.copy(customKnowledge = payload.customKnowledge + generated)
+            }
+            emitToast("已保存「$topic」到本地")
             localState.value = localState.value.copy(
                 knowledgeFilter = topic,
                 drawerOpen = false,

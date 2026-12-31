@@ -142,6 +142,39 @@ object DietGuideCatalog {
         Triple(emptyList(), "每天尽量保证 12 种以上常见食物，谷薯类、蔬菜和优质蛋白搭配更均衡。", 1),
     )
 
+    // 常识类别同义词归并表：搜索“痛风”直接归入“控嘌呤/高尿酸”，避免产生重复分类
+    private val TOPIC_SYNONYMS: List<Pair<String, List<String>>> = listOf(
+        "控嘌呤/高尿酸" to listOf("痛风", "尿酸", "高尿酸", "嘌呤", "控嘌呤", "降尿酸"),
+        "脂肪肝防护" to listOf("脂肪肝", "护肝", "养肝", "肝脂肪"),
+        "减脂控糖" to listOf("糖尿病", "血糖", "控糖", "降糖", "高血糖", "减脂", "减肥", "瘦身"),
+        "控盐护心" to listOf("高血压", "血压", "降压", "控盐", "低盐", "低钠", "护心", "心血管"),
+        "高脂血症防护" to listOf("高血脂", "血脂", "胆固醇", "甘油三酯", "高脂血症"),
+        "养胃护肠" to listOf("养胃", "护胃", "胃炎", "胃溃疡", "胃胀", "护肠", "肠道", "便秘", "消化"),
+        "补铁与营养" to listOf("缺铁", "补铁", "贫血"),
+        "骨骼与钙质" to listOf("补钙", "缺钙", "骨质疏松", "骨骼", "补维d"),
+        "熬夜与免疫" to listOf("熬夜", "免疫", "免疫力", "抵抗力"),
+        "科学体重管理" to listOf("体重", "肥胖", "超重", "减重"),
+        "慢性肾脏病提示" to listOf("肾病", "肾脏", "慢性肾", "护肾", "肌酐", "蛋白尿"),
+        "儿童青少年营养" to listOf("儿童", "孩子", "青少年", "长高", "发育", "生长迟缓"),
+        "减油增豆加奶" to listOf("大豆", "豆制品", "牛奶", "乳制品", "增豆", "加奶", "减油"),
+        "膳食指南" to listOf("膳食指南", "中国居民膳食指南", "平衡膳食", "八准则", "宝塔", "餐盘"),
+    )
+
+    fun resolveKnowledgeTopic(rawQuery: String, existingTopics: Set<String>): String? {
+        val q = rawQuery.trim().lowercase()
+        if (q.isEmpty()) return null
+        // 1. 精确命中现有类别
+        existingTopics.firstOrNull { it.equals(rawQuery.trim(), ignoreCase = true) }?.let { return it }
+        // 2. 命中内置同义词表（且目标类别存在）
+        for ((canonical, keywords) in TOPIC_SYNONYMS) {
+            if (canonical in existingTopics && keywords.any { q.contains(it.lowercase()) || it.lowercase().contains(q) }) {
+                return canonical
+            }
+        }
+        // 3. 模糊包含命中任意已有类别
+        return existingTopics.firstOrNull { it.lowercase().contains(q) || q.contains(it.lowercase()) }
+    }
+
     val DEFAULT_KNOWLEDGE: List<DietKnowledgeItem> = listOf(
         // 膳食指南
         DietKnowledgeItem("膳食指南", "普通家庭一日三餐怎么搭最省心？", "每天食物多样、合理搭配：早餐有谷物+蛋/奶+果蔬，午晚餐灵活搭配蔬果、优质蛋白与主食，每周平均摄入 25 种以上常见食材。", listOf(1)),
