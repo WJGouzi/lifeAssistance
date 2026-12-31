@@ -122,5 +122,6 @@ class DietGuideRuleEngineTest {
     @Test
     fun nhcSouthwestRecipesArePresent() {
         assertTrue(DietGuideCatalog.FALLBACK_RECIPES.any { it.sourceLabel == "卫健委食养指南示例" })
+        assertTrue(DietGuideCatalog.FALLBACK_RECIPES.size >= 55)
     }
 }

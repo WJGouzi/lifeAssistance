@@ -531,7 +531,7 @@ object DietGuideCatalog {
                 "少油略煎蒜瓣出香，加清水煮开后放入娃娃菜中火煮 5 分钟至软糯，加 1.5g 盐出锅。",
             ),
         ),
-    )
+    ) + DietGuideExtraRecipes.ALL
 
     fun goalFocusSummary(goals: List<String>): String? {
         if (goals.isEmpty()) return null
