@@ -67,10 +67,6 @@ object DietGuideCatalog {
             "北方家常", "湘赣风味", "闽台清鲜", "云贵酸辣",
             "西北面食", "鲁菜醇厚", "东北家常", "全国均衡",
         ),
-        DietProfileGroup.AGE_GROUP to listOf(
-            "儿童 6–10 岁", "青少年 11–17 岁", "青年 18–39 岁",
-            "中年 40–64 岁", "老年 65 岁+", "备孕/孕期",
-        ),
         DietProfileGroup.GOALS to listOf(
             "减脂减肥", "控嘌呤/高尿酸", "脂肪肝防护", "控糖",
             "控盐/高血压", "增肌高蛋白", "养胃易消化", "均衡养生",
@@ -81,15 +77,6 @@ object DietGuideCatalog {
         ),
         DietProfileGroup.SERVINGS to listOf("1 人食", "2–4 人家庭", "4–6 人聚餐"),
         DietProfileGroup.DIFFICULTIES to listOf("快手≤20分", "家常30–40分", "不限时长"),
-    )
-
-    val AGE_GROUP_GUIDANCE: Map<String, String> = mapOf(
-        "儿童 6–10 岁" to "保证每天奶类 300ml 以上与充足蔬果，清淡少盐少含糖饮料，每天户外活动。",
-        "青少年 11–17 岁" to "正值生长期，注重谷薯能量、优质蛋白（鱼禽蛋奶豆）与钙质，规律吃早餐。",
-        "青年 18–39 岁" to "坚持谷类为主、每天 ≥12 种食物；少油少盐控糖限酒，主动饮水 1500–1700ml。",
-        "中年 40–64 岁" to "重点关注体重、腰围与三高预防，控制总能量与精制糖，保证每周 ≥150 分钟中等强度运动。",
-        "老年 65 岁+" to "食物宜软烂多样、少量多餐，保证足量优质蛋白（预防肌肉衰减），关注维 D 与防跌倒。",
-        "备孕/孕期" to "注意均衡营养并按医嘱补充叶酸、铁与钙；严格禁酒，避免生冷未熟透动物性食物。",
     )
 
     val DEFAULT_TIPS: List<Triple<List<String>, String, Int>> = listOf(
