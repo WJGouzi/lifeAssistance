@@ -36,6 +36,7 @@ data class DietRecipe(
     val difficulty: String,
     val sourceLabel: String,
     val imageUrl: String = "",
+    val nutritionSummary: String = "",
     val tags: List<String> = emptyList(),
     val goals: List<String> = emptyList(),
     val avoidTags: List<String> = emptyList(),

@@ -527,6 +527,14 @@ private fun DietRecipeFullContent(
                             }
                         }
                     }
+                    if (recipe.nutritionSummary.isNotBlank()) {
+                        Text(
+                            recipe.nutritionSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     audit.warnings.forEach { warn ->
                         Text(
                             "提醒：$warn",
