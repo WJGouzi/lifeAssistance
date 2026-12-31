@@ -2,8 +2,8 @@
 
 内置 PC 肌、每日简报、肩颈保健与知序，支持角色与工具管理、主题、隐私、提醒和备份。
 
-- 稳定版本 · V1.2.3（Git 标签 `v1.2.3`）
-- 开发版本 · V1.2.3.1（`develop`）
+- 稳定版本 · V1.2.3.1（Git 标签 `v1.2.3.1`）
+- 开发版本 · V1.2.3.1（`develop`，封版前校验）
 - 技术栈 · Kotlin、Jetpack Compose、Material 3、Hilt、DataStore、Media3、Android WebView
 - Android · 最低 API 28，编译和目标 API 35。基准机型为 vivo X200 Pro mini
 - 应用包名 · 正式版 `com.wj.personalAssistance`，测试版 `com.wj.personalAssistance.debug`
