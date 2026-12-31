@@ -342,6 +342,8 @@ object DietRuleEngine {
     }.lowercase()
 
     fun isAllowed(recipe: DietRecipe, profile: DietProfile): Boolean {
+        val audit = FoodNutrientTable.evaluateRecipe(recipe, profile)
+        if (audit.blockedReason != null) return false
         if (profile.restrictions.isEmpty()) return true
         val hay = searchableText(recipe)
         return profile.restrictions.none { tag ->
@@ -464,6 +466,7 @@ object DietRuleEngine {
         if (scoped.isEmpty()) return emptyList()
         val allowed = scoped.filter { isAllowed(it, profile) }.ifEmpty { scoped }
         val result = mutableListOf<String>()
+        val coveredCategories = mutableSetOf<FoodCategory>()
         repeat(count) {
             val notUsed = allowed.filterNot { it.id in used }
             val cooled = notUsed.filterNot { isInCooldown(it.id, recentDishDates, today) }
@@ -472,7 +475,14 @@ object DietRuleEngine {
                 notUsed.isNotEmpty() -> notUsed
                 else -> allowed
             }
-            val chosen = pool.maxByOrNull { scoreRecipe(it, profile) } ?: return@repeat
+            // 整餐均衡隐式加分：优先补齐尚未覆盖的食材大类（蔬菜 / 优质蛋白 / 谷薯）
+            val chosen = pool.maxByOrNull { recipe ->
+                val baseScore = scoreRecipe(recipe, profile)
+                val cats = FoodNutrientTable.evaluateRecipe(recipe, profile).categories
+                val diversityBonus = cats.count { it !in coveredCategories } * 4
+                baseScore + diversityBonus
+            } ?: return@repeat
+            coveredCategories.addAll(FoodNutrientTable.evaluateRecipe(chosen, profile).categories)
             used.add(chosen.id)
             result.add(chosen.id)
         }

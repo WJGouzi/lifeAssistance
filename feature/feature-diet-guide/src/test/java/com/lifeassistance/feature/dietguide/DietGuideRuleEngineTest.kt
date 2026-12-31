@@ -83,4 +83,39 @@ class DietGuideRuleEngineTest {
         assertEquals(2, parsed?.ingredients?.size)
         assertEquals(2, parsed?.steps?.size)
     }
+
+    @Test
+    fun highPurineAndAlcoholDishesAreBlockedForMatchingGoals() {
+        val liverDish = DietGuideCatalog.FALLBACK_RECIPES.first().copy(
+            id = "bad-purine",
+            title = "爆炒猪肝",
+            ingredients = listOf(DietIngredient("猪肝", "200g")),
+        )
+        val wineDish = DietGuideCatalog.FALLBACK_RECIPES.first().copy(
+            id = "bad-alcohol",
+            title = "啤酒鸭",
+            ingredients = listOf(DietIngredient("啤酒", "300ml")),
+        )
+        val profile = DietProfile(goals = listOf("控嘌呤/高尿酸", "脂肪肝防护"))
+
+        assertFalse(DietRuleEngine.isAllowed(liverDish, profile))
+        assertFalse(DietRuleEngine.isAllowed(wineDish, profile))
+    }
+
+    @Test
+    fun mealBalanceCoversProteinAndVegetableAcrossThreeDishes() {
+        val profile = DietProfile(goals = listOf("控嘌呤/高尿酸"))
+        val plan = DietRuleEngine.buildDayPlan(
+            today = today,
+            recipes = DietGuideCatalog.FALLBACK_RECIPES,
+            profile = profile,
+            recentDishDates = emptyMap(),
+        )
+        val lunchRecipes = plan.lunchIds.map { id -> DietGuideCatalog.FALLBACK_RECIPES.first { it.id == id } }
+        val balance = FoodNutrientTable.evaluateMealBalance(lunchRecipes, profile)
+
+        assertTrue(FoodCategory.PROTEIN in balance.coveredCategories)
+        assertTrue(FoodCategory.VEGETABLE in balance.coveredCategories)
+        assertTrue(balance.allScreened)
+    }
 }

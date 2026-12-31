@@ -191,6 +191,7 @@ fun DietGuideScreen(
                                 item {
                                     DietRecipeFullContent(
                                         recipe = recipe,
+                                        profile = state.payload.profile,
                                         servingsLabel = state.payload.profile.servings,
                                         isFavorite = recipe.id in state.payload.favorites,
                                         checkedSteps = state.checkedSteps,
@@ -352,6 +353,30 @@ private fun DietBoxTab(
         }
 
         item {
+            val mealRecipes = dishIds.mapNotNull { state.findRecipe(it) }
+            val balance = FoodNutrientTable.evaluateMealBalance(mealRecipes, state.payload.profile)
+            Card(shape = RoundedCornerShape(14.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("本餐膳食核验", fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        DietCiteBadge(2, onCitationClick)
+                    }
+                    Text(
+                        text = if (balance.coveredCategories.isNotEmpty()) {
+                            "已覆盖：${balance.coveredCategories.joinToString(" · ") { it.label }}"
+                        } else {
+                            "暂未识别到食材大类"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    balance.missingHint?.let { hint ->
+                        Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        item {
             Card(shape = RoundedCornerShape(14.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -375,6 +400,7 @@ private fun DietBoxTab(
                     if (recipe != null) {
                         DietRecipeFullContent(
                             recipe = recipe,
+                            profile = state.payload.profile,
                             servingsLabel = state.payload.profile.servings,
                             isFavorite = recipe.id in state.payload.favorites,
                             checkedSteps = state.checkedSteps,
@@ -437,6 +463,7 @@ private fun DietBoxTab(
 @Composable
 private fun DietRecipeFullContent(
     recipe: DietRecipe,
+    profile: DietProfile,
     servingsLabel: String,
     isFavorite: Boolean,
     checkedSteps: Set<String>,
@@ -446,6 +473,7 @@ private fun DietRecipeFullContent(
     onToggleStep: (Int) -> Unit,
     onCitationClick: (Int) -> Unit,
 ) {
+    val audit = remember(recipe, profile) { FoodNutrientTable.evaluateRecipe(recipe, profile) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(shape = RoundedCornerShape(18.dp)) {
             Column {
@@ -474,6 +502,17 @@ private fun DietRecipeFullContent(
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                audit.statusBadge,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                         recipe.tags.forEach { tag ->
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -487,6 +526,13 @@ private fun DietRecipeFullContent(
                                 )
                             }
                         }
+                    }
+                    audit.warnings.forEach { warn ->
+                        Text(
+                            "提醒：$warn",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(recipe.reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
