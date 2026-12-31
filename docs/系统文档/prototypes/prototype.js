@@ -359,8 +359,9 @@ const briefingSampleItems = {
 function renderBriefingHomeCard() {
   const badge = byId('briefing-status-badge');
   if (!badge) return;
-  badge.textContent = briefingReadToday ? '今日已阅' : '今日待阅';
-  badge.classList.toggle('done', briefingReadToday);
+  badge.hidden = briefingReadToday;
+  badge.textContent = briefingReadToday ? '' : '今天 08:30';
+  badge.classList.remove('done');
 }
 
 function renderBriefingNews() {

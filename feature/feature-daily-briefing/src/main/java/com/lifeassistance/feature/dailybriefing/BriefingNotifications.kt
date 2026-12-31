@@ -87,7 +87,7 @@ internal class BriefingNotifications @Inject constructor(
             val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
             val interactive = context.getSystemService(PowerManager::class.java).isInteractive
             if (test.isEmpty()) {
-                reading.update(BriefingIssue(slot.date, slot.edition, result.issue), viewed = false)
+                reading.update(BriefingIssue(slot.date, slot.edition, result.issue), viewed = false, scheduledAt = slot.start)
             }
             manager.notify(notificationTag, slot.edition.ordinal, notice)
             val submitted = System.currentTimeMillis()

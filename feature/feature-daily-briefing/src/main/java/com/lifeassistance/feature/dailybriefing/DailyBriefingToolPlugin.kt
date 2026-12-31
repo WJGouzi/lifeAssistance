@@ -32,10 +32,11 @@ class DailyBriefingToolPlugin @Inject constructor(
     override val defaultLocked = false
     override val homeCardStyle = ToolHomeCardStyle.Status(footerText = "按计划更新")
 
-    override fun observeDailySummary(): Flow<ToolDailySummary> = readingPreferences.readToday.map { read ->
+    override fun observeDailySummary(): Flow<ToolDailySummary> = readingPreferences.badge.map { badge ->
+        // 已读或尚无简报时角标留空，首页不显示。
         ToolDailySummary(
             toolId = id,
-            badgeText = if (read) "今日已阅" else "今日待阅",
+            badgeText = badge.orEmpty(),
             maskedBadgeText = "就绪",
         )
     }
